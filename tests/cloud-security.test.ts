@@ -1,33 +1,17 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  attachEmailToAccount,
-  deleteCloudSave,
-  getCloudSecurityStatus,
-  initCloudServices,
   isFirebaseConfigured,
-  linkAuthProvider,
-  listCloudSaves,
-  loadCampaignFromCloud,
   mapFirebaseError,
   resetFirebaseRuntimeForTests,
   sanitizeDisplayName,
   sanitizeSaveId,
   sanitizeSaveLabel,
-  saveCampaignToCloud,
-  sendPasswordReset,
-  sendVerificationEmail,
-  signInWithApple,
-  signInWithEmail,
-  signInWithGoogle,
-  signOutCloud,
-  signUpWithEmail,
-  subscribeToAuthChanges,
-  unlinkAuthProvider,
   validateEmail,
   validatePassword,
 } from '../src/cloud/index';
+import type { FirebaseEnvConfig } from '../src/cloud/firebase';
 import { SimulationEngine } from '../src/sim/core/engine';
 
 const ROOT = path.resolve(__dirname, '..');
@@ -38,6 +22,11 @@ function readRootFile(relPath: string): string {
 
 describe('EU5 Cute — Google Cloud, Auth & Cybersecurity Verification', () => {
   beforeEach(() => {
+    resetFirebaseRuntimeForTests();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
     resetFirebaseRuntimeForTests();
   });
 
@@ -154,45 +143,103 @@ describe('EU5 Cute — Google Cloud, Auth & Cybersecurity Verification', () => {
   });
 
   it('5. Unconfigured / offline cloud auth & save services degrade gracefully with zero crashes', async () => {
-    expect(isFirebaseConfigured()).toBe(false);
+    const emptyConfig: FirebaseEnvConfig = {
+      apiKey: '',
+      authDomain: '',
+      projectId: '',
+      storageBucket: '',
+      messagingSenderId: '',
+      appId: '',
+      measurementId: '',
+      recaptchaEnterpriseKey: '',
+      appCheckDebugToken: '',
+      useEmulators: false,
+    };
+    const placeholderConfig: FirebaseEnvConfig = {
+      ...emptyConfig,
+      apiKey: 'your_api_key',
+      authDomain: 'your_project.firebaseapp.com',
+      projectId: 'your_project',
+      appId: 'your_app_id',
+    };
 
-    const status = initCloudServices();
-    expect(status.configured).toBe(false);
-    expect(status.securityLevel).toBe('offline');
-    expect(status.appCheckActive).toBe(false);
-    expect(status.authReady).toBe(false);
-    expect(status.firestoreReady).toBe(false);
-    expect(status.storageReady).toBe(false);
-    expect(getCloudSecurityStatus()).toEqual(status);
+    expect(isFirebaseConfigured(emptyConfig)).toBe(false);
+    expect(isFirebaseConfigured(placeholderConfig)).toBe(false);
 
-    // subscribeToAuthChanges notifies null immediately and unsubscribes cleanly
-    const seen: Array<unknown> = [];
-    const unsub = subscribeToAuthChanges((u) => seen.push(u));
-    expect(seen).toEqual([null]);
-    expect(() => unsub()).not.toThrow();
+    // Hermetically simulate an unconfigured environment even when .env.local exists locally
+    vi.resetModules();
+    vi.doMock('../src/cloud/firebase', async () => {
+      const actual = await vi.importActual<typeof import('../src/cloud/firebase')>(
+        '../src/cloud/firebase',
+      );
+      return {
+        ...actual,
+        getFirebaseConfig: () => emptyConfig,
+        isFirebaseConfigured: (cfg: FirebaseEnvConfig = emptyConfig) =>
+          actual.isFirebaseConfigured(cfg),
+        getFirebaseRuntime: () => ({
+          configured: false,
+          config: emptyConfig,
+          app: null,
+          auth: null,
+          db: null,
+          storage: null,
+        }),
+        requireFirebaseAuth: () => {
+          throw new Error('Google Cloud / Firebase is not configured yet.');
+        },
+        requireFirestore: () => {
+          throw new Error('Cloud Firestore is not configured yet.');
+        },
+      };
+    });
 
-    // Sign out resolves cleanly even when offline
-    await expect(signOutCloud()).resolves.toBeUndefined();
+    try {
+      const cloud = await import('../src/cloud/index');
 
-    // All online auth actions fail cleanly with clear configuration messages
-    await expect(signUpWithEmail('duke@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
-    await expect(signInWithEmail('duke@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
-    await expect(signInWithGoogle()).rejects.toThrow(/not configured/i);
-    await expect(signInWithApple()).rejects.toThrow(/not configured/i);
-    await expect(attachEmailToAccount('backup@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
-    await expect(linkAuthProvider('google.com')).rejects.toThrow(/not configured/i);
-    await expect(linkAuthProvider('apple.com')).rejects.toThrow(/not configured/i);
-    await expect(unlinkAuthProvider('google.com')).rejects.toThrow(/not configured/i);
-    await expect(sendPasswordReset('duke@france.test')).rejects.toThrow(/not configured/i);
-    await expect(sendVerificationEmail()).rejects.toThrow(/not configured/i);
+      expect(cloud.isFirebaseConfigured()).toBe(false);
 
-    // Cloud saves gracefully fail or return empty in offline mode
-    const engine = new SimulationEngine(1337, 'france');
-    const payload = engine.createSavePayload();
-    await expect(listCloudSaves('uid_test')).resolves.toEqual([]);
-    await expect(saveCampaignToCloud('uid_test', payload, 'Paris 1337')).rejects.toThrow(/not configured/i);
-    await expect(loadCampaignFromCloud('uid_test', 'save_1')).rejects.toThrow(/not configured/i);
-    await expect(deleteCloudSave('uid_test', 'save_1')).rejects.toThrow(/not configured/i);
+      const status = cloud.initCloudServices();
+      expect(status.configured).toBe(false);
+      expect(status.securityLevel).toBe('offline');
+      expect(status.appCheckActive).toBe(false);
+      expect(status.authReady).toBe(false);
+      expect(status.firestoreReady).toBe(false);
+      expect(status.storageReady).toBe(false);
+      expect(cloud.getCloudSecurityStatus()).toEqual(status);
+
+      // subscribeToAuthChanges notifies null immediately and unsubscribes cleanly
+      const seen: Array<unknown> = [];
+      const unsub = cloud.subscribeToAuthChanges((u) => seen.push(u));
+      expect(seen).toEqual([null]);
+      expect(() => unsub()).not.toThrow();
+
+      // Sign out resolves cleanly even when offline
+      await expect(cloud.signOutCloud()).resolves.toBeUndefined();
+
+      // All online auth actions fail cleanly with clear configuration messages
+      await expect(cloud.signUpWithEmail('duke@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
+      await expect(cloud.signInWithEmail('duke@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
+      await expect(cloud.signInWithGoogle()).rejects.toThrow(/not configured/i);
+      await expect(cloud.signInWithApple()).rejects.toThrow(/not configured/i);
+      await expect(cloud.attachEmailToAccount('backup@france.test', 'StrongPass123!')).rejects.toThrow(/not configured/i);
+      await expect(cloud.linkAuthProvider('google.com')).rejects.toThrow(/not configured/i);
+      await expect(cloud.linkAuthProvider('apple.com')).rejects.toThrow(/not configured/i);
+      await expect(cloud.unlinkAuthProvider('google.com')).rejects.toThrow(/not configured/i);
+      await expect(cloud.sendPasswordReset('duke@france.test')).rejects.toThrow(/not configured/i);
+      await expect(cloud.sendVerificationEmail()).rejects.toThrow(/not configured/i);
+
+      // Cloud saves gracefully fail or return empty in offline mode
+      const engine = new SimulationEngine(1337, 'france');
+      const payload = engine.createSavePayload();
+      await expect(cloud.listCloudSaves('uid_test')).resolves.toEqual([]);
+      await expect(cloud.saveCampaignToCloud('uid_test', payload, 'Paris 1337')).rejects.toThrow(/not configured/i);
+      await expect(cloud.loadCampaignFromCloud('uid_test', 'save_1')).rejects.toThrow(/not configured/i);
+      await expect(cloud.deleteCloudSave('uid_test', 'save_1')).rejects.toThrow(/not configured/i);
+    } finally {
+      vi.doUnmock('../src/cloud/firebase');
+      vi.resetModules();
+    }
   });
 
   it('6. Input validators & Firebase error translator reject bad input and sanitize errors', () => {
