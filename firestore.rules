@@ -1,0 +1,131 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isNullableString(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasOnly([
+        'uid',
+        'email',
+        'attachedEmail',
+        'displayName',
+        'photoURL',
+        'emailVerified',
+        'providers',
+        'createdAt',
+        'lastLoginAt',
+        'updatedAt'
+      ])
+      && data.uid == userId
+      && isNullableString(data.email, 320)
+      && isNullableString(data.attachedEmail, 320)
+      && isNullableString(data.displayName, 120)
+      && isNullableString(data.photoURL, 2048)
+      && data.emailVerified is bool
+      && data.providers is list
+      && data.providers.size() <= 6
+      && isNullableString(data.createdAt, 64)
+      && isNullableString(data.lastLoginAt, 64)
+      && data.updatedAt is int;
+    }
+
+    function isValidSaveMeta(data, saveId) {
+      return data.keys().hasOnly([
+        'id',
+        'label',
+        'countryId',
+        'countryName',
+        'year',
+        'month',
+        'day',
+        'savedAt',
+        'sizeBytes',
+        'storageBackend',
+        'storagePath',
+        'version',
+        'updatedAt'
+      ])
+      && data.id == saveId
+      && isBoundedString(data.label, 1, 120)
+      && isBoundedString(data.countryId, 1, 32)
+      && isBoundedString(data.countryName, 1, 120)
+      && data.year is int && data.year >= 1337 && data.year <= 2500
+      && data.month is int && data.month >= 1 && data.month <= 12
+      && data.day is int && data.day >= 1 && data.day <= 31
+      && isBoundedString(data.savedAt, 1, 64)
+      && data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 15728640
+      && data.storageBackend in ['gcs', 'firestore']
+      && isNullableString(data.storagePath, 256)
+      && data.version is int && data.version >= 1 && data.version <= 100
+      && data.updatedAt is int;
+    }
+
+    function isValidSaveBlob(data, saveId) {
+      return data.keys().hasOnly([
+        'saveId',
+        'encoding',
+        'payload',
+        'bytes',
+        'updatedAt'
+      ])
+      && data.saveId == saveId
+      && data.encoding in ['json', 'gzip-base64']
+      && data.payload is string
+      && data.payload.size() > 0
+      && data.payload.size() <= 900000
+      && data.bytes is int
+      && data.bytes > 0
+      && data.bytes <= 15728640
+      && data.updatedAt is int;
+    }
+
+    // Per-user profile document: strict owner-only read/write with immutable uid
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data, userId);
+      allow update: if isOwner(userId)
+        && isValidUserProfile(request.resource.data, userId)
+        && request.resource.data.uid == resource.data.uid;
+      allow delete: if isOwner(userId);
+
+      // Cloud campaign save metadata
+      match /saves/{saveId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && saveId.matches('^[a-zA-Z0-9_-]{1,96}$')
+          && isValidSaveMeta(request.resource.data, saveId);
+        allow delete: if isOwner(userId);
+      }
+
+      // Compressed Firestore fallback blobs (used only if GCS bucket is unavailable)
+      match /saveBlobs/{saveId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && saveId.matches('^[a-zA-Z0-9_-]{1,96}$')
+          && isValidSaveBlob(request.resource.data, saveId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Default deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

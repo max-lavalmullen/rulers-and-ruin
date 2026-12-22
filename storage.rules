@@ -1,0 +1,31 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    function isOwner(userId) {
+      return request.auth != null && request.auth.uid == userId;
+    }
+
+    // Campaign cloud saves: strict owner-only, safe filename, JSON/gzip only, max 15 MB
+    match /saves/{userId}/{saveFile} {
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId)
+        && saveFile.matches('^[a-zA-Z0-9_-]{1,96}\\.json(\\.gz)?$')
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 15 * 1024 * 1024
+        && (
+          request.resource.contentType == 'application/json'
+          || request.resource.contentType == 'application/gzip'
+          || request.resource.contentType == 'application/octet-stream'
+        );
+      allow delete: if isOwner(userId);
+    }
+
+    // Default deny all other paths
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

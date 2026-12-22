@@ -1,0 +1,35 @@
+# Dependencies
+node_modules/
+
+# Build output & TypeScript cache
+dist/
+*.tsbuildinfo
+
+# Environment & Secrets (NEVER commit credentials or keys)
+.env
+.env.local
+.env.*.local
+*.pem
+*.p8
+*.key
+*service-account*.json
+*serviceAccount*.json
+google-services.json
+GoogleService-Info.plist
+
+# Firebase CLI / Emulator logs & cache
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+firestore-debug.log
+storage-debug.log
+ui-debug.log
+pubsub-debug.log
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/
+coverage/

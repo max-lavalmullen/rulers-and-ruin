@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+/* ============================================================================
+   Europa Universalis V — Storybook Diorama Cozy Theme
+   Warm butter-cream parchment, chunky cocoa outlines, sunlit gold ribbons
+   ============================================================================ */
+
+:root {
+  --parchment-bg: #fff8e7;
+  --parchment-panel: #fdf3dc;
+  --parchment-deep: #f4e4c1;
+  --parchment-card: #fffcf3;
+  --ink-cocoa: #4a3525;
+  --ink-soft: #755841;
+  --gold-ribbon: #e5a93c;
+  --gold-highlight: #f7cf6d;
+  --gold-shadow: #b57b1d;
+  --emerald-good: #4f9e66;
+  --coral-bad: #d95d52;
+  --sky-accent: #4c9cc4;
+  --berry-accent: #9b6bc2;
+  --border-chunky: 2.5px solid #4a3525;
+  --shadow-storybook: 0 5px 0 rgba(74, 53, 37, 0.26), 0 10px 22px rgba(74, 53, 37, 0.16);
+  --shadow-btn: 0 3px 0 #4a3525;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif;
+  color: var(--ink-cocoa);
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: 'Fredoka', 'Nunito', sans-serif;
+}
+
+.font-heraldic {
+  font-family: 'Cinzel', Georgia, serif;
+}
+
+/* Cozy Storybook Parchment Panels */
+.parchment-panel {
+  background: linear-gradient(180deg, var(--parchment-bg) 0%, var(--parchment-panel) 100%);
+  border: var(--border-chunky);
+  border-radius: 18px;
+  box-shadow: var(--shadow-storybook);
+  color: var(--ink-cocoa);
+}
+
+.parchment-card {
+  background: var(--parchment-card);
+  border: 2px solid #cbb28b;
+  border-radius: 14px;
+  box-shadow: 0 2px 0 rgba(74, 53, 37, 0.12);
+}
+
+.ribbon-header {
+  background: linear-gradient(180deg, #f3c159 0%, #dda032 100%);
+  border-bottom: 2.5px solid var(--ink-cocoa);
+  color: #3d2410;
+  text-shadow: 0 1px 0 rgba(255, 248, 224, 0.6);
+}
+
+/* Tactile Springy Storybook Buttons */
+.storybook-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  font-family: 'Fredoka', 'Nunito', sans-serif;
+  font-weight: 600;
+  background: linear-gradient(180deg, #fffdf5 0%, #f5e5c2 100%);
+  color: var(--ink-cocoa);
+  border: 2px solid var(--ink-cocoa);
+  border-radius: 12px;
+  box-shadow: 0 3px 0 var(--ink-cocoa);
+  cursor: pointer;
+  transition: transform 0.1s ease, box-shadow 0.1s ease, filter 0.12s ease;
+}
+
+.storybook-btn:hover:not(:disabled) {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 var(--ink-cocoa);
+}
+
+.storybook-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 var(--ink-cocoa);
+}
+
+.storybook-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.storybook-btn-gold {
+  background: linear-gradient(180deg, #fad06b 0%, #e09e2d 100%);
+  color: #3a210c;
+}
+
+.storybook-btn-emerald {
+  background: linear-gradient(180deg, #74c489 0%, #4e9c63 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(42, 74, 50, 0.5);
+}
+
+.storybook-btn-coral {
+  background: linear-gradient(180deg, #ec7c70 0%, #cc5449 100%);
+  color: #ffffff;
+  text-shadow: 0 1px 0 rgba(90, 26, 20, 0.5);
+}
+
+/* Cozy Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(203, 178, 139, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #b89872;
+  border-radius: 999px;
+  border: 1.5px solid #fdf3dc;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #967551;
+}
+
+/* Playful Micro-Animations */
+@keyframes cozyFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes cozyPopIn {
+  0% { opacity: 0; transform: scale(0.94) translateY(8px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.animate-cozy-float {
+  animation: cozyFloat 3.2s ease-in-out infinite;
+}
+
+.animate-cozy-pop {
+  animation: cozyPopIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
