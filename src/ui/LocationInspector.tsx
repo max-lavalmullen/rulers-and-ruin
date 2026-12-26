@@ -9,12 +9,17 @@ import {
   Building2,
   Castle,
   Compass,
+  Eye,
   Flag,
   Hammer,
+  Handshake,
   Plus,
   Route,
+  Scale,
   Shield,
   Store,
+  Swords,
+  Tent,
   X,
 } from 'lucide-react';
 import {
@@ -42,6 +47,8 @@ export const LocationInspector: React.FC = () => {
   const selectArmy = useGameStore((s) => s.selectArmy);
   const selectNavy = useGameStore((s) => s.selectNavy);
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
+  const openDeclareWarModal = useGameStore((s) => s.openDeclareWarModal);
+  const openPeaceModal = useGameStore((s) => s.openPeaceModal);
   const sendCommand = useGameStore((s) => s.sendCommand);
 
   const [showBuildPicker, setShowBuildPicker] = useState(false);
@@ -75,6 +82,20 @@ export const LocationInspector: React.FC = () => {
   const player = snapshot.countries[playerId];
   const isOwnedByPlayer = loc.ownerId === playerId;
   const owner = loc.ownerId ? snapshot.countries[loc.ownerId] : null;
+  const isForeignLand = Boolean(!loc.isSea && owner && owner.id !== playerId);
+  const isUnclaimedFrontier = Boolean(!loc.isSea && !loc.ownerId);
+  const activeWarWithOwner = isForeignLand && owner
+    ? Object.values(snapshot.wars).find(
+        (w) =>
+          (w.attackers.includes(playerId) && w.defenders.includes(owner.id)) ||
+          (w.defenders.includes(playerId) && w.attackers.includes(owner.id))
+      ) ?? null
+    : null;
+  const ownerCbs = isForeignLand && owner && player
+    ? player.casusBellis.filter(
+        (cb) => cb.targetCountryId === owner.id || cb.targetId === owner.id
+      )
+    : [];
   const controller = loc.controllerId ? snapshot.countries[loc.controllerId] : null;
   const isOccupied = Boolean(loc.ownerId && loc.controllerId && loc.ownerId !== loc.controllerId);
 
@@ -164,6 +185,104 @@ export const LocationInspector: React.FC = () => {
           <div className="flex items-center gap-2 rounded-xl border-2 border-[#d95d52] bg-[#fdebe8] px-2.5 py-1.5 text-[11px] font-bold text-[#9c3228]">
             <Flag className="h-3.5 w-3.5" />
             Occupied by {controller.name}
+          </div>
+        )}
+
+        {/* FOREIGN REALM ACTIONS CARD (Unmistakable War, CB & Diplomacy UX) */}
+        {isForeignLand && owner && (
+          <div className="parchment-card space-y-2 border-2 border-[#4a3525] bg-gradient-to-b from-[#fff8e7] to-[#fae4cf] p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="font-display text-xs font-bold text-[#4a3525]">
+                Foreign Realm: {owner.name}
+              </span>
+              <span className="rounded-md bg-[#fffdf5] px-1.5 py-0.5 text-[10px] font-extrabold text-[#755841]">
+                {ownerCbs.length > 0 ? `${ownerCbs.length} CB Ready` : 'No CB Yet'}
+              </span>
+            </div>
+
+            {activeWarWithOwner ? (
+              <button
+                onClick={() => openPeaceModal(activeWarWithOwner.id)}
+                className="storybook-btn storybook-btn-gold w-full py-1.5 text-xs"
+              >
+                <Scale className="h-3.5 w-3.5" />
+                Negotiate Peace ({Math.round(activeWarWithOwner.defenders.includes(playerId) ? -activeWarWithOwner.warScore : activeWarWithOwner.warScore)}% WS)
+              </button>
+            ) : (
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  onClick={() =>
+                    sendCommand({
+                      type: 'FABRICATE_CB',
+                      targetCountryId: owner.id,
+                      cbType: 'conquest',
+                      warGoalLocationId: loc.id,
+                    })
+                  }
+                  className="storybook-btn flex-col py-1.5 text-[10px]"
+                  title="Fabricate a Conquest Casus Belli on this location"
+                >
+                  <Eye className="h-3.5 w-3.5 text-[#9167b8]" />
+                  <span>Fabricate CB</span>
+                </button>
+                <button
+                  onClick={() => openDeclareWarModal(owner.id)}
+                  className="storybook-btn storybook-btn-coral flex-col py-1.5 text-[10px]"
+                  title={`Declare War on ${owner.name}`}
+                >
+                  <Swords className="h-3.5 w-3.5" />
+                  <span>Declare War</span>
+                </button>
+                <button
+                  onClick={() => setActiveDrawer('diplomacy')}
+                  className="storybook-btn flex-col py-1.5 text-[10px]"
+                  title="Open Diplomacy Panel"
+                >
+                  <Handshake className="h-3.5 w-3.5 text-[#2c668a]" />
+                  <span>Diplomacy</span>
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* UNCLAIMED FRONTIER COLONIZATION CARD */}
+        {isUnclaimedFrontier && (
+          <div className="parchment-card space-y-2 border-2 border-[#4f9e66] bg-[#eaf8ee] p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 font-display text-xs font-bold text-[#28633a]">
+                <Tent className="h-4 w-4" />
+                Unclaimed Frontier
+              </span>
+              {loc.colonizationProgress ? (
+                <span className="text-[10px] font-extrabold text-[#28633a]">
+                  {Math.round(loc.colonizationProgress)}% Settled
+                </span>
+              ) : null}
+            </div>
+            {loc.colonizationProgress && loc.colonizationProgress > 0 ? (
+              <div className="h-2 overflow-hidden rounded-full border border-[#28633a] bg-white">
+                <div
+                  className="h-full bg-[#4f9e66]"
+                  style={{ width: `${Math.min(100, loc.colonizationProgress)}%` }}
+                />
+              </div>
+            ) : null}
+            <button
+              disabled={
+                (player?.treasury ?? 0) < 50 ||
+                loc.colonizerCountryId === playerId
+              }
+              onClick={() =>
+                sendCommand({ type: 'COLONIZE_LOCATION', locationId: loc.id })
+              }
+              className="storybook-btn storybook-btn-emerald w-full py-1.5 text-xs"
+            >
+              <Tent className="h-3.5 w-3.5" />
+              {loc.colonizerCountryId === playerId
+                ? 'Colonists En Route...'
+                : 'Colonize Location (50d)'}
+            </button>
           </div>
         )}
         {loc.diseaseIntensity > 2 && (

@@ -136,7 +136,7 @@ export function recomputeCountryProximity(
         const v = state.locations[nextId];
         if (!v || v.isSea) continue;
 
-        const baseCost = (TERRAIN_COMBAT_MODIFIERS[v.terrain]?.proximityCost ?? 10) * 1.85;
+        const baseCost = (TERRAIN_COMBAT_MODIFIERS[v.terrain]?.proximityCost ?? 10) * 2.55;
         const isOwned = v.ownerId === country.id;
         const isControlled = v.controllerId === country.id;
 

@@ -23,9 +23,38 @@ export type AgeId =
   | 'discovery'
   | 'reformation'
   | 'absolutism'
-  | 'revolutions';
+  | 'revolutions'
+  | 'industrial'
+  | 'atomic'
+  | 'information'
+  | 'stellar';
 
 export type AgeFocus = 'admin' | 'diplo' | 'mil';
+
+export type StartDateId = '1337' | '1444' | '1492' | '1618' | '1789' | '1914' | '2026';
+
+export interface StartBookmarkDef {
+  id: StartDateId;
+  year: number;
+  month: number;
+  day: number;
+  title: string;
+  subtitle: string;
+  eraLabel: string;
+  ageId: AgeId;
+  featuredCountryIds: string[];
+  description: string;
+}
+
+export type ContinentId =
+  | 'europe'
+  | 'asia'
+  | 'africa'
+  | 'north_america'
+  | 'south_america'
+  | 'oceania';
+
+export type ViewLayer = 'earth' | 'space';
 
 // ----------------------------------------------------------------------------
 // Map Modes & Geography
@@ -42,7 +71,13 @@ export type MapMode =
   | 'goods'
   | 'food'
   | 'forts'
-  | 'disease';
+  | 'disease'
+  | 'colonization'
+  | 'institutions'
+  | 'prosperity'
+  | 'maritime'
+  | 'space'
+  | 'great_powers';
 
 export type TerrainType =
   | 'plains'
@@ -260,8 +295,9 @@ export interface Location {
   provinceId: string;
   areaId: string;
   regionId: string;
+  continent?: ContinentId;
 
-  // Geometry (world space MAP_BOUNDS: x in [-80, 80], y in [-50, 50])
+  // Geometry (world space MAP_BOUNDS: full Earth x in [-180, 180], y/z in [-78, 82])
   polygon: Vec2[];
   centroid: Vec2;
   adjacentIds: string[];
@@ -277,6 +313,12 @@ export interface Location {
   isCoastal: boolean;
   isSea: boolean;
   naturalHarbor: number; // 0..100
+
+  // Exploration & Colonization
+  isColonizable?: boolean;
+  isTerraIncognita?: boolean;
+  colonizationProgress?: number; // 0..100
+  colonizerCountryId?: string | null;
 
   // Political & Administrative
   ownerId: string | null;
@@ -604,6 +646,7 @@ export interface Country {
   rivals: string[];
   royalMarriages: string[];
   subjects: string[];
+  subjectStates?: Record<string, SubjectState>;
   overlordId: string | null;
   embargoes: string[];
   militaryAccess: string[];
@@ -620,14 +663,44 @@ export interface Country {
   averageControl: number;
   averageLiteracy: number;
   greatPowerScore: number;
+  greatPowerRank?: number;
   quarantineActive?: boolean;
+  spaceEnergy?: number;
+  spaceCompute?: number;
+  spaceMinerals?: number;
+}
+
+export interface SubjectState {
+  subjectCountryId: string;
+  overlordCountryId: string;
+  type: 'vassal' | 'march' | 'personal_union' | 'colony' | 'tributary';
+  libertyDesire: number; // 0..100
+  annexProgress: number; // 0..100
+  isAnnexing: boolean;
+}
+
+export interface RebelFaction {
+  id: string;
+  countryId: string;
+  name: string;
+  type: 'separatist' | 'noble' | 'peasant' | 'religious' | 'revolutionary' | 'rogue_ai';
+  progress: number; // 0..100 (spawns rebel army at 100)
+  strength: number;
+  targetLocationIds: string[];
+}
+
+export interface GreatPowerRank {
+  rank: number;
+  countryId: string;
+  score: number;
+  isHegemon?: boolean;
 }
 
 // ----------------------------------------------------------------------------
 // Military, Navies, Battles & Sieges
 // ----------------------------------------------------------------------------
 export type UnitCategory = 'levy' | 'regular' | 'mercenary';
-export type UnitType = 'infantry' | 'cavalry' | 'artillery';
+export type UnitType = 'infantry' | 'cavalry' | 'artillery' | 'tank' | 'aircraft' | 'mech';
 
 export interface Regiment {
   id: string;
@@ -750,21 +823,31 @@ export interface Siege {
 export type CasusBelliType =
   | 'conquest'
   | 'reconquest'
+  | 'border_clash'
   | 'holy_war'
   | 'trade_conflict'
   | 'humiliate'
   | 'claim_throne'
   | 'imperial_ban'
-  | 'coalition';
+  | 'imperial'
+  | 'colonial'
+  | 'liberation'
+  | 'coalition'
+  | 'orbital_supremacy'
+  | 'singularity_containment';
 
 export interface CasusBelli {
   id: string;
   type: CasusBelliType;
   targetCountryId: string;
+  targetId?: string; // Alias for targetCountryId
   targetLocationId?: string;
+  warGoalLocationId?: string;
   label: string;
   expiresYear: number;
   antagonismFactor: number; // e.g. 0.75 for conquest, 0.25 for reconquest
+  antagonismMult?: number;
+  warScoreCostMult?: number;
 }
 
 export interface War {
@@ -967,6 +1050,7 @@ export interface LocationStatic {
   provinceId: string;
   areaId: string;
   regionId: string;
+  continent?: ContinentId;
   polygon: Vec2[];
   centroid: Vec2;
   adjacentIds: string[];
@@ -981,6 +1065,7 @@ export interface LocationStatic {
   isSea: boolean;
   naturalHarbor: number;
   rgoGoodId: string;
+  isColonizable?: boolean;
 }
 
 export interface WorldStaticData {
@@ -1003,6 +1088,7 @@ export interface WorldStaticData {
 export interface GameState {
   seed: number;
   rngState: number;
+  bookmarkId?: StartDateId;
   date: GameDate;
   dayCount: number;
   season: Season;
@@ -1010,6 +1096,7 @@ export interface GameState {
   paused: boolean;
   speed: SimSpeed;
   playerCountryId: string;
+  multiplayerCountryIds?: string[];
 
   locations: Record<string, Location>;
   provinces: Record<string, Province>;
@@ -1025,6 +1112,16 @@ export interface GameState {
   battles: Record<string, Battle>;
   sieges: Record<string, Siege>;
   wars: Record<string, War>;
+  rebelFactions?: RebelFaction[];
+  greatPowerRanks?: GreatPowerRank[];
+
+  // Solaris / Space Conquest & Singularity Layer
+  spaceBodies?: Record<string, CelestialBody>;
+  spaceFleets?: Record<string, SpaceFleet>;
+  spaceBattles?: SpaceBattle[];
+  earthUnificationPct?: number;
+  spaceUnlocked?: boolean;
+  singularity?: SingularityState;
 
   ios: Record<string, InternationalOrganization>;
   situations: Record<SituationId, SituationState>;
@@ -1032,6 +1129,7 @@ export interface GameState {
   firedEventIds: string[];
   activeEvents: ActiveEvent[];
   notifications: NotificationItem[];
+  recentAchievementIds?: string[];
 
   // Static reference catalogs bundled for headless sim & tests
   goods: Record<string, GoodDef>;
@@ -1052,6 +1150,163 @@ export interface SaveGamePayload {
 }
 
 // ----------------------------------------------------------------------------
+// Solaris / Space Conquest & AGI Singularity Endgame
+// ----------------------------------------------------------------------------
+export type CelestialBodyType =
+  | 'star'
+  | 'terrestrial'
+  | 'gas_giant'
+  | 'ice_moon'
+  | 'asteroid_belt'
+  | 'exoplanet';
+
+export type SpaceStructureType = 'dyson_ring' | 'orbital_shipyard' | 'agi_sanctum' | 'defense_grid';
+
+export type SingularityStage =
+  | 'dormant'
+  | 'proto_agi'
+  | 'agi_awakened'
+  | 'recursive_ascent'
+  | 'rogue_crisis'
+  | 'universal_victory';
+
+export interface CelestialBody {
+  id: string;
+  name: string;
+  systemId: string;
+  type: CelestialBodyType;
+  position: [number, number];
+  orbitRadius: number;
+  orbitSpeed: number;
+  radius: number;
+  color: string;
+  ringColor?: string;
+  ownerId: string | null;
+  population: number;
+  energyOutput: number;
+  computeOutput: number;
+  mineralsOutput: number;
+  hasDysonRing: boolean;
+  hasOrbitalShipyard: boolean;
+  hasAgiSanctum: boolean;
+  defenseStrength: number;
+  colonizationProgress: number; // 0..100
+  adjacentIds: string[];
+  tier: 'solar' | 'interstellar';
+}
+
+export interface SpaceFleet {
+  id: string;
+  name: string;
+  countryId: string;
+  bodyId: string;
+  targetPath: string[];
+  moveProgress: number; // 0..1
+  corvettes: number;
+  cruisers: number;
+  dreadnoughts: number;
+  colonyShips: number;
+  morale: number;   // 0..100
+  strength: number;
+}
+
+export interface SpaceBattle {
+  id: string;
+  bodyId: string;
+  attackerId: string;
+  defenderId: string;
+  attackerStrength: number;
+  defenderStrength: number;
+  dayCount: number;
+}
+
+export interface SingularityState {
+  unlockedAgi: boolean;
+  stage: SingularityStage;
+  alignmentScore: number;    // -100..+100 (positive = benevolent aligned, negative = rogue crisis risk)
+  computePower: number;      // Total realm compute across Earth + Space
+  ascensionProgress: number; // 0..100
+  victorCountryId: string | null;
+  victoryDate?: GameDate;
+}
+
+// ----------------------------------------------------------------------------
+// Achievements
+// ----------------------------------------------------------------------------
+export type AchievementTier = 'bronze' | 'silver' | 'gold' | 'cosmic';
+export type AchievementCategory =
+  | 'conquest'
+  | 'economy'
+  | 'diplomacy'
+  | 'exploration'
+  | 'future'
+  | 'multiplayer';
+
+export interface AchievementDef {
+  id: string;
+  title: string;
+  description: string;
+  tier: AchievementTier;
+  points: number;
+  icon: string;
+  category: AchievementCategory;
+}
+
+export interface UnlockedAchievement {
+  id: string;
+  unlockedAt: string;
+  countryId?: string;
+  year?: number;
+}
+
+// ----------------------------------------------------------------------------
+// Multiplayer (Firestore Rooms)
+// ----------------------------------------------------------------------------
+export type MultiplayerRoomStatus = 'lobby' | 'playing' | 'ended';
+
+export interface MultiplayerPlayer {
+  uid: string;
+  displayName: string;
+  countryId: string | null;
+  ready: boolean;
+  isHost: boolean;
+  lastSeenAt: string;
+}
+
+export interface MultiplayerRoom {
+  code: string;
+  name: string;
+  hostUid: string;
+  hostName: string;
+  bookmarkId: StartDateId;
+  status: MultiplayerRoomStatus;
+  isPublic: boolean;
+  speed: SimSpeed;
+  paused: boolean;
+  players: Record<string, MultiplayerPlayer>;
+  createdAt: string;
+  updatedAt: string;
+  latestTick: number;
+}
+
+export interface MultiplayerChatMsg {
+  id: string;
+  uid: string;
+  senderName: string;
+  countryId: string | null;
+  text: string;
+  createdAt: string;
+}
+
+export interface MultiplayerQueuedCmd {
+  id: string;
+  uid: string;
+  countryId: string;
+  command: unknown; // Typed as SimCommand in protocol.ts to avoid circular imports
+  createdAt: string;
+}
+
+// ----------------------------------------------------------------------------
 // Cloud Auth, Firestore Profiles, GCS Cloud Saves & Google Cybersecurity
 // ----------------------------------------------------------------------------
 export type LinkedProviderId = 'password' | 'google.com' | 'apple.com';
@@ -1066,6 +1321,7 @@ export interface CloudUserProfile {
   providers: LinkedProviderId[];
   createdAt: string | null;
   lastLoginAt: string | null;
+  unlockedAchievements?: Record<string, UnlockedAchievement>;
 }
 
 export interface CloudSaveMeta {

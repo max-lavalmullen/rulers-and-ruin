@@ -1,16 +1,17 @@
 // ============================================================================
-// MapEngine — Cute Cartoonish 3D WebGPU / WebGL2 Diorama Map Engine
-// Uses Three.js WebGPURenderer (three/webgpu) with graceful automatic fallback
-// to WebGL2 (THREE.WebGLRenderer), exposing a clean React-friendly lifecycle.
+// MapEngine — Cute Cartoonish 3D WebGPU / WebGL2 Global Earth + Solaris Space
+// Diorama Engine. Uses Three.js WebGPURenderer (three/webgpu) with graceful
+// automatic fallback to WebGL2 (THREE.WebGLRenderer).
 // ============================================================================
 
 import * as THREE from 'three';
 import type { RenderFrameState, SimSnapshot } from '../shared/protocol';
-import type { MapMode, WorldStaticData } from '../shared/types';
+import type { MapMode, ViewLayer, WorldStaticData } from '../shared/types';
 import { Atmosphere } from './Atmosphere';
 import { CameraController } from './CameraController';
 import { DioramaProps } from './DioramaProps';
 import { MapOverlays } from './MapOverlays';
+import { SpaceScene } from './SpaceScene';
 import { UnitMiniatures } from './UnitMiniatures';
 import { WorldTerrain } from './WorldTerrain';
 
@@ -24,6 +25,10 @@ export interface MapEngineCallbacks {
   onSelectNavy?: (navyId: string | null) => void;
   onMoveOrder?: (armyId: string, targetLocationId: string) => void;
   onMoveNavyOrder?: (navyId: string, targetLocationId: string) => void;
+  // Solaris Space callbacks
+  onSelectSpaceBody?: (bodyId: string | null) => void;
+  onSelectSpaceFleet?: (fleetId: string | null) => void;
+  onMoveSpaceFleet?: (fleetId: string, targetBodyId: string) => void;
   onStats?: (backend: RendererBackend, fps: number) => void;
 }
 
@@ -47,23 +52,28 @@ export class MapEngine {
   private cameraController: CameraController | null = null;
   private resizeObserver: ResizeObserver | null = null;
 
-  // Modular 3D diorama subsystems
+  // Modular 3D diorama & space subsystems
   private readonly atmosphere: Atmosphere;
   private readonly terrain: WorldTerrain;
   private readonly props: DioramaProps;
   private readonly units: UnitMiniatures;
   private readonly overlays: MapOverlays;
+  private readonly spaceScene: SpaceScene;
 
   // Cached state (handles calls before async GPU init completes cleanly)
   private worldStatic: WorldStaticData | null = null;
   private latestRenderFrame: RenderFrameState | null = null;
   private latestSnapshot: SimSnapshot | null = null;
+  private viewLayer: ViewLayer = 'earth';
   private currentMapMode: MapMode = 'political';
   private selectedLocationId: string | null = null;
   private selectedCountryId: string | null = null;
   private selectedArmyId: string | null = null;
   private selectedNavyId: string | null = null;
+  private selectedSpaceBodyId: string | null = null;
+  private selectedSpaceFleetId: string | null = null;
   private hoveredLocationId: string | null = null;
+  private hoveredSpaceBodyId: string | null = null;
 
   // Picking & pointer state
   private readonly raycaster = new THREE.Raycaster();
@@ -81,17 +91,22 @@ export class MapEngine {
 
   constructor(callbacks: MapEngineCallbacks = {}) {
     this.callbacks = callbacks;
-    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 420);
+    this.camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 950);
 
     this.atmosphere = new Atmosphere(this.scene);
     this.terrain = new WorldTerrain(this.scene);
     this.props = new DioramaProps(this.scene);
     this.units = new UnitMiniatures(this.scene);
     this.overlays = new MapOverlays(this.scene);
+    this.spaceScene = new SpaceScene(this.scene);
   }
 
   public getBackend(): RendererBackend {
     return this.rendererBackend;
+  }
+
+  public getViewLayer(): ViewLayer {
+    return this.viewLayer;
   }
 
   public mount(container: HTMLElement): void {
@@ -145,7 +160,6 @@ export class MapEngine {
             activeRenderer = webgpuRenderer as unknown as GenericRenderer;
             backend = 'webgpu';
           } else {
-            // If WebGPURenderer silently fell back internally, prefer classic rock-solid WebGLRenderer
             webgpuRenderer.dispose();
           }
         }
@@ -184,25 +198,21 @@ export class MapEngine {
     canvas.style.cursor = 'grab';
     canvas.dataset.rendererBackend = backend;
 
-    // Clear container before attaching canvas (safe under React StrictMode)
     while (container.firstChild) {
       container.removeChild(container.firstChild);
     }
     container.appendChild(canvas);
 
-    // Camera controls & input listeners
     this.cameraController = new CameraController(this.camera, canvas);
+    this.cameraController.setViewLayer(this.viewLayer);
     this.bindCanvasEvents(canvas);
 
-    // Observe container resize
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
     window.addEventListener('resize', this.handleResize);
 
-    // Report active GPU backend immediately
     this.callbacks.onStats?.(this.rendererBackend, 60);
 
-    // Start smooth animation loop
     this.lastFrameTime = performance.now();
     this.fpsFrames = 0;
     this.fpsAccum = 0;
@@ -230,8 +240,11 @@ export class MapEngine {
   }
 
   private applyLatestState(): void {
-    if (!this.worldStatic || !this.latestRenderFrame) return;
+    if (!this.latestRenderFrame) return;
 
+    this.spaceScene.syncFrameState(this.latestRenderFrame);
+
+    if (!this.worldStatic) return;
     this.atmosphere.setSeason(this.latestRenderFrame.season);
     this.props.setSeason(this.latestRenderFrame.season);
     this.terrain.syncFrameState(this.latestRenderFrame);
@@ -240,9 +253,44 @@ export class MapEngine {
     this.overlays.applyMapModeColors(this.terrain, this.latestRenderFrame, this.latestSnapshot);
   }
 
+  public setViewLayer(layer: ViewLayer): void {
+    if (this.viewLayer === layer) return;
+    this.viewLayer = layer;
+
+    const isEarth = layer === 'earth';
+    this.terrain.group.visible = isEarth;
+    this.props.group.visible = isEarth;
+    this.units.group.visible = isEarth;
+    this.overlays.group.visible = isEarth;
+    this.spaceScene.group.visible = !isEarth;
+
+    this.atmosphere.setViewLayer(layer, this.scene);
+    this.cameraController?.setViewLayer(layer);
+
+    if (!isEarth) {
+      this.hoveredLocationId = null;
+      this.callbacks.onHoverLocation?.(null);
+      this.units.setMovePreview(null, null);
+    } else {
+      this.hoveredSpaceBodyId = null;
+      this.spaceScene.setWarpPreview(null, null);
+    }
+  }
+
   public setMapMode(mode: MapMode): void {
-    if (this.currentMapMode === mode) return;
+    const prevMode = this.currentMapMode;
     this.currentMapMode = mode;
+
+    if (mode === 'space') {
+      this.setViewLayer('space');
+      return;
+    }
+
+    if (this.viewLayer === 'space') {
+      this.setViewLayer('earth');
+    }
+
+    if (prevMode === mode) return;
     this.overlays.setMapMode(mode);
     if (this.worldStatic && this.latestRenderFrame) {
       this.overlays.applyMapModeColors(this.terrain, this.latestRenderFrame, this.latestSnapshot);
@@ -260,7 +308,9 @@ export class MapEngine {
     if (
       this.worldStatic &&
       this.latestRenderFrame &&
-      (this.currentMapMode === 'diplomacy' || this.currentMapMode === 'control')
+      (this.currentMapMode === 'diplomacy' ||
+        this.currentMapMode === 'control' ||
+        this.currentMapMode === 'colonization')
     ) {
       this.overlays.applyMapModeColors(this.terrain, this.latestRenderFrame, this.latestSnapshot);
     }
@@ -282,10 +332,33 @@ export class MapEngine {
     this.refreshMovePreview();
   }
 
-  public focusLocation(locationId: string, distance = 34): void {
+  public selectSpaceBody(bodyId: string | null): void {
+    this.selectedSpaceBodyId = bodyId;
+    this.spaceScene.setSelectedBody(bodyId);
+  }
+
+  public selectSpaceFleet(fleetId: string | null): void {
+    this.selectedSpaceFleetId = fleetId;
+    this.spaceScene.setSelectedFleet(fleetId);
+    this.refreshSpaceWarpPreview();
+  }
+
+  public focusLocation(locationId: string, distance = 42): void {
+    if (this.viewLayer === 'space') {
+      this.setViewLayer('earth');
+    }
     const loc = this.worldStatic?.locations[locationId];
     if (!loc || !this.cameraController) return;
     this.cameraController.focusOn(loc.centroid[0], loc.centroid[1], distance);
+  }
+
+  public focusSpaceBody(bodyId: string, distance = 60): void {
+    if (this.viewLayer !== 'space') {
+      this.setViewLayer('space');
+    }
+    const pos = this.spaceScene.getBodyPosition(bodyId);
+    if (!pos || !this.cameraController) return;
+    this.cameraController.focusOn(pos.x, pos.z, distance);
   }
 
   public resetCamera(): void {
@@ -293,7 +366,7 @@ export class MapEngine {
   }
 
   // --------------------------------------------------------------------------
-  // Raycasting & Mouse Picking
+  // Raycasting & Mouse Picking (Earth & Space layers!)
   // --------------------------------------------------------------------------
   private updateNdc(clientX: number, clientY: number): boolean {
     if (!this.renderer) return false;
@@ -309,14 +382,10 @@ export class MapEngine {
     this.raycaster.setFromCamera(this.ndc, this.camera);
     const hits = this.raycaster.intersectObjects(this.terrain.pickableMeshes, false);
     if (hits.length === 0) return null;
-    const locId = hits[0].object.userData?.locationId as string | undefined;
-    return locId ?? null;
+    return (hits[0].object.userData?.locationId as string | undefined) ?? null;
   }
 
-  private pickUnitAt(
-    clientX: number,
-    clientY: number
-  ): { armyId?: string; navyId?: string } | null {
+  private pickUnitAt(clientX: number, clientY: number): { armyId?: string; navyId?: string } | null {
     if (!this.updateNdc(clientX, clientY)) return null;
     if (this.units.pickableUnitMeshes.length === 0) return null;
     this.raycaster.setFromCamera(this.ndc, this.camera);
@@ -328,8 +397,26 @@ export class MapEngine {
     return null;
   }
 
+  private pickSpaceBodyAt(clientX: number, clientY: number): string | null {
+    if (!this.updateNdc(clientX, clientY)) return null;
+    if (this.spaceScene.pickableBodyMeshes.length === 0) return null;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.spaceScene.pickableBodyMeshes, false);
+    if (hits.length === 0) return null;
+    return (hits[0].object.userData?.spaceBodyId as string | undefined) ?? null;
+  }
+
+  private pickSpaceFleetAt(clientX: number, clientY: number): string | null {
+    if (!this.updateNdc(clientX, clientY)) return null;
+    if (this.spaceScene.pickableFleetMeshes.length === 0) return null;
+    this.raycaster.setFromCamera(this.ndc, this.camera);
+    const hits = this.raycaster.intersectObjects(this.spaceScene.pickableFleetMeshes, false);
+    if (hits.length === 0) return null;
+    return (hits[0].object.userData?.spaceFleetId as string | undefined) ?? null;
+  }
+
   private refreshMovePreview(): void {
-    if (!this.latestRenderFrame || !this.hoveredLocationId) {
+    if (this.viewLayer !== 'earth' || !this.latestRenderFrame || !this.hoveredLocationId) {
       this.units.setMovePreview(null, null);
       return;
     }
@@ -353,10 +440,37 @@ export class MapEngine {
     this.units.setMovePreview(null, null);
   }
 
+  private refreshSpaceWarpPreview(): void {
+    if (
+      this.viewLayer !== 'space' ||
+      !this.selectedSpaceFleetId ||
+      !this.hoveredSpaceBodyId ||
+      !this.latestRenderFrame?.spaceFleets
+    ) {
+      this.spaceScene.setWarpPreview(null, null);
+      return;
+    }
+    const fleet = this.latestRenderFrame.spaceFleets[this.selectedSpaceFleetId];
+    if (fleet) {
+      this.spaceScene.setWarpPreview(fleet.bodyId, this.hoveredSpaceBodyId);
+    } else {
+      this.spaceScene.setWarpPreview(null, null);
+    }
+  }
+
   private onCanvasPointerMove = (e: PointerEvent): void => {
     const now = performance.now();
     if (now - this.lastHoverCheck < 24) return;
     this.lastHoverCheck = now;
+
+    if (this.viewLayer === 'space') {
+      const bodyId = this.pickSpaceBodyAt(e.clientX, e.clientY);
+      if (bodyId !== this.hoveredSpaceBodyId) {
+        this.hoveredSpaceBodyId = bodyId;
+        this.refreshSpaceWarpPreview();
+      }
+      return;
+    }
 
     const locId = this.pickLocationAt(e.clientX, e.clientY);
     if (locId !== this.hoveredLocationId) {
@@ -383,7 +497,28 @@ export class MapEngine {
     if (e.button !== 0) return;
     if (this.cameraController?.wasDragged()) return;
 
-    // 1. Check chibi armies & toy ships first for effortless unit selection
+    // Solaris Space Layer picking
+    if (this.viewLayer === 'space') {
+      const fleetId = this.pickSpaceFleetAt(e.clientX, e.clientY);
+      if (fleetId) {
+        this.selectSpaceFleet(fleetId);
+        this.callbacks.onSelectSpaceFleet?.(fleetId);
+        return;
+      }
+      const bodyId = this.pickSpaceBodyAt(e.clientX, e.clientY);
+      if (bodyId) {
+        this.selectSpaceBody(bodyId);
+        this.callbacks.onSelectSpaceBody?.(bodyId);
+        return;
+      }
+      this.selectSpaceBody(null);
+      this.selectSpaceFleet(null);
+      this.callbacks.onSelectSpaceBody?.(null);
+      this.callbacks.onSelectSpaceFleet?.(null);
+      return;
+    }
+
+    // Earth Diorama Layer picking
     const unitHit = this.pickUnitAt(e.clientX, e.clientY);
     if (unitHit?.armyId) {
       this.selectArmy(unitHit.armyId);
@@ -396,7 +531,6 @@ export class MapEngine {
       return;
     }
 
-    // 2. Otherwise select location (store.selectLocation handles selectedCountryId without hijacking camera)
     const locId = this.pickLocationAt(e.clientX, e.clientY);
     if (locId) {
       this.selectLocation(locId);
@@ -417,6 +551,19 @@ export class MapEngine {
 
   private onCanvasContextMenu = (e: MouseEvent): void => {
     e.preventDefault();
+
+    if (this.viewLayer === 'space') {
+      if (!this.selectedSpaceFleetId) return;
+      const targetBodyId = this.pickSpaceBodyAt(e.clientX, e.clientY);
+      if (!targetBodyId) return;
+      this.callbacks.onMoveSpaceFleet?.(this.selectedSpaceFleetId, targetBodyId);
+      const fleet = this.latestRenderFrame?.spaceFleets?.[this.selectedSpaceFleetId];
+      if (fleet) {
+        this.spaceScene.setWarpPreview(fleet.bodyId, targetBodyId);
+      }
+      return;
+    }
+
     const targetLocationId = this.pickLocationAt(e.clientX, e.clientY);
     if (!targetLocationId) return;
 
@@ -473,7 +620,6 @@ export class MapEngine {
     this.lastFrameTime = now;
     this.elapsedTime += dt;
 
-    // Update FPS tracker every 0.5s
     this.fpsFrames += 1;
     this.fpsAccum += dt;
     if (this.fpsAccum >= 0.5) {
@@ -483,14 +629,18 @@ export class MapEngine {
       this.fpsAccum = 0;
     }
 
-    // Update subsystems
     this.cameraController?.update(dt);
     const zoomFrac = this.cameraController?.getZoomFraction() ?? 0.5;
     this.atmosphere.update(this.elapsedTime, dt, zoomFrac, this.scene);
-    this.terrain.update(this.elapsedTime, dt, zoomFrac);
-    this.props.update(this.elapsedTime);
-    this.units.update(this.elapsedTime, dt, zoomFrac);
-    this.overlays.update(this.elapsedTime, zoomFrac);
+
+    if (this.viewLayer === 'space') {
+      this.spaceScene.update(this.elapsedTime, dt);
+    } else {
+      this.terrain.update(this.elapsedTime, dt, zoomFrac);
+      this.props.update(this.elapsedTime);
+      this.units.update(this.elapsedTime, dt, zoomFrac);
+      this.overlays.update(this.elapsedTime, zoomFrac);
+    }
 
     if (this.renderer) {
       this.renderer.render(this.scene, this.camera);
@@ -527,6 +677,7 @@ export class MapEngine {
     this.props.dispose();
     this.units.dispose();
     this.overlays.dispose();
+    this.spaceScene.dispose();
     this.container = null;
   }
 }

@@ -142,8 +142,8 @@ export const AdvancesPanel: React.FC = () => {
       {/* ADVANCES TREE */}
       {viewMode === 'advances' && (
         <div className="space-y-2.5">
-          {/* 6 Age Tabs */}
-          <div className="grid grid-cols-3 gap-1">
+          {/* 10 Age Tabs (1337 Traditions -> 2050+ Stellar) */}
+          <div className="grid grid-cols-5 gap-1">
             {AGES.map((age) => {
               const active = age.id === activeAgeId;
               const isCurrent = age.id === snapshot.currentAge;

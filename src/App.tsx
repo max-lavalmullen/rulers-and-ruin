@@ -11,23 +11,26 @@ export function App() {
   const worldStatic = useGameStore((s) => s.worldStatic);
   const renderFrame = useGameStore((s) => s.renderFrame);
   const snapshot = useGameStore((s) => s.snapshot);
+  const viewLayer = useGameStore((s) => s.viewLayer);
   const mapMode = useGameStore((s) => s.mapMode);
   const selectedLocationId = useGameStore((s) => s.selectedLocationId);
   const selectedCountryId = useGameStore((s) => s.selectedCountryId);
   const selectedArmyId = useGameStore((s) => s.selectedArmyId);
   const selectedNavyId = useGameStore((s) => s.selectedNavyId);
+  const selectedSpaceBodyId = useGameStore((s) => s.selectedSpaceBodyId);
+  const selectedSpaceFleetId = useGameStore((s) => s.selectedSpaceFleetId);
   const cameraFocusLocationId = useGameStore((s) => s.cameraFocusLocationId);
   const cameraFocusNonce = useGameStore((s) => s.cameraFocusNonce);
   const initWorker = useGameStore((s) => s.initWorker);
   const initCloudAuth = useGameStore((s) => s.initCloudAuth);
 
-  // 1. Boot the headless EU5 simulation Web Worker & Cloud Auth services once
+  // 1. Boot the headless simulation Web Worker & Cloud Auth / Achievements / MP services once
   useEffect(() => {
-    initWorker(1337);
+    initWorker(1337, '1337');
     initCloudAuth();
   }, [initWorker, initCloudAuth]);
 
-  // 2. Mount the WebGPU/WebGL2 3D Diorama MapEngine
+  // 2. Mount the WebGPU/WebGL2 3D Earth Diorama + Solaris Space MapEngine
   useEffect(() => {
     const host = canvasHostRef.current;
     if (!host) return;
@@ -64,6 +67,20 @@ export function App() {
           targetLocationId,
         });
       },
+      onSelectSpaceBody: (bodyId) => {
+        useGameStore.getState().selectSpaceBody(bodyId);
+      },
+      onSelectSpaceFleet: (fleetId) => {
+        useGameStore.getState().selectSpaceFleet(fleetId);
+      },
+      onMoveSpaceFleet: (fleetId, targetBodyId) => {
+        soundEngine.play('march');
+        useGameStore.getState().sendCommand({
+          type: 'MOVE_SPACE_FLEET',
+          fleetId,
+          targetBodyId,
+        });
+      },
       onStats: (backend, fps) => {
         useGameStore.getState().setRendererStats(backend, fps);
       },
@@ -80,11 +97,14 @@ export function App() {
     if (st.renderFrame) {
       engine.updateSnapshot(st.renderFrame, st.snapshot);
     }
+    engine.setViewLayer(st.viewLayer);
     engine.setMapMode(st.mapMode);
     engine.selectLocation(st.selectedLocationId);
     engine.selectCountry(st.selectedCountryId);
     engine.selectArmy(st.selectedArmyId);
     engine.selectNavy(st.selectedNavyId);
+    engine.selectSpaceBody(st.selectedSpaceBodyId);
+    engine.selectSpaceFleet(st.selectedSpaceFleetId);
 
     return () => {
       engine.dispose();
@@ -92,7 +112,7 @@ export function App() {
     };
   }, []);
 
-  // 3. Push immutable world geometry & catalogs into MapEngine once ready
+  // 3. Push immutable world geometry & catalogs into MapEngine on initial load & bookmark changes
   useEffect(() => {
     if (worldStatic && engineRef.current) {
       engineRef.current.setWorldData(worldStatic);
@@ -106,7 +126,11 @@ export function App() {
     }
   }, [renderFrame, snapshot]);
 
-  // 5. Sync map mode & selections
+  // 5. Sync Earth/Space layer, 18 map modes & selections
+  useEffect(() => {
+    engineRef.current?.setViewLayer(viewLayer);
+  }, [viewLayer]);
+
   useEffect(() => {
     engineRef.current?.setMapMode(mapMode);
   }, [mapMode]);
@@ -127,6 +151,14 @@ export function App() {
     engineRef.current?.selectNavy(selectedNavyId);
   }, [selectedNavyId]);
 
+  useEffect(() => {
+    engineRef.current?.selectSpaceBody(selectedSpaceBodyId);
+  }, [selectedSpaceBodyId]);
+
+  useEffect(() => {
+    engineRef.current?.selectSpaceFleet(selectedSpaceFleetId);
+  }, [selectedSpaceFleetId]);
+
   // 6. Smooth camera focus transitions requested by UI
   useEffect(() => {
     if (cameraFocusLocationId && cameraFocusNonce > 0 && engineRef.current) {
@@ -136,14 +168,14 @@ export function App() {
 
   return (
     <div className="relative h-screen w-screen overflow-hidden bg-[#73c5e0]">
-      {/* Full-viewport interactive 3D WebGPU/WebGL2 Storybook Diorama Canvas */}
+      {/* Full-viewport interactive 3D WebGPU/WebGL2 Earth Diorama + Solaris Space Canvas */}
       <div
         ref={canvasHostRef}
         className="absolute inset-0 h-full w-full cursor-grab active:cursor-grabbing"
         data-testid="map-canvas-host"
       />
 
-      {/* Cozy Illustrated EU5 HUD Overlay */}
+      {/* Cozy Illustrated Grand Strategy HUD, Auth Gate, Lobby & Modals */}
       <GameHUD />
     </div>
   );

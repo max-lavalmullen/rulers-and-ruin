@@ -991,6 +991,7 @@ export class UnitMiniatures {
   // Per-Frame Playful Animations
   // --------------------------------------------------------------------------
   public update(elapsed: number, dt: number, zoomFraction: number): void {
+    if (!this.group.visible) return;
     const smoothPos = Math.min(1, dt * 10);
     // Slightly boost miniature scale when zoomed out so armies remain 100% readable!
     const unitScale = THREE.MathUtils.lerp(0.95, 1.55, zoomFraction);

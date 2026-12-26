@@ -1,8 +1,8 @@
 // ============================================================================
-// DioramaProps — Instanced 3D Cute Storybook Props
+// DioramaProps — Global Instanced 3D Cute Diorama Props with Era Evolution!
 // Lollipop pines, puffy seasonal deciduous trees, snow-capped mountain cones,
-// cozy red-roofed cottages, crenellated castles with fluttering flags,
-// rotating windmills, cathedrals, coastal lighthouses & market pavilions!
+// cozy red-roofed cottages -> Industrial brick factories -> Futuristic towers
+// & Orbital Launchpads! GPU-instanced for 60 FPS across 600 global locations!
 // ============================================================================
 
 import * as THREE from 'three';
@@ -14,8 +14,11 @@ import {
   getLandTopY,
   getSeasonalFoliageColor,
   hashString,
+  polygonSignedArea,
   samplePointsInPolygon,
 } from './ToonMaterials';
+
+type ArchitectureEra = 'medieval' | 'industrial' | 'futuristic';
 
 interface DeciduousRecord {
   x: number;
@@ -51,7 +54,7 @@ export class DioramaProps {
   private currentSeason: Season = 'spring';
   private lastBuildingsHash = '';
 
-  // Seasonal foliage references for instant smooth seasonal tinting
+  // Seasonal foliage references
   private deciduousCrownMesh: THREE.InstancedMesh | null = null;
   private deciduousSecondaryMesh: THREE.InstancedMesh | null = null;
   private deciduousRecords: DeciduousRecord[] = [];
@@ -59,7 +62,7 @@ export class DioramaProps {
   private pineBaseColors: THREE.Color[] = [];
   private pineZCoords: number[] = [];
 
-  // Animated dynamic props (windmill blades & castle pennant flags)
+  // Animated dynamic props
   private windmillBladesMesh: THREE.InstancedMesh | null = null;
   private animatedWindmills: AnimatedWindmill[] = [];
   private castleFlagsMesh: THREE.InstancedMesh | null = null;
@@ -70,7 +73,7 @@ export class DioramaProps {
   private readonly tmpColor = new THREE.Color();
   private readonly snowColor = new THREE.Color('#eef6fa');
 
-  // Shared materials (kept clean and disposed on teardown)
+  // Shared materials
   private readonly trunkMat = createCuteToonMaterial('#7c5233');
   private readonly pineMat = createCuteToonMaterial('#ffffff');
   private readonly foliageMat = createCuteToonMaterial('#ffffff');
@@ -78,6 +81,7 @@ export class DioramaProps {
   private readonly mountainSnowMat = createCuteToonMaterial('#f7fbff');
   private readonly hillKnollMat = createCuteToonMaterial('#8ec46c');
 
+  // Medieval & Early Modern materials
   private readonly wallMat = createCuteToonMaterial('#fdf4df');
   private readonly cottageRoofMat = createCuteToonMaterial('#db624c');
   private readonly capitalGoldMat = createCuteToonMaterial('#f2be42');
@@ -89,6 +93,17 @@ export class DioramaProps {
   private readonly lighthouseGlowMat = new THREE.MeshBasicMaterial({ color: '#ffe57a' });
   private readonly pierWoodMat = createCuteToonMaterial('#8c5f3b');
   private readonly marketAwningMat = createCuteToonMaterial('#e8a33c');
+
+  // Industrial Era materials (1850–1994)
+  private readonly brickFactoryMat = createCuteToonMaterial('#b85443');
+  private readonly smokestackMat = createCuteToonMaterial('#5c5856');
+  private readonly steelBastionMat = createCuteToonMaterial('#8b96a3');
+
+  // Futuristic / Stellar Era materials (1995–2500+)
+  private readonly arcologyWallMat = createCuteToonMaterial('#e8f4fc');
+  private readonly neonCyanMat = new THREE.MeshBasicMaterial({ color: '#5ef2ff' });
+  private readonly rocketWhiteMat = createCuteToonMaterial('#ffffff');
+  private readonly rocketNoseMat = createCuteToonMaterial('#ff6b57');
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'DioramaProps';
@@ -121,28 +136,29 @@ export class DioramaProps {
       const loc = worldStatic.locations[locId];
       if (!loc || loc.isSea || loc.polygon.length < 3) continue;
 
+      const area = Math.abs(polygonSignedArea(loc.polygon));
+      const areaBudget = THREE.MathUtils.clamp(Math.sqrt(area) * 0.35, 0.5, 2.0);
       const topY = getLandTopY(loc);
       const seed = hashString(locId);
       const rng = createRng(seed);
 
       // 1. Chunky cute snow-capped mountain cones
       if (loc.terrain === 'mountains' || loc.topography === 'mountains') {
-        const count = 2 + Math.floor(rng() * 3);
-        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, count, seed + 11, 0.72, 0.95);
+        const count = Math.max(1, Math.min(5, Math.round((2 + rng() * 2) * areaBudget)));
+        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, count, seed + 11, 0.72, 1.05);
         for (const [px, pz] of pts) {
-          // Avoid overlapping dead center where forts/towns sit
-          if (Math.hypot(px - loc.centroid[0], pz - loc.centroid[1]) < 0.48) continue;
+          if (Math.hypot(px - loc.centroid[0], pz - loc.centroid[1]) < 0.5) continue;
           mountains.push({
             x: px,
             y: topY,
             z: pz,
-            scale: 0.72 + rng() * 0.55,
+            scale: 0.72 + rng() * 0.6,
             rotY: rng() * Math.PI * 2,
           });
         }
       } else if (loc.terrain === 'hills' || loc.topography === 'hills') {
-        const count = 2 + Math.floor(rng() * 2);
-        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, count, seed + 19, 0.72, 0.95);
+        const count = Math.max(1, Math.min(3, Math.round((1.5 + rng() * 1.5) * areaBudget)));
+        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, count, seed + 19, 0.72, 1.05);
         for (const [px, pz] of pts) {
           if (Math.hypot(px - loc.centroid[0], pz - loc.centroid[1]) < 0.55) continue;
           hills.push({
@@ -154,37 +170,38 @@ export class DioramaProps {
         }
       }
 
-      // 2. Lollipop Pine Trees & Puffy Deciduous Trees
+      // 2. Lollipop Pine Trees & Puffy Deciduous Trees (budgeted for 600 global tiles)
       const isForest = loc.terrain === 'forest' || loc.vegetation === 'forest';
       const isWoods = loc.terrain === 'woods' || loc.vegetation === 'woods';
       const isSparseWood =
         !isForest &&
         !isWoods &&
         (loc.terrain === 'grasslands' || loc.terrain === 'hills' || loc.terrain === 'plains') &&
-        rng() < 0.45;
+        rng() < 0.38;
 
-      const treeCount = isForest ? 7 : isWoods ? 4 : isSparseWood ? 2 : 0;
+      const baseTreeCount = isForest ? 5 : isWoods ? 3 : isSparseWood ? 1 : 0;
+      const treeCount = Math.min(7, Math.round(baseTreeCount * areaBudget));
       if (treeCount > 0) {
-        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, treeCount, seed + 37, 0.76, 0.58);
+        const pts = samplePointsInPolygon(loc.polygon, loc.centroid, treeCount, seed + 37, 0.75, 0.7);
+        const absLat = Math.abs(loc.centroid[1]);
         const preferPine =
           loc.climate === 'subarctic' ||
           loc.climate === 'alpine' ||
-          loc.climate === 'continental' ||
-          loc.centroid[1] < -16;
+          absLat > 48;
 
         for (const [px, pz] of pts) {
-          if (Math.hypot(px - loc.centroid[0], pz - loc.centroid[1]) < 0.52) continue;
+          if (Math.hypot(px - loc.centroid[0], pz - loc.centroid[1]) < 0.55) continue;
           const variant = rng();
-          if (preferPine ? rng() < 0.76 : rng() < 0.28) {
-            pines.push({ x: px, y: topY, z: pz, scale: 0.75 + rng() * 0.48, variant });
+          if (preferPine ? rng() < 0.78 : rng() < 0.24) {
+            pines.push({ x: px, y: topY, z: pz, scale: 0.75 + rng() * 0.5, variant });
           } else {
-            deciduous.push({ x: px, y: topY, z: pz, scale: 0.72 + rng() * 0.45, variant });
+            deciduous.push({ x: px, y: topY, z: pz, scale: 0.72 + rng() * 0.48, variant });
           }
         }
       }
     }
 
-    // Build InstancedMesh for Pine Trees (trunk + 2 stacked rounded cones)
+    // Pine InstancedMeshes
     if (pines.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.055, 0.08, 0.34, 6);
       trunkGeo.translate(0, 0.17, 0);
@@ -225,7 +242,7 @@ export class DioramaProps {
       this.staticNatureGroup.add(trunkInst, lowerInst, upperInst);
     }
 
-    // Build InstancedMesh for Puffy Deciduous Trees (trunk + main puff + cute side puff)
+    // Deciduous InstancedMeshes
     if (deciduous.length > 0) {
       this.deciduousRecords = deciduous;
       const trunkGeo = new THREE.CylinderGeometry(0.055, 0.085, 0.36, 6);
@@ -265,7 +282,7 @@ export class DioramaProps {
       this.staticNatureGroup.add(trunkInst, crownInst, puffInst);
     }
 
-    // Build InstancedMesh for Chunky Cute Snow-Capped Mountain Cones
+    // Mountains InstancedMeshes
     if (mountains.length > 0) {
       const baseGeo = new THREE.ConeGeometry(0.95, 1.55, 7);
       baseGeo.translate(0, 0.72, 0);
@@ -291,7 +308,7 @@ export class DioramaProps {
       this.staticNatureGroup.add(baseInst, snowInst);
     }
 
-    // Build InstancedMesh for Cozy Grassy Hills
+    // Cozy Grassy Hills InstancedMesh
     if (hills.length > 0) {
       const hillGeo = new THREE.SphereGeometry(0.72, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.5);
       const hillInst = new THREE.InstancedMesh(hillGeo, this.hillKnollMat, hills.length);
@@ -313,7 +330,6 @@ export class DioramaProps {
     if (this.currentSeason === season) return;
     this.currentSeason = season;
 
-    // Retint deciduous trees with spring blossoms / summer emerald / autumn orange / winter frost
     if (this.deciduousCrownMesh && this.deciduousSecondaryMesh) {
       for (let i = 0; i < this.deciduousRecords.length; i++) {
         const d = this.deciduousRecords[i];
@@ -329,13 +345,12 @@ export class DioramaProps {
       }
     }
 
-    // Dust northern pine tips with snow in winter!
     if (this.pineMesh) {
       for (let i = 0; i < this.pineBaseColors.length; i++) {
         const col = this.tmpColor.copy(this.pineBaseColors[i]);
         if (season === 'winter') {
-          const north = THREE.MathUtils.clamp((15 - this.pineZCoords[i]) / 55, 0.25, 0.85);
-          col.lerp(this.snowColor, north * 0.72);
+          const polar = THREE.MathUtils.clamp((Math.abs(this.pineZCoords[i]) - 30) / 38, 0.15, 0.85);
+          col.lerp(this.snowColor, polar * 0.72);
         }
         this.pineMesh.setColorAt(i, col);
       }
@@ -344,7 +359,6 @@ export class DioramaProps {
       }
     }
 
-    // Seasonal hillock tint
     if (season === 'autumn') {
       this.hillKnollMat.color.set('#b8a35a');
     } else if (season === 'winter') {
@@ -356,11 +370,17 @@ export class DioramaProps {
     }
   }
 
+  private getArchitectureEra(year: number): ArchitectureEra {
+    if (year >= 1995) return 'futuristic';
+    if (year >= 1850) return 'industrial';
+    return 'medieval';
+  }
+
   public syncBuildings(renderFrame: RenderFrameState): void {
     if (!this.worldStatic) return;
 
-    // Build compact hash of building/fort/pop tiers so we only rebuild when buildings change
-    let hash = '';
+    const era = this.getArchitectureEra(renderFrame.date.year);
+    let hash = `${era}#`;
     for (const locId of this.worldStatic.locationOrder) {
       const s = renderFrame.locations[locId];
       if (!s) continue;
@@ -370,10 +390,10 @@ export class DioramaProps {
 
     if (hash === this.lastBuildingsHash) return;
     this.lastBuildingsHash = hash;
-    this.rebuildDynamicBuildings(renderFrame);
+    this.rebuildDynamicBuildings(renderFrame, era);
   }
 
-  private rebuildDynamicBuildings(renderFrame: RenderFrameState): void {
+  private rebuildDynamicBuildings(renderFrame: RenderFrameState, era: ArchitectureEra): void {
     this.clearGroup(this.dynamicBuildingsGroup);
     this.windmillBladesMesh = null;
     this.animatedWindmills = [];
@@ -388,21 +408,25 @@ export class DioramaProps {
     const cathedrals: Array<{ x: number; y: number; z: number; scale: number }> = [];
     const lighthouses: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     const marketTents: Array<{ x: number; y: number; z: number; rotY: number }> = [];
+    const factories: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
+    const arcologies: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
+    const launchpads: Array<{ x: number; y: number; z: number; scale: number }> = [];
 
     for (const locId of this.worldStatic.locationOrder) {
       const loc: LocationStatic | undefined = this.worldStatic.locations[locId];
       const state: RenderLocationState | undefined = renderFrame.locations[locId];
-      if (!loc || loc.isSea || !state) continue;
+      if (!loc || loc.isSea || !state || !state.ownerId) continue;
 
       const topY = getLandTopY(loc);
       const [cx, cz] = loc.centroid;
       const seed = hashString(locId + '_bldg');
       const rng = createRng(seed);
-      const ownerColor = (state.ownerId && renderFrame.countryColors[state.ownerId]) || '#e0584f';
+      const ownerColor = renderFrame.countryColors[state.ownerId] || '#e0584f';
+      const pop = state.totalPopulation;
 
-      // 1. Storybook Castles / Forts
+      // 1. Castles / Bastions / Orbital Defense Citadels
       if (state.fortLevel > 0 || state.hasCastle) {
-        const fortScale = 0.78 + Math.min(3, Math.max(1, state.fortLevel)) * 0.16;
+        const fortScale = 0.78 + Math.min(3, Math.max(1, state.fortLevel)) * 0.15;
         castles.push({
           x: cx + (state.isCapital ? -0.45 : 0),
           y: topY,
@@ -412,29 +436,74 @@ export class DioramaProps {
         });
       }
 
-      // 2. Cozy Red-Roofed Cottages / Towns scaled by Pop size
-      const pop = state.totalPopulation;
-      let houseCount = 0;
-      if (state.isCapital) houseCount = 4;
-      else if (state.hasTown || pop > 45000) houseCount = 3;
-      else if (pop > 16000) houseCount = 2;
-      else if (pop > 4500) houseCount = 1;
-
-      for (let h = 0; h < houseCount; h++) {
-        const angle = (h / Math.max(1, houseCount)) * Math.PI * 2 + rng() * 0.6;
-        const dist = h === 0 && !state.hasCastle && state.fortLevel === 0 ? 0.12 : 0.42 + rng() * 0.35;
-        cottages.push({
-          x: cx + Math.cos(angle) * dist,
+      // 2. Era-Evolving Settlements!
+      if (era === 'futuristic' && (state.isCapital || state.hasTown || pop > 35000)) {
+        // Gleaming futuristic arcology towers!
+        const towerCount = state.isCapital ? 3 : pop > 60000 ? 2 : 1;
+        for (let t = 0; t < towerCount; t++) {
+          const angle = (t / towerCount) * Math.PI * 2 + rng() * 0.5;
+          const dist = t === 0 ? 0.14 : 0.45 + rng() * 0.25;
+          arcologies.push({
+            x: cx + Math.cos(angle) * dist,
+            y: topY,
+            z: cz + Math.sin(angle) * dist,
+            scale: t === 0 && state.isCapital ? 1.25 : 0.85 + rng() * 0.35,
+            rotY: rng() * Math.PI * 2,
+          });
+        }
+        // Miniature Orbital Launchpad on capitals & major hubs!
+        if (state.isCapital || state.isMarketCenter) {
+          launchpads.push({
+            x: cx + 0.58,
+            y: topY,
+            z: cz - 0.35,
+            scale: state.isCapital ? 1.05 : 0.85,
+          });
+        }
+      } else if (era === 'industrial' && (state.isCapital || state.hasTown || pop > 25000)) {
+        // Red-brick Industrial Factories with twin smokestacks + cozy towns
+        factories.push({
+          x: cx + 0.46,
           y: topY,
-          z: cz + Math.sin(angle) * dist,
-          scale: (h === 0 && state.isCapital ? 1.15 : 0.75 + rng() * 0.32),
+          z: cz - 0.3,
+          scale: state.isCapital ? 1.1 : 0.88,
           rotY: rng() * Math.PI * 2,
-          isCapital: h === 0 && state.isCapital,
         });
+        const houseCount = state.isCapital ? 3 : 2;
+        for (let h = 0; h < houseCount; h++) {
+          const angle = (h / houseCount) * Math.PI * 2 + 0.8;
+          cottages.push({
+            x: cx + Math.cos(angle) * 0.42,
+            y: topY,
+            z: cz + Math.sin(angle) * 0.42,
+            scale: 0.82 + rng() * 0.26,
+            rotY: rng() * Math.PI * 2,
+            isCapital: h === 0 && state.isCapital,
+          });
+        }
+      } else {
+        // Medieval / Early Modern cozy red-roofed cottages
+        let houseCount = 0;
+        if (state.isCapital) houseCount = 3;
+        else if (state.hasTown || pop > 45000) houseCount = 2;
+        else if (pop > 12000) houseCount = 1;
+
+        for (let h = 0; h < houseCount; h++) {
+          const angle = (h / Math.max(1, houseCount)) * Math.PI * 2 + rng() * 0.6;
+          const dist = h === 0 && !state.hasCastle && state.fortLevel === 0 ? 0.12 : 0.4 + rng() * 0.3;
+          cottages.push({
+            x: cx + Math.cos(angle) * dist,
+            y: topY,
+            z: cz + Math.sin(angle) * dist,
+            scale: h === 0 && state.isCapital ? 1.15 : 0.78 + rng() * 0.3,
+            rotY: rng() * Math.PI * 2,
+            isCapital: h === 0 && state.isCapital,
+          });
+        }
       }
 
-      // 3. Cute Rotating Windmills (when built OR major farmlands)
-      if (state.hasWindmill || (loc.terrain === 'farmlands' && pop > 20000 && rng() < 0.55)) {
+      // 3. Cute Rotating Windmills (medieval/industrial)
+      if (era !== 'futuristic' && (state.hasWindmill || (loc.terrain === 'farmlands' && pop > 24000 && rng() < 0.45))) {
         windmills.push({
           x: cx + 0.55,
           y: topY,
@@ -445,7 +514,7 @@ export class DioramaProps {
       }
 
       // 4. Cathedrals / Landmarks
-      if (state.hasCathedral || (state.isCapital && pop > 35000)) {
+      if (era === 'medieval' && (state.hasCathedral || (state.isCapital && pop > 35000))) {
         cathedrals.push({
           x: cx + 0.35,
           y: topY,
@@ -455,11 +524,10 @@ export class DioramaProps {
       }
 
       // 5. Coastal Ports & Red-White Striped Lighthouses
-      if (loc.isCoastal && (state.hasPort || loc.naturalHarbor >= 68 || state.isMarketCenter)) {
-        // Place slightly toward the polygon edge (coastward)
+      if (loc.isCoastal && (state.hasPort || loc.naturalHarbor >= 72 || state.isMarketCenter)) {
         const edgePt = loc.polygon[Math.floor(rng() * loc.polygon.length)] ?? loc.centroid;
-        const lx = THREE.MathUtils.lerp(cx, edgePt[0], 0.58);
-        const lz = THREE.MathUtils.lerp(cz, edgePt[1], 0.58);
+        const lx = THREE.MathUtils.lerp(cx, edgePt[0], 0.56);
+        const lz = THREE.MathUtils.lerp(cz, edgePt[1], 0.56);
         lighthouses.push({
           x: lx,
           y: topY,
@@ -524,7 +592,7 @@ export class DioramaProps {
       }
     }
 
-    // --- Instantiate Castles / Forts + Fluttering Pennant Flags ---
+    // --- Instantiate Castles / Bastions + Fluttering Pennant Flags ---
     if (castles.length > 0) {
       const keepGeo = new THREE.BoxGeometry(0.52, 0.44, 0.52);
       keepGeo.translate(0, 0.22, 0);
@@ -537,9 +605,11 @@ export class DioramaProps {
       const flagGeo = new THREE.PlaneGeometry(0.32, 0.16);
       flagGeo.translate(0.16, 0, 0);
 
-      const keepInst = new THREE.InstancedMesh(keepGeo, this.castleStoneMat, castles.length);
-      const towerInst = new THREE.InstancedMesh(towerGeo, this.castleStoneMat, castles.length);
-      const capInst = new THREE.InstancedMesh(towerCapGeo, this.cottageRoofMat, castles.length);
+      const stoneMat = era === 'medieval' ? this.castleStoneMat : this.steelBastionMat;
+      const capMat = era === 'futuristic' ? this.neonCyanMat : this.cottageRoofMat;
+      const keepInst = new THREE.InstancedMesh(keepGeo, stoneMat, castles.length);
+      const towerInst = new THREE.InstancedMesh(towerGeo, stoneMat, castles.length);
+      const capInst = new THREE.InstancedMesh(towerCapGeo, capMat, castles.length);
       const poleInst = new THREE.InstancedMesh(poleGeo, this.trunkMat, castles.length);
       const flagInst = new THREE.InstancedMesh(flagGeo, this.flagMat, castles.length);
       keepInst.castShadow = true;
@@ -576,6 +646,98 @@ export class DioramaProps {
       this.dynamicBuildingsGroup.add(keepInst, towerInst, capInst, poleInst, flagInst);
     }
 
+    // --- Instantiate Industrial Red-Brick Factories (1850–1994) ---
+    if (factories.length > 0) {
+      const hallGeo = new THREE.BoxGeometry(0.56, 0.34, 0.38);
+      hallGeo.translate(0, 0.17, 0);
+      const stack1 = new THREE.CylinderGeometry(0.055, 0.08, 0.68, 7);
+      stack1.translate(-0.14, 0.44, -0.06);
+      const stack2 = new THREE.CylinderGeometry(0.055, 0.08, 0.56, 7);
+      stack2.translate(0.14, 0.38, -0.06);
+
+      const hallInst = new THREE.InstancedMesh(hallGeo, this.brickFactoryMat, factories.length);
+      const stack1Inst = new THREE.InstancedMesh(stack1, this.smokestackMat, factories.length);
+      const stack2Inst = new THREE.InstancedMesh(stack2, this.smokestackMat, factories.length);
+      hallInst.castShadow = true;
+
+      for (let i = 0; i < factories.length; i++) {
+        const f = factories[i];
+        this.dummy.position.set(f.x, f.y, f.z);
+        this.dummy.rotation.set(0, f.rotY, 0);
+        this.dummy.scale.setScalar(f.scale);
+        this.dummy.updateMatrix();
+        hallInst.setMatrixAt(i, this.dummy.matrix);
+        stack1Inst.setMatrixAt(i, this.dummy.matrix);
+        stack2Inst.setMatrixAt(i, this.dummy.matrix);
+      }
+      hallInst.instanceMatrix.needsUpdate = true;
+      stack1Inst.instanceMatrix.needsUpdate = true;
+      stack2Inst.instanceMatrix.needsUpdate = true;
+      this.dynamicBuildingsGroup.add(hallInst, stack1Inst, stack2Inst);
+    }
+
+    // --- Instantiate Futuristic Arcology Towers (1995–2500+) ---
+    if (arcologies.length > 0) {
+      const spireGeo = new THREE.CylinderGeometry(0.11, 0.22, 0.92, 8);
+      spireGeo.translate(0, 0.46, 0);
+      const ringGeo = new THREE.TorusGeometry(0.24, 0.032, 6, 14);
+      ringGeo.rotateX(Math.PI / 2);
+      ringGeo.translate(0, 0.62, 0);
+
+      const spireInst = new THREE.InstancedMesh(spireGeo, this.arcologyWallMat, arcologies.length);
+      const ringInst = new THREE.InstancedMesh(ringGeo, this.neonCyanMat, arcologies.length);
+      spireInst.castShadow = true;
+
+      for (let i = 0; i < arcologies.length; i++) {
+        const a = arcologies[i];
+        this.dummy.position.set(a.x, a.y, a.z);
+        this.dummy.rotation.set(0, a.rotY, 0);
+        this.dummy.scale.setScalar(a.scale);
+        this.dummy.updateMatrix();
+        spireInst.setMatrixAt(i, this.dummy.matrix);
+        ringInst.setMatrixAt(i, this.dummy.matrix);
+      }
+      spireInst.instanceMatrix.needsUpdate = true;
+      ringInst.instanceMatrix.needsUpdate = true;
+      this.dynamicBuildingsGroup.add(spireInst, ringInst);
+    }
+
+    // --- Instantiate Cute Miniature Orbital Launchpads (1995–2500+) ---
+    if (launchpads.length > 0) {
+      const padGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.08, 10);
+      padGeo.translate(0, 0.04, 0);
+      const rocketBodyGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.56, 8);
+      rocketBodyGeo.translate(0, 0.36, 0);
+      const rocketNoseGeo = new THREE.ConeGeometry(0.08, 0.22, 8);
+      rocketNoseGeo.translate(0, 0.74, 0);
+      const glowRingGeo = new THREE.TorusGeometry(0.3, 0.025, 6, 14);
+      glowRingGeo.rotateX(Math.PI / 2);
+      glowRingGeo.translate(0, 0.1, 0);
+
+      const padInst = new THREE.InstancedMesh(padGeo, this.steelBastionMat, launchpads.length);
+      const bodyInst = new THREE.InstancedMesh(rocketBodyGeo, this.rocketWhiteMat, launchpads.length);
+      const noseInst = new THREE.InstancedMesh(rocketNoseGeo, this.rocketNoseMat, launchpads.length);
+      const glowInst = new THREE.InstancedMesh(glowRingGeo, this.neonCyanMat, launchpads.length);
+      bodyInst.castShadow = true;
+
+      for (let i = 0; i < launchpads.length; i++) {
+        const lp = launchpads[i];
+        this.dummy.position.set(lp.x, lp.y, lp.z);
+        this.dummy.rotation.set(0, 0, 0);
+        this.dummy.scale.setScalar(lp.scale);
+        this.dummy.updateMatrix();
+        padInst.setMatrixAt(i, this.dummy.matrix);
+        bodyInst.setMatrixAt(i, this.dummy.matrix);
+        noseInst.setMatrixAt(i, this.dummy.matrix);
+        glowInst.setMatrixAt(i, this.dummy.matrix);
+      }
+      padInst.instanceMatrix.needsUpdate = true;
+      bodyInst.instanceMatrix.needsUpdate = true;
+      noseInst.instanceMatrix.needsUpdate = true;
+      glowInst.instanceMatrix.needsUpdate = true;
+      this.dynamicBuildingsGroup.add(padInst, bodyInst, noseInst, glowInst);
+    }
+
     // --- Instantiate Rotating Windmills ---
     if (windmills.length > 0) {
       const bodyGeo = new THREE.CylinderGeometry(0.14, 0.22, 0.56, 8);
@@ -583,10 +745,8 @@ export class DioramaProps {
       const capGeo = new THREE.ConeGeometry(0.18, 0.22, 8);
       capGeo.translate(0, 0.66, 0);
 
-      // Cross-shaped 4-blade windmill sail
       const bladeGeo = new THREE.BoxGeometry(0.56, 0.09, 0.03);
       const bladeGeo2 = new THREE.BoxGeometry(0.09, 0.56, 0.03);
-      // Combine two crossed boxes into one clean BufferGeometry
       const combinedBlades = this.mergeSimpleBoxes([bladeGeo, bladeGeo2]);
       bladeGeo.dispose();
       bladeGeo2.dispose();
@@ -743,7 +903,8 @@ export class DioramaProps {
   }
 
   public update(elapsed: number): void {
-    // 1. Spin cute windmill sails gently
+    if (!this.group.visible) return;
+
     if (this.windmillBladesMesh && this.animatedWindmills.length > 0) {
       for (let i = 0; i < this.animatedWindmills.length; i++) {
         const w = this.animatedWindmills[i];
@@ -756,7 +917,6 @@ export class DioramaProps {
       this.windmillBladesMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 2. Flutter castle pennant flags in the breeze
     if (this.castleFlagsMesh && this.animatedFlags.length > 0) {
       for (let i = 0; i < this.animatedFlags.length; i++) {
         const f = this.animatedFlags[i];
@@ -800,5 +960,12 @@ export class DioramaProps {
     this.lighthouseGlowMat.dispose();
     this.pierWoodMat.dispose();
     this.marketAwningMat.dispose();
+    this.brickFactoryMat.dispose();
+    this.smokestackMat.dispose();
+    this.steelBastionMat.dispose();
+    this.arcologyWallMat.dispose();
+    this.neonCyanMat.dispose();
+    this.rocketWhiteMat.dispose();
+    this.rocketNoseMat.dispose();
   }
 }

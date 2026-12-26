@@ -1,5 +1,18 @@
 {
   "projects": {
     "default": "rulers-and-ruin"
-  }
+  },
+  "targets": {
+    "rulers-and-ruin": {
+      "hosting": {
+        "prod": [
+          "rulers-and-ruin"
+        ],
+        "dev": [
+          "rulers-and-ruin-dev"
+        ]
+      }
+    }
+  },
+  "etags": {}
 }

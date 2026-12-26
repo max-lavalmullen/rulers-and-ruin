@@ -1,7 +1,7 @@
 // ============================================================================
-// WorldTerrain — Stylized Ocean, Carved Tabletop Frame, Cel-Shaded Extruded
-// Land Polygons, Animated Coastline Foam Rings, Hand-Inked Borders, Rivers,
-// Occupation Stripes & Curved Floating Storybook Country Labels
+// WorldTerrain — Global 360x160 Stylized Ocean, Carved Tabletop Frame,
+// Natural Earth Cel-Shaded Land Polygons, Crisp Island Water Gaps, Coastline
+// Foam Rings, Hand-Inked Borders, Rivers, Occupation Stripes & Curved Labels
 // ============================================================================
 
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { MAP_BOUNDS } from '../shared/constants';
 import type { RenderFrameState, RenderLocationState } from '../shared/protocol';
 import type { LocationStatic, Vec2, WorldStaticData } from '../shared/types';
 import {
+  cleanPolygonPoints,
   createCountryLabelTexture,
   createCuteToonMaterial,
   createOccupationStripeTexture,
@@ -33,6 +34,8 @@ interface SeaTileRecord {
   loc: LocationStatic;
   mesh: THREE.Mesh;
   material: THREE.MeshBasicMaterial;
+  targetColor: THREE.Color;
+  targetOpacity: number;
 }
 
 interface CountryLabelRecord {
@@ -54,10 +57,10 @@ interface WaveGlint {
 }
 
 function quantizeEdgeKey(a: Vec2, b: Vec2): string {
-  const ax = Math.round(a[0] * 20);
-  const az = Math.round(a[1] * 20);
-  const bx = Math.round(b[0] * 20);
-  const bz = Math.round(b[1] * 20);
+  const ax = Math.round(a[0] * 25);
+  const az = Math.round(a[1] * 25);
+  const bx = Math.round(b[0] * 25);
+  const bz = Math.round(b[1] * 25);
   if (ax < bx || (ax === bx && az <= bz)) {
     return `${ax},${az}|${bx},${bz}`;
   }
@@ -97,7 +100,7 @@ export class WorldTerrain {
   private waveGlints: WaveGlint[] = [];
   private readonly dummy = new THREE.Object3D();
 
-  // Hover & Selection outlines (THREE.Line with closed loop for WebGPU + WebGL2 compatibility)
+  // Hover & Selection outlines (closed THREE.Line for WebGPU + WebGL2 compatibility)
   private hoverOutline: THREE.Line | null = null;
   private selectOutline: THREE.Line | null = null;
   private hoveredLocationId: string | null = null;
@@ -125,14 +128,14 @@ export class WorldTerrain {
     this.foamInnerMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.72,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
     this.foamOuterMat = new THREE.MeshBasicMaterial({
       color: '#e5f9ff',
       transparent: true,
-      opacity: 0.45,
+      opacity: 0.36,
       depthWrite: false,
       side: THREE.DoubleSide,
     });
@@ -170,84 +173,84 @@ export class WorldTerrain {
   private buildOceanAndTabletopFrame(): void {
     const w = MAP_BOUNDS.width;
     const h = MAP_BOUNDS.height;
+    const centerX = (MAP_BOUNDS.minX + MAP_BOUNDS.maxX) * 0.5;
+    const centerZ = (MAP_BOUNDS.minZ + MAP_BOUNDS.maxZ) * 0.5;
 
-    // 1. Stylized Sunlit Ocean Plane with Compass Rose & Rhumb Lines
+    // 1. Stylized Sunlit Global Ocean Plane with 3 Compass Roses & Equator
     const oceanTex = createStylizedOceanTexture();
-    const oceanGeo = new THREE.PlaneGeometry(w + 4, h + 4);
+    const oceanGeo = new THREE.PlaneGeometry(w + 6, h + 6);
     oceanGeo.rotateX(-Math.PI / 2);
-    const oceanMat = new THREE.MeshLambertMaterial({
-      map: oceanTex,
-    });
+    const oceanMat = new THREE.MeshLambertMaterial({ map: oceanTex });
     const oceanMesh = new THREE.Mesh(oceanGeo, oceanMat);
-    oceanMesh.position.set(0, 0, 0);
+    oceanMesh.position.set(centerX, 0, centerZ);
     oceanMesh.receiveShadow = true;
     oceanMesh.name = 'OceanBase';
     this.oceanGroup.add(oceanMesh);
 
-    // 2. Cozy Wooden Tabletop Board-Game Frame around MAP_BOUNDS
-    const frameThick = 3.2;
-    const frameHeight = 1.65;
+    // 2. Cozy Wooden Tabletop Board-Game Frame around global MAP_BOUNDS (360 x 160)
+    const frameThick = 5.5;
+    const frameHeight = 2.4;
     const woodMat = createCuteToonMaterial('#6e482c');
     const trimMat = createCuteToonMaterial('#d9a84e');
 
-    const topRailGeo = new THREE.BoxGeometry(w + frameThick * 2 + 4, frameHeight, frameThick);
-    const sideRailGeo = new THREE.BoxGeometry(frameThick, frameHeight, h + 4);
+    const topRailGeo = new THREE.BoxGeometry(w + frameThick * 2 + 6, frameHeight, frameThick);
+    const sideRailGeo = new THREE.BoxGeometry(frameThick, frameHeight, h + 6);
 
     const northRail = new THREE.Mesh(topRailGeo, woodMat);
-    northRail.position.set(0, frameHeight * 0.32, MAP_BOUNDS.minZ - 2 - frameThick * 0.5);
+    northRail.position.set(centerX, frameHeight * 0.3, MAP_BOUNDS.minZ - 3 - frameThick * 0.5);
     northRail.receiveShadow = true;
     const southRail = new THREE.Mesh(topRailGeo, woodMat);
-    southRail.position.set(0, frameHeight * 0.32, MAP_BOUNDS.maxZ + 2 + frameThick * 0.5);
+    southRail.position.set(centerX, frameHeight * 0.3, MAP_BOUNDS.maxZ + 3 + frameThick * 0.5);
     southRail.receiveShadow = true;
     const westRail = new THREE.Mesh(sideRailGeo, woodMat);
-    westRail.position.set(MAP_BOUNDS.minX - 2 - frameThick * 0.5, frameHeight * 0.32, 0);
+    westRail.position.set(MAP_BOUNDS.minX - 3 - frameThick * 0.5, frameHeight * 0.3, centerZ);
     westRail.receiveShadow = true;
     const eastRail = new THREE.Mesh(sideRailGeo, woodMat);
-    eastRail.position.set(MAP_BOUNDS.maxX + 2 + frameThick * 0.5, frameHeight * 0.32, 0);
+    eastRail.position.set(MAP_BOUNDS.maxX + 3 + frameThick * 0.5, frameHeight * 0.3, centerZ);
     eastRail.receiveShadow = true;
 
     this.oceanGroup.add(northRail, southRail, westRail, eastRail);
 
-    // Cute brass corner studs on the wooden board frame
-    const studGeo = new THREE.CylinderGeometry(0.9, 1.05, 0.45, 12);
+    // Brass corner studs on the wooden board frame
+    const studGeo = new THREE.CylinderGeometry(1.5, 1.75, 0.6, 12);
     const corners: Array<[number, number]> = [
-      [MAP_BOUNDS.minX - 2 - frameThick * 0.5, MAP_BOUNDS.minZ - 2 - frameThick * 0.5],
-      [MAP_BOUNDS.maxX + 2 + frameThick * 0.5, MAP_BOUNDS.minZ - 2 - frameThick * 0.5],
-      [MAP_BOUNDS.minX - 2 - frameThick * 0.5, MAP_BOUNDS.maxZ + 2 + frameThick * 0.5],
-      [MAP_BOUNDS.maxX + 2 + frameThick * 0.5, MAP_BOUNDS.maxZ + 2 + frameThick * 0.5],
+      [MAP_BOUNDS.minX - 3 - frameThick * 0.5, MAP_BOUNDS.minZ - 3 - frameThick * 0.5],
+      [MAP_BOUNDS.maxX + 3 + frameThick * 0.5, MAP_BOUNDS.minZ - 3 - frameThick * 0.5],
+      [MAP_BOUNDS.minX - 3 - frameThick * 0.5, MAP_BOUNDS.maxZ + 3 + frameThick * 0.5],
+      [MAP_BOUNDS.maxX + 3 + frameThick * 0.5, MAP_BOUNDS.maxZ + 3 + frameThick * 0.5],
     ];
     for (const [cx, cz] of corners) {
       const stud = new THREE.Mesh(studGeo, trimMat);
-      stud.position.set(cx, frameHeight * 0.88, cz);
+      stud.position.set(cx, frameHeight * 0.85, cz);
       this.oceanGroup.add(stud);
     }
 
-    // Deep table backdrop skirt under the ocean so edges look solid from low angles
-    const skirtGeo = new THREE.BoxGeometry(w + frameThick * 2 + 4, 2.2, h + frameThick * 2 + 4);
+    // Solid table skirt under the ocean
+    const skirtGeo = new THREE.BoxGeometry(w + frameThick * 2 + 6, 3.0, h + frameThick * 2 + 6);
     const skirtMesh = new THREE.Mesh(skirtGeo, createCuteToonMaterial('#53351f'));
-    skirtMesh.position.set(0, -1.25, 0);
+    skirtMesh.position.set(centerX, -1.65, centerZ);
     this.oceanGroup.add(skirtMesh);
 
-    // 3. Animated Gentle Sparkling Toon Wave Crests (Instanced)
-    const waveGeo = new THREE.PlaneGeometry(1.4, 0.24);
+    // 3. Animated Gentle Sparkling Toon Wave Crests across global oceans
+    const waveGeo = new THREE.PlaneGeometry(1.8, 0.3);
     waveGeo.rotateX(-Math.PI / 2);
     const waveMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.4,
       depthWrite: false,
     });
-    const glintCount = 140;
+    const glintCount = 240;
     this.waveGlintsMesh = new THREE.InstancedMesh(waveGeo, waveMat, glintCount);
     const rng = createRng(991337);
     this.waveGlints = [];
     for (let i = 0; i < glintCount; i++) {
       this.waveGlints.push({
-        x: MAP_BOUNDS.minX + 3 + rng() * (w - 6),
-        z: MAP_BOUNDS.minZ + 3 + rng() * (h - 6),
+        x: MAP_BOUNDS.minX + 5 + rng() * (w - 10),
+        z: MAP_BOUNDS.minZ + 5 + rng() * (h - 10),
         phase: rng() * Math.PI * 2,
         speed: 0.65 + rng() * 0.9,
-        scale: 0.65 + rng() * 0.95,
+        scale: 0.65 + rng() * 1.0,
       });
     }
     this.oceanGroup.add(this.waveGlintsMesh);
@@ -269,14 +272,15 @@ export class WorldTerrain {
       const loc = worldStatic.locations[locId];
       if (!loc || !loc.polygon || loc.polygon.length < 3) continue;
 
-      const shape = polygonToShape(loc.polygon);
+      const cleanedPoly = cleanPolygonPoints(loc.polygon, 0.04);
+      if (cleanedPoly.length < 3) continue;
+      const shape = polygonToShape(cleanedPoly);
       if (!shape) continue;
 
       const topY = getLandTopY(loc);
       this.locationTopY.set(locId, topY);
 
       if (loc.isSea) {
-        // Clickable subtle sea tile for naval orders & hover feedback
         const seaGeo = new THREE.ShapeGeometry(shape);
         seaGeo.rotateX(-Math.PI / 2);
         const seaMat = new THREE.MeshBasicMaterial({
@@ -286,30 +290,35 @@ export class WorldTerrain {
           depthWrite: false,
         });
         const seaMesh = new THREE.Mesh(seaGeo, seaMat);
-        seaMesh.position.y = 0.02;
+        seaMesh.position.y = 0.025;
         seaMesh.userData = { locationId: locId, isSea: true };
         this.landGroup.add(seaMesh);
         this.pickableMeshes.push(seaMesh);
-        this.seaTiles.set(locId, { loc, mesh: seaMesh, material: seaMat });
+        this.seaTiles.set(locId, {
+          loc,
+          mesh: seaMesh,
+          material: seaMat,
+          targetColor: new THREE.Color('#7cd8ee'),
+          targetOpacity: 0.01,
+        });
 
-        // Faint nautical sea zone outline
-        for (let i = 0; i < loc.polygon.length; i++) {
-          const a = loc.polygon[i];
-          const b = loc.polygon[(i + 1) % loc.polygon.length];
-          seaBorderPositions.push(a[0], 0.03, a[1], b[0], 0.03, b[1]);
+        for (let i = 0; i < cleanedPoly.length; i++) {
+          const a = cleanedPoly[i];
+          const b = cleanedPoly[(i + 1) % cleanedPoly.length];
+          seaBorderPositions.push(a[0], 0.032, a[1], b[0], 0.032, b[1]);
         }
         continue;
       }
 
-      // Cel-shaded extruded land polygon with gentle rounded cliff bevel
-      const bevelThickness = 0.075;
+      // Crisp beveled extrusion keeping island channels & straits unmistakably open!
+      const bevelThickness = 0.06;
       const extrudeDepth = Math.max(0.18, topY - bevelThickness);
       const geo = new THREE.ExtrudeGeometry(shape, {
         depth: extrudeDepth,
         bevelEnabled: true,
         bevelThickness,
-        bevelSize: 0.055,
-        bevelSegments: 2,
+        bevelSize: 0.035,
+        bevelSegments: 1,
         curveSegments: 1,
       });
       geo.rotateX(-Math.PI / 2);
@@ -322,23 +331,23 @@ export class WorldTerrain {
       this.landGroup.add(mesh);
       this.pickableMeshes.push(mesh);
 
+      const actualTopY = extrudeDepth + bevelThickness;
       this.landTiles.set(locId, {
         loc,
         mesh,
         topMaterial,
         targetColor: new THREE.Color('#b7d687'),
         baseY: 0,
-        topY: extrudeDepth + bevelThickness,
+        topY: actualTopY,
         occupationMesh: null,
         occupationMat: null,
       });
-      this.locationTopY.set(locId, extrudeDepth + bevelThickness);
+      this.locationTopY.set(locId, actualTopY);
 
-      // Register polygon edges for ink borders, country borders & coastline foam
-      const borderY = extrudeDepth + bevelThickness + 0.025;
-      for (let i = 0; i < loc.polygon.length; i++) {
-        const a = loc.polygon[i];
-        const b = loc.polygon[(i + 1) % loc.polygon.length];
+      const borderY = actualTopY + 0.025;
+      for (let i = 0; i < cleanedPoly.length; i++) {
+        const a = cleanedPoly[i];
+        const b = cleanedPoly[(i + 1) % cleanedPoly.length];
         landBorderPositions.push(a[0], borderY, a[1], b[0], borderY, b[1]);
 
         const key = quantizeEdgeKey(a, b);
@@ -347,21 +356,20 @@ export class WorldTerrain {
           list = [];
           edgeRegistry.set(key, list);
         }
-        list.push({ locId, a, b, topY: extrudeDepth + bevelThickness, isSea: false });
+        list.push({ locId, a, b, topY: actualTopY, isSea: false });
       }
     }
 
-    // 1. Hand-Inked Dark-Sepia Province/Location Borders
+    // 1. Crisp Hand-Inked Dark-Sepia Location Borders
     if (landBorderPositions.length > 0) {
       const borderGeo = new THREE.BufferGeometry();
       borderGeo.setAttribute('position', new THREE.Float32BufferAttribute(landBorderPositions, 3));
       const borderMat = new THREE.LineBasicMaterial({
         color: '#4a3525',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.4,
       });
-      const borderLines = new THREE.LineSegments(borderGeo, borderMat);
-      this.borderGroup.add(borderLines);
+      this.borderGroup.add(new THREE.LineSegments(borderGeo, borderMat));
     }
 
     // 2. Subtle Nautical Sea Zone Borders
@@ -371,12 +379,12 @@ export class WorldTerrain {
       const seaMat = new THREE.LineBasicMaterial({
         color: '#e8f8ff',
         transparent: true,
-        opacity: 0.16,
+        opacity: 0.14,
       });
       this.borderGroup.add(new THREE.LineSegments(seaGeo, seaMat));
     }
 
-    // 3. Classify shared land borders vs coastal shoreline edges for foam rings!
+    // 3. Classify shared land borders vs true coastal edges for foam rings
     this.sharedLandEdges = [];
     const coastalEdges: Array<{ a: Vec2; b: Vec2; centroid: Vec2 }> = [];
 
@@ -415,9 +423,8 @@ export class WorldTerrain {
         const dx = edge.b[0] - edge.a[0];
         const dz = edge.b[1] - edge.a[1];
         const len = Math.hypot(dx, dz);
-        if (len < 0.01) continue;
+        if (len < 0.02) continue;
 
-        // Compute outward normal pointing AWAY from the land polygon centroid
         let nx = -dz / len;
         let nz = dx / len;
         const midX = (edge.a[0] + edge.b[0]) * 0.5;
@@ -429,9 +436,8 @@ export class WorldTerrain {
           nz = -nz;
         }
 
-        // Extend slightly along tangent so corners meet cleanly
-        const tx = (dx / len) * 0.08;
-        const tz = (dz / len) * 0.08;
+        const tx = (dx / len) * 0.04;
+        const tz = (dz / len) * 0.04;
 
         const ax0 = edge.a[0] - tx + nx * innerOffset;
         const az0 = edge.a[1] - tz + nz * innerOffset;
@@ -458,9 +464,10 @@ export class WorldTerrain {
       return new THREE.Mesh(geo, this.foamInnerMat);
     };
 
-    this.foamInnerMesh = buildRibbon(0.02, 0.32, 0.045);
+    // Tight delicate foam rings so narrow straits (English Channel, Gibraltar, Korea Strait) stay bright blue!
+    this.foamInnerMesh = buildRibbon(0.02, 0.16, 0.042);
     this.foamInnerMesh.material = this.foamInnerMat;
-    this.foamOuterMesh = buildRibbon(0.42, 0.68, 0.032);
+    this.foamOuterMesh = buildRibbon(0.22, 0.36, 0.032);
     this.foamOuterMesh.material = this.foamOuterMat;
     this.foamGroup.add(this.foamInnerMesh, this.foamOuterMesh);
   }
@@ -471,16 +478,14 @@ export class WorldTerrain {
       if (!river.points || river.points.length < 2) continue;
       const curvePts: THREE.Vector3[] = [];
       for (const [x, z] of river.points) {
-        // Estimate terrain height along river
         const y = this.estimateSurfaceYAt(x, z) + 0.06;
         curvePts.push(new THREE.Vector3(x, y, z));
       }
       if (curvePts.length < 2) continue;
       const curve = new THREE.CatmullRomCurve3(curvePts);
-      const segments = Math.max(12, curvePts.length * 6);
+      const segments = Math.max(12, curvePts.length * 5);
       const radius = Math.max(0.11, Math.min(0.28, (river.width || 1) * 0.14));
       const tubeGeo = new THREE.TubeGeometry(curve, segments, radius, 5, false);
-      // Flatten vertically so the river hugs the terrain like a sparkling ribbon
       tubeGeo.scale(1, 0.35, 1);
       const mesh = new THREE.Mesh(tubeGeo, this.riverMaterial);
       mesh.receiveShadow = true;
@@ -511,10 +516,20 @@ export class WorldTerrain {
     }
   }
 
+  public setSeaTileOverlay(locationId: string, color: THREE.Color | null, opacity: number): void {
+    const rec = this.seaTiles.get(locationId);
+    if (!rec) return;
+    if (color) {
+      rec.targetColor.copy(color);
+    } else {
+      rec.targetColor.set('#7cd8ee');
+    }
+    rec.targetOpacity = opacity;
+  }
+
   public syncFrameState(renderFrame: RenderFrameState): void {
     if (!this.worldStatic) return;
 
-    // 1. Update occupation diagonal stripe overlays & compute ownership hash
     let hashParts = '';
     for (const locId of this.worldStatic.locationOrder) {
       const state: RenderLocationState | undefined = renderFrame.locations[locId];
@@ -554,7 +569,6 @@ export class WorldTerrain {
       }
     }
 
-    // 2. Rebuild dynamic country borders & curved labels only when ownership changes
     if (hashParts !== this.lastOwnershipHash) {
       this.lastOwnershipHash = hashParts;
       this.rebuildCountryBorders(renderFrame);
@@ -582,8 +596,8 @@ export class WorldTerrain {
       if (len < 0.01) return;
       const nx = (-dz / len) * halfWidth;
       const nz = (dx / len) * halfWidth;
-      const tx = (dx / len) * halfWidth * 0.65;
-      const tz = (dz / len) * halfWidth * 0.65;
+      const tx = (dx / len) * halfWidth * 0.55;
+      const tz = (dz / len) * halfWidth * 0.55;
 
       const ax = a[0] - tx;
       const az = a[1] - tz;
@@ -617,7 +631,7 @@ export class WorldTerrain {
       const glowMat = new THREE.MeshBasicMaterial({
         color: '#fff3cf',
         transparent: true,
-        opacity: 0.48,
+        opacity: 0.45,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
@@ -642,7 +656,6 @@ export class WorldTerrain {
   private rebuildCountryLabels(renderFrame: RenderFrameState): void {
     if (!this.worldStatic) return;
 
-    // Dispose previous labels
     for (const rec of this.countryLabels.values()) {
       this.labelGroup.remove(rec.mesh);
       rec.mesh.geometry.dispose();
@@ -651,7 +664,6 @@ export class WorldTerrain {
     }
     this.countryLabels.clear();
 
-    // Group land locations by owner
     const byOwner = new Map<string, string[]>();
     for (const locId of this.worldStatic.locationOrder) {
       const loc = this.worldStatic.locations[locId];
@@ -670,7 +682,6 @@ export class WorldTerrain {
       const name = renderFrame.countryNames[countryId];
       if (!name || ownedIds.length === 0) continue;
 
-      // Find largest contiguous component so overseas enclaves don't pull the label into the ocean
       const ownedSet = new Set(ownedIds);
       const visited = new Set<string>();
       let bestComponent: string[] = [];
@@ -697,7 +708,6 @@ export class WorldTerrain {
         }
       }
 
-      // Compute centroid and bounding box of main contiguous territory
       let cx = 0;
       let cz = 0;
       let minX = Infinity;
@@ -720,7 +730,6 @@ export class WorldTerrain {
       cx /= bestComponent.length;
       cz /= bestComponent.length;
 
-      // Compute slight principal axis tilt (clamped so labels always read comfortably left-to-right)
       let covXX = 0;
       let covZZ = 0;
       let covXZ = 0;
@@ -736,11 +745,11 @@ export class WorldTerrain {
       let angle = 0;
       if (bestComponent.length >= 3 && Math.abs(covXX - covZZ) > 0.5) {
         angle = 0.5 * Math.atan2(2 * covXZ, covXX - covZZ);
-        angle = THREE.MathUtils.clamp(angle, -0.32, 0.32);
+        angle = THREE.MathUtils.clamp(angle, -0.3, 0.3);
       }
 
       const span = Math.max(4.5, Math.hypot(maxX - minX, maxZ - minZ));
-      const baseWidth = THREE.MathUtils.clamp(span * 0.92, 4.8, 19.5);
+      const baseWidth = THREE.MathUtils.clamp(span * 0.85, 4.6, 34);
       const colorHex = renderFrame.countryColors[countryId] ?? '#e0b060';
       const { texture, aspect } = createCountryLabelTexture(name, colorHex);
       const baseHeight = baseWidth / aspect;
@@ -755,7 +764,7 @@ export class WorldTerrain {
       });
 
       const mesh = new THREE.Mesh(planeGeo, mat);
-      const baseY = maxTopY + 0.52;
+      const baseY = maxTopY + 0.55;
       mesh.position.set(cx, baseY, cz);
       mesh.rotation.y = -angle;
       mesh.renderOrder = 10;
@@ -835,9 +844,9 @@ export class WorldTerrain {
   }
 
   public update(elapsed: number, dt: number, zoomFraction: number): void {
+    if (!this.group.visible) return;
     const colorLerp = Math.min(1, dt * 8.5);
 
-    // 1. Smoothly transition tile colors & playful hover lift
     for (const [locId, tile] of this.landTiles.entries()) {
       tile.topMaterial.color.lerp(tile.targetColor, colorLerp);
 
@@ -849,7 +858,6 @@ export class WorldTerrain {
         tile.occupationMesh.position.y = tile.topY + 0.032 + tile.mesh.position.y;
       }
 
-      // Gentle bright hover tint
       const targetEmissive = isHovered ? 0.14 : isSelected ? 0.1 : 0;
       tile.topMaterial.emissive.set('#fff2cc');
       tile.topMaterial.emissiveIntensity = THREE.MathUtils.lerp(
@@ -866,36 +874,34 @@ export class WorldTerrain {
       }
     }
 
-    // Highlight hovered sea tile gently
+    // Sea tile colors (used by Maritime mapmode + hover feedback)
     for (const [locId, sea] of this.seaTiles.entries()) {
       const active = locId === this.hoveredLocationId || locId === this.selectedLocationId;
-      sea.material.opacity = active ? 0.22 : 0.01;
+      sea.material.color.lerp(sea.targetColor, colorLerp);
+      const goalOpacity = active ? Math.max(0.24, sea.targetOpacity + 0.15) : sea.targetOpacity;
+      sea.material.opacity = THREE.MathUtils.lerp(sea.material.opacity, goalOpacity, colorLerp);
     }
 
-    // 2. Animate concentric cartoon coastline foam rings (gentle breathing wave pulse!)
+    // Animate concentric cartoon coastline foam rings
     const waveA = (Math.sin(elapsed * 2.1) + 1) * 0.5;
     const waveB = (Math.sin(elapsed * 2.1 - 1.4) + 1) * 0.5;
-    this.foamInnerMat.opacity = 0.48 + waveA * 0.36;
-    this.foamOuterMat.opacity = 0.14 + waveB * 0.34;
+    this.foamInnerMat.opacity = 0.42 + waveA * 0.34;
+    this.foamOuterMat.opacity = 0.12 + waveB * 0.28;
     if (this.foamInnerMesh) {
-      this.foamInnerMesh.position.y = Math.sin(elapsed * 2.1) * 0.012;
+      this.foamInnerMesh.position.y = Math.sin(elapsed * 2.1) * 0.01;
     }
     if (this.foamOuterMesh) {
-      this.foamOuterMesh.position.y = Math.sin(elapsed * 2.1 - 1.4) * 0.012;
+      this.foamOuterMesh.position.y = Math.sin(elapsed * 2.1 - 1.4) * 0.01;
     }
 
-    // 3. Animate sparkling ocean wave crests
+    // Animate sparkling ocean wave crests
     if (this.waveGlintsMesh) {
       for (let i = 0; i < this.waveGlints.length; i++) {
         const g = this.waveGlints[i];
         const pulse = Math.max(0, Math.sin(elapsed * g.speed + g.phase));
         const sx = g.scale * (0.45 + pulse * 0.9);
         const sz = g.scale * (0.4 + pulse * 0.65);
-        this.dummy.position.set(
-          g.x + Math.sin(elapsed * 0.4 + g.phase) * 0.45,
-          0.025,
-          g.z
-        );
+        this.dummy.position.set(g.x + Math.sin(elapsed * 0.4 + g.phase) * 0.45, 0.028, g.z);
         this.dummy.rotation.set(0, 0, 0);
         this.dummy.scale.set(sx, 1, sz);
         this.dummy.updateMatrix();
@@ -904,20 +910,19 @@ export class WorldTerrain {
       this.waveGlintsMesh.instanceMatrix.needsUpdate = true;
     }
 
-    // 4. Subtle river sparkle shimmer
     this.riverMaterial.emissiveIntensity = 0.18 + Math.sin(elapsed * 2.6) * 0.08;
 
-    // 5. Dynamic zoom-based scaling & opacity of curved floating storybook country names
+    // Dynamic zoom-based scaling & opacity of curved floating storybook country names
     if (this.labelsVisible) {
-      const labelScale = THREE.MathUtils.lerp(0.62, 1.38, zoomFraction);
+      const labelScale = THREE.MathUtils.lerp(0.6, 1.55, zoomFraction);
       const labelOpacity = THREE.MathUtils.clamp(
-        THREE.MathUtils.mapLinear(zoomFraction, 0.04, 0.28, 0.25, 0.94),
+        THREE.MathUtils.mapLinear(zoomFraction, 0.03, 0.22, 0.25, 0.95),
         0.22,
-        0.94
+        0.95
       );
       for (const rec of this.countryLabels.values()) {
         rec.mesh.scale.setScalar(labelScale);
-        rec.mesh.position.y = rec.baseY + zoomFraction * 0.9;
+        rec.mesh.position.y = rec.baseY + zoomFraction * 1.1;
         rec.material.opacity = labelOpacity;
       }
     }
@@ -953,7 +958,12 @@ export class WorldTerrain {
         grp.remove(c);
         if (c instanceof THREE.Mesh || c instanceof THREE.LineSegments) {
           c.geometry.dispose();
-          if (c.material instanceof THREE.Material && c.material !== this.foamInnerMat && c.material !== this.foamOuterMat && c.material !== this.riverMaterial) {
+          if (
+            c.material instanceof THREE.Material &&
+            c.material !== this.foamInnerMat &&
+            c.material !== this.foamOuterMat &&
+            c.material !== this.riverMaterial
+          ) {
             c.material.dispose();
           }
         }

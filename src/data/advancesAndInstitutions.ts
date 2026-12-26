@@ -1,21 +1,22 @@
 // ============================================================================
-// Europa Universalis V (1337–1837) — 12 Institutions & 6-Age Advance Trees
+// Rulers & Ruin (1337–2500+) — 20 Institutions & 10-Age Advance Trees (74 Techs)
+// Spans Age of Traditions (1337) -> Industrial -> Atomic -> Information -> Stellar
 // ============================================================================
 
 import type { AdvanceDef, InstitutionDef } from '../shared/types';
 
 // ----------------------------------------------------------------------------
-// 12 Authentic EU5 Institutions across 6 Ages
+// 20 Institutions across All 10 Ages (12 Classic + 8 Modern/Cosmic)
 // ----------------------------------------------------------------------------
 export const INSTITUTIONS_LIST: InstitutionDef[] = [
-  // Age of Traditions (1337)
+  // Age 1: Traditions (1337)
   {
     id: 'feudalism',
     name: 'Feudalism',
     ageId: 'traditions',
     spawnYear: 1337,
     originLocationId: 'paris',
-    description: 'Vassal oaths, manorial dues, and knightly banner levies bind medieval realms.',
+    description: 'Vassal oaths, manorial dues, and banner levies bind medieval realms.',
     bonuses: { levySize: 0.1, nobleSatisfaction: 5 },
     icon: 'castle',
   },
@@ -25,7 +26,7 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     ageId: 'traditions',
     spawnYear: 1337,
     originLocationId: 'rome',
-    description: 'Codified charters and Roman jurisprudence strengthen royal courts and taxes.',
+    description: 'Codified charters and jurisprudence strengthen royal courts and taxes.',
     bonuses: { controlTarget: 6, taxEfficiency: 0.06 },
     icon: 'scale',
   },
@@ -34,8 +35,8 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     name: 'Meritocracy',
     ageId: 'traditions',
     spawnYear: 1337,
-    originLocationId: 'cairo',
-    description: 'Trained scribes and salaried officials manage distant provinces efficiently.',
+    originLocationId: 'beijing',
+    description: 'Trained scribes and examination officials manage vast provinces efficiently.',
     bonuses: { cabinetEfficiency: 0.12, stabilityCost: -0.08 },
     icon: 'award',
   },
@@ -50,14 +51,14 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     icon: 'coins',
   },
 
-  // Age of Renaissance (1437)
+  // Age 2: Renaissance (1437)
   {
     id: 'renaissance',
     name: 'Renaissance',
     ageId: 'renaissance',
     spawnYear: 1437,
     originLocationId: 'florence',
-    description: 'Classical learning, civic humanism, and radiant studio art blossom in Italy.',
+    description: 'Classical learning, civic humanism, and radiant studio art blossom.',
     bonuses: { researchSpeed: 0.12, literacyGrowth: 0.15, prestigeGain: 0.5 },
     icon: 'palette',
   },
@@ -67,19 +68,19 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     ageId: 'renaissance',
     spawnYear: 1450,
     originLocationId: 'paris',
-    description: 'Salaried compagnies d’ordonnance replace seasonal peasant levies.',
+    description: 'Salaried standing companies replace seasonal peasant levies.',
     bonuses: { discipline: 0.05, manpowerRecovery: 0.12 },
     icon: 'swords',
   },
 
-  // Age of Discovery (1537)
+  // Age 3: Discovery (1537)
   {
     id: 'pike_and_shot',
     name: 'Pike & Shot',
     ageId: 'discovery',
     spawnYear: 1537,
     originLocationId: 'toledo',
-    description: 'Coordinated tercios of pikemen and arquebusiers dominate European battlefields.',
+    description: 'Coordinated tercios of pikemen and arquebusiers dominate battlefields.',
     bonuses: { infantryPower: 0.12, morale: 0.25 },
     icon: 'shield',
   },
@@ -89,7 +90,7 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     ageId: 'discovery',
     spawnYear: 1540,
     originLocationId: 'frankfurt',
-    description: 'Mechanical presses carry pamphlets, Bibles, and maps into every market town.',
+    description: 'Mechanical presses carry pamphlets, books, and maps into every market town.',
     bonuses: { literacyGrowth: 0.3, researchSpeed: 0.15 },
     icon: 'book-open',
   },
@@ -99,12 +100,12 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     ageId: 'discovery',
     spawnYear: 1550,
     originLocationId: 'sevilla',
-    description: 'Oceanic caravels connect Old World markets to distant Atlantic wealth.',
+    description: 'Oceanic caravels connect Old World markets to trans-Atlantic wealth.',
     bonuses: { tradeCapacity: 0.2, navalPower: 0.15 },
     icon: 'compass',
   },
 
-  // Age of Reformation (1637)
+  // Age 4: Reformation (1637)
   {
     id: 'global_trade',
     name: 'Global Trade',
@@ -116,7 +117,7 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     icon: 'globe',
   },
 
-  // Age of Absolutism (1737)
+  // Age 5: Absolutism (1737)
   {
     id: 'manufactories',
     name: 'Manufactories',
@@ -128,7 +129,7 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     icon: 'factory',
   },
 
-  // Age of Revolutions (1789)
+  // Age 6: Revolutions (1789)
   {
     id: 'enlightenment',
     name: 'Enlightenment',
@@ -139,6 +140,95 @@ export const INSTITUTIONS_LIST: InstitutionDef[] = [
     bonuses: { researchSpeed: 0.2, popSatisfaction: 6 },
     icon: 'sun',
   },
+
+  // ==================== 8 NEW MODERN / FUTURE INSTITUTIONS ====================
+  // Age 7: Industrial (1850)
+  {
+    id: 'steam_power',
+    name: 'Steam & Rail',
+    ageId: 'industrial',
+    spawnYear: 1850,
+    originLocationId: 'london',
+    description: 'Coal-fired locomotives and steel steamships shrink continents overnight.',
+    bonuses: { goodsProduced: 0.24, proximityCost: -0.2, movementSpeed: 0.2 },
+    icon: 'factory',
+  },
+  {
+    id: 'electrification',
+    name: 'Electrification',
+    ageId: 'industrial',
+    spawnYear: 1895,
+    originLocationId: 'new_york',
+    description: 'Alternating current lights city streets and turns factories day and night.',
+    bonuses: { taxEfficiency: 0.15, researchSpeed: 0.16, prosperityGrowth: 0.2 },
+    icon: 'zap',
+  },
+
+  // Age 8: Atomic (1935)
+  {
+    id: 'nuclear_fission',
+    name: 'Atomic Energy',
+    ageId: 'atomic',
+    spawnYear: 1945,
+    originLocationId: 'washington',
+    description: 'Splitting the atom unlocks clean megawatt grids and awesome deterrence.',
+    bonuses: { goodsProduced: 0.22, artilleryPower: 0.25, prestigeGain: 1.0 },
+    icon: 'atom',
+  },
+  {
+    id: 'computing',
+    name: 'Digital Computing',
+    ageId: 'atomic',
+    spawnYear: 1970,
+    originLocationId: 'san_francisco',
+    description: 'Transistors and mainframes automate logistics, science, and state ledgers.',
+    bonuses: { researchSpeed: 0.25, controlTarget: 12, tradeEfficiency: 0.15 },
+    icon: 'cpu',
+  },
+
+  // Age 9: Information (1995)
+  {
+    id: 'global_internet',
+    name: 'Global Internet',
+    ageId: 'information',
+    spawnYear: 1998,
+    originLocationId: 'san_francisco',
+    description: 'Undersea fiber optics unite Earth’s markets, scholars, and citizens in real time.',
+    bonuses: { tradeCapacity: 0.35, literacyGrowth: 0.5, researchSpeed: 0.25 },
+    icon: 'globe',
+  },
+  {
+    id: 'orbital_industry',
+    name: 'Orbital Industry',
+    ageId: 'information',
+    spawnYear: 2032,
+    originLocationId: 'houston',
+    description: 'Reusable heavy-lift boosters open Luna, Mars, and asteroid mining to Earth.',
+    bonuses: { goodsProduced: 0.25, maritimePresence: 0.3, tradeCapacity: 0.25 },
+    icon: 'rocket',
+  },
+
+  // Age 10: Stellar Singularity (2050+)
+  {
+    id: 'general_ai',
+    name: 'General Intelligence',
+    ageId: 'stellar',
+    spawnYear: 2055,
+    originLocationId: 'tokyo',
+    description: 'Self-improving artificial minds co-design fusion reactors, ships, and laws.',
+    bonuses: { researchSpeed: 0.5, controlTarget: 20, discipline: 0.1 },
+    icon: 'sparkles',
+  },
+  {
+    id: 'dyson_engineering',
+    name: 'Dyson Engineering',
+    ageId: 'stellar',
+    spawnYear: 2085,
+    originLocationId: 'beijing',
+    description: 'Mega-scale solar collectors turn entire stars into cosmic powerhouses.',
+    bonuses: { goodsProduced: 0.5, tradeEfficiency: 0.35, morale: 0.5 },
+    icon: 'sun',
+  },
 ];
 
 export const INSTITUTIONS: Record<string, InstitutionDef> = Object.fromEntries(
@@ -146,11 +236,10 @@ export const INSTITUTIONS: Record<string, InstitutionDef> = Object.fromEntries(
 );
 
 // ----------------------------------------------------------------------------
-// Rich Age Advance Trees (Admin / Diplo / Military across all 6 EU5 Ages)
+// 74 Advances across All 10 Ages (30 Classic + 44 Industrial/Atomic/Info/Stellar)
 // ----------------------------------------------------------------------------
 export const ADVANCES_LIST: AdvanceDef[] = [
-  // ==================== AGE OF TRADITIONS (1337) ====================
-  // Admin
+  // ==================== AGE 1: TRADITIONS (1337) ====================
   {
     id: 'feudal_taxation',
     name: 'Hearth Tax Rolls',
@@ -197,7 +286,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Traveling judges extend Crown proximity deep into rural shires.',
     effects: { controlTarget: 8, proximityCost: -0.1 },
   },
-  // Diplo
   {
     id: 'merchant_charters',
     name: 'Merchant Guild Charters',
@@ -217,7 +305,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     cost: 115,
     prerequisites: ['merchant_charters'],
     icon: 'ship',
-    description: 'Sturdy single-masted hulls carry bulky wool, wine, and timber safely.',
+    description: 'Sturdy hulls carry bulky wool, wine, and timber safely across open seas.',
     effects: { maritimePresence: 0.15, navalMaintenance: -0.1 },
   },
   {
@@ -231,7 +319,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Ceremonial heralds smooth courtly diplomacy and calm wary neighbors.',
     effects: { improveRelations: 0.2, antagonismDecay: 0.15 },
   },
-  // Military
   {
     id: 'feudal_levy_muster',
     name: 'Structured Levy Muster',
@@ -266,8 +353,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     effects: { cavalryPower: 0.15, armyTradition: 0.3 },
   },
 
-  // ==================== AGE OF RENAISSANCE (1437) ====================
-  // Admin
+  // ==================== AGE 2: RENAISSANCE (1437) ====================
   {
     id: 'bills_of_exchange',
     name: 'Bills of Exchange',
@@ -293,7 +379,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Studios and academies cultivate articulate diplomats and literate burghers.',
     effects: { researchSpeed: 0.12, literacyGrowth: 0.2 },
   },
-  // Diplo
   {
     id: 'permanent_embassies',
     name: 'Resident Embassies',
@@ -314,10 +399,9 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     cost: 160,
     prerequisites: ['cog_shipbuilding'],
     icon: 'compass',
-    description: 'Agile triangular sails tack neatly against headwinds across open seas.',
+    description: 'Agile triangular sails tack neatly against headwinds across open oceans.',
     effects: { maritimePresence: 0.2, tradeRange: 0.25 },
   },
-  // Military
   {
     id: 'gunpowder_artillery',
     name: 'Bronze Siege Bombards',
@@ -356,8 +440,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     effects: { discipline: 0.05, manpowerRecovery: 0.15 },
   },
 
-  // ==================== AGE OF DISCOVERY (1537) ====================
-  // Admin
+  // ==================== AGE 3: DISCOVERY (1537) ====================
   {
     id: 'movable_type',
     name: 'Movable Type Printing',
@@ -382,7 +465,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Standardized royal seals unify provincial law and boost Crown Power.',
     effects: { crownPower: 8, controlTarget: 10 },
   },
-  // Diplo
   {
     id: 'chartered_ventures',
     name: 'Chartered Trading Companies',
@@ -392,10 +474,9 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     prerequisites: ['caravel_rigging'],
     requiredInstitutionId: 'new_world',
     icon: 'globe',
-    description: 'Joint-stock merchant fleets channel spices and silver into home markets.',
-    effects: { tradeCapacity: 0.25, tradeEfficiency: 0.15 },
+    description: 'Joint-stock merchant fleets channel overseas wealth and speed colonization.',
+    effects: { tradeCapacity: 0.25, tradeEfficiency: 0.15, colonialGrowth: 0.25 },
   },
-  // Military
   {
     id: 'tercio_squares',
     name: 'Tercio Pike Squares',
@@ -409,8 +490,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     effects: { infantryPower: 0.15, morale: 0.25 },
   },
 
-  // ==================== AGE OF REFORMATION (1637) ====================
-  // Admin
+  // ==================== AGE 4: REFORMATION (1637) ====================
   {
     id: 'confessional_schools',
     name: 'Parish Grammar Schools',
@@ -422,7 +502,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Village schoolhouses teach children to read primers and keep accounts.',
     effects: { literacyGrowth: 0.35, stabilityCost: -0.1 },
   },
-  // Diplo
   {
     id: 'westphalian_diplomacy',
     name: 'Balance of Power Congresses',
@@ -435,7 +514,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Multilateral treaties curb coalitions and lower diplomatic friction.',
     effects: { antagonismDecay: 0.25, diplomats: 1 },
   },
-  // Military
   {
     id: 'linear_volley_fire',
     name: 'Linear Volley Fire',
@@ -448,8 +526,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     effects: { discipline: 0.06, infantryPower: 0.14 },
   },
 
-  // ==================== AGE OF ABSOLUTISM (1737) ====================
-  // Admin
+  // ==================== AGE 5: ABSOLUTISM (1737) ====================
   {
     id: 'intendant_bureaucracy',
     name: 'Royal Intendants',
@@ -462,7 +539,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Salaried crown commissioners bypass feudal bottlenecks nationwide.',
     effects: { controlTarget: 15, proximityCost: -0.18, crownPower: 10 },
   },
-  // Diplo
   {
     id: 'mercantile_navigation',
     name: 'Navigation Acts',
@@ -474,7 +550,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Protected shipping lanes secure maritime presence and home tariffs.',
     effects: { maritimePresence: 0.25, tradeEfficiency: 0.16 },
   },
-  // Military
   {
     id: 'field_artillery_corps',
     name: 'Mobile Field Artillery',
@@ -487,8 +562,7 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     effects: { artilleryPower: 0.25, siegeAbility: 0.2 },
   },
 
-  // ==================== AGE OF REVOLUTIONS (1789) ====================
-  // Admin
+  // ==================== AGE 6: REVOLUTIONS (1789) ====================
   {
     id: 'constitutional_code',
     name: 'Enlightened Civil Code',
@@ -501,7 +575,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Uniform civil statutes abolish tangled tolls and uplift every estate.',
     effects: { taxEfficiency: 0.15, popSatisfaction: 8, researchSpeed: 0.15 },
   },
-  // Diplo
   {
     id: 'concert_of_nations',
     name: 'Concert of Nations',
@@ -514,7 +587,6 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     description: 'Grand summits reshape entire borders with sweeping diplomatic leverage.',
     effects: { warScoreCost: -0.15, improveRelations: 0.25 },
   },
-  // Military
   {
     id: 'corps_system',
     name: 'Combined-Arms Corps',
@@ -526,6 +598,516 @@ export const ADVANCES_LIST: AdvanceDef[] = [
     icon: 'flag',
     description: 'Self-contained marching corps converge rapidly on decisive battlefields.',
     effects: { morale: 0.35, movementSpeed: 0.2, discipline: 0.06 },
+  },
+
+  // ==================== AGE 7: INDUSTRIAL AGE (1850) — 11 Advances ====================
+  {
+    id: 'bessemer_steel',
+    name: 'Bessemer Steel Mills',
+    ageId: 'industrial',
+    track: 'admin',
+    cost: 270,
+    prerequisites: ['constitutional_code'],
+    requiredInstitutionId: 'steam_power',
+    icon: 'factory',
+    description: 'Blast furnaces mass-produce gleaming steel girders and unlock Industrial Factories.',
+    effects: { goodsProduced: 0.2, taxEfficiency: 0.12 },
+    unlocksBuildingId: 'factory',
+  },
+  {
+    id: 'transcontinental_rail',
+    name: 'Transcontinental Railways',
+    ageId: 'industrial',
+    track: 'admin',
+    cost: 285,
+    prerequisites: ['bessemer_steel'],
+    icon: 'route',
+    description: 'Iron rail networks knit distant provinces into near-instant Capital Proximity.',
+    effects: { proximityCost: -0.28, controlTarget: 14, movementSpeed: 0.25 },
+  },
+  {
+    id: 'national_power_grids',
+    name: 'Alternating Current Grids',
+    ageId: 'industrial',
+    track: 'admin',
+    cost: 300,
+    prerequisites: ['transcontinental_rail'],
+    requiredInstitutionId: 'electrification',
+    icon: 'zap',
+    description: 'High-voltage power lines unlock Power Plants and brighten cities nationwide.',
+    effects: { goodsProduced: 0.22, prosperityGrowth: 0.25 },
+    unlocksBuildingId: 'power_plant',
+  },
+  {
+    id: 'public_universities',
+    name: 'Universal Public Education',
+    ageId: 'industrial',
+    track: 'admin',
+    cost: 290,
+    prerequisites: ['bessemer_steel'],
+    icon: 'graduation-cap',
+    description: 'Compulsory schools lift literacy skyward across rural and urban classes.',
+    effects: { literacyGrowth: 0.55, researchSpeed: 0.18 },
+  },
+  {
+    id: 'telegraph_cables',
+    name: 'Submarine Telegraph Cables',
+    ageId: 'industrial',
+    track: 'diplo',
+    cost: 275,
+    prerequisites: ['concert_of_nations'],
+    icon: 'radio',
+    description: 'Morse pulses race beneath ocean waves, unifying global markets and embassies.',
+    effects: { tradeCapacity: 0.28, diplomats: 1, spyNetworkSpeed: 0.3 },
+  },
+  {
+    id: 'steam_ironclads',
+    name: 'Steel Dreadnoughts',
+    ageId: 'industrial',
+    track: 'diplo',
+    cost: 290,
+    prerequisites: ['telegraph_cables'],
+    icon: 'ship',
+    description: 'Turreted steel battleships project unchallenged naval hegemony worldwide.',
+    effects: { navalPower: 0.35, maritimePresence: 0.3 },
+  },
+  {
+    id: 'international_treaties',
+    name: 'Geneva Conventions & Leagues',
+    ageId: 'industrial',
+    track: 'diplo',
+    cost: 305,
+    prerequisites: ['telegraph_cables'],
+    icon: 'handshake',
+    description: 'Global diplomatic forums ease antagonism and strengthen coalition pacts.',
+    effects: { antagonismDecay: 0.3, improveRelations: 0.25 },
+  },
+  {
+    id: 'breech_loading_rifles',
+    name: 'Repeating Rifles & Machine Guns',
+    ageId: 'industrial',
+    track: 'mil',
+    cost: 275,
+    prerequisites: ['corps_system'],
+    icon: 'target',
+    description: 'Rapid-fire steel rifles multiply infantry firepower tenfold.',
+    effects: { infantryPower: 0.22, fortDefense: 0.2 },
+  },
+  {
+    id: 'armored_landships',
+    name: 'Armored Tank Divisions',
+    ageId: 'industrial',
+    track: 'mil',
+    cost: 300,
+    prerequisites: ['breech_loading_rifles'],
+    icon: 'shield',
+    description: 'Tracked steel landships crush trench lines and unlock Armor Divisions.',
+    effects: { cavalryPower: 0.25, siegeAbility: 0.25, discipline: 0.05 },
+  },
+  {
+    id: 'early_aviation',
+    name: 'Reconnaissance Biplanes',
+    ageId: 'industrial',
+    track: 'mil',
+    cost: 310,
+    prerequisites: ['armored_landships'],
+    icon: 'plane',
+    description: 'Canvas wings scout enemy flanks from the clouds and spot artillery fire.',
+    effects: { artilleryPower: 0.2, movementSpeed: 0.15 },
+  },
+  {
+    id: 'chemical_fertilizers',
+    name: 'Synthetic Nitrogen Harvests',
+    ageId: 'industrial',
+    track: 'admin',
+    cost: 295,
+    prerequisites: ['public_universities'],
+    icon: 'wheat',
+    description: 'Modern agronomy banishes famine and feeds booming industrial metropolises.',
+    effects: { foodOutput: 0.45, popGrowth: 0.22 },
+  },
+
+  // ==================== AGE 8: ATOMIC AGE (1935) — 11 Advances ====================
+  {
+    id: 'modern_welfare_state',
+    name: 'Modern Social Compact',
+    ageId: 'atomic',
+    track: 'admin',
+    cost: 325,
+    prerequisites: ['national_power_grids'],
+    icon: 'heart-pulse',
+    description: 'Modern clinics, antibiotics, and pensions elevate life across all estates.',
+    effects: { popSatisfaction: 12, diseaseResistance: 0.35, popGrowth: 0.18 },
+  },
+  {
+    id: 'nuclear_reactors',
+    name: 'Civilian Nuclear Reactors',
+    ageId: 'atomic',
+    track: 'admin',
+    cost: 345,
+    prerequisites: ['modern_welfare_state'],
+    requiredInstitutionId: 'nuclear_fission',
+    icon: 'atom',
+    description: 'Clean atomic turbines flood heavy industry with boundless baseload energy.',
+    effects: { goodsProduced: 0.3, taxEfficiency: 0.18 },
+  },
+  {
+    id: 'semiconductor_fabs',
+    name: 'Silicon Microchips',
+    ageId: 'atomic',
+    track: 'admin',
+    cost: 360,
+    prerequisites: ['nuclear_reactors'],
+    requiredInstitutionId: 'computing',
+    icon: 'cpu',
+    description: 'Integrated circuits shrink room-sized computers onto thumbnails and unlock Research Labs.',
+    effects: { researchSpeed: 0.3, tradeEfficiency: 0.15 },
+    unlocksBuildingId: 'research_lab',
+  },
+  {
+    id: 'jet_aviation',
+    name: 'Jet Airliners & Cargo',
+    ageId: 'atomic',
+    track: 'diplo',
+    cost: 330,
+    prerequisites: ['steam_ironclads'],
+    icon: 'plane',
+    description: 'Swept-wing jet fleets unlock International Airports and global air commerce.',
+    effects: { tradeCapacity: 0.32, proximityCost: -0.25 },
+    unlocksBuildingId: 'airport',
+  },
+  {
+    id: 'container_shipping',
+    name: 'Intermodal Container Fleets',
+    ageId: 'atomic',
+    track: 'diplo',
+    cost: 345,
+    prerequisites: ['jet_aviation'],
+    icon: 'ship',
+    description: 'Standard steel containers slash global freight costs by eighty percent.',
+    effects: { tradeEfficiency: 0.25, tradeCapacity: 0.3 },
+  },
+  {
+    id: 'united_councils',
+    name: 'Security Council Diplomacy',
+    ageId: 'atomic',
+    track: 'diplo',
+    cost: 350,
+    prerequisites: ['international_treaties'],
+    icon: 'globe',
+    description: 'Global summits and peacekeeping charters magnify Great Power influence.',
+    effects: { diplomats: 1, warScoreCost: -0.15, prestigeGain: 0.8 },
+  },
+  {
+    id: 'combined_arms_blitz',
+    name: 'Mechanized Combined Arms',
+    ageId: 'atomic',
+    track: 'mil',
+    cost: 330,
+    prerequisites: ['armored_landships', 'early_aviation'],
+    icon: 'swords',
+    description: 'Radio-linked armor and air wings shatter static defenses with lightning speed.',
+    effects: { discipline: 0.08, movementSpeed: 0.25, morale: 0.3 },
+  },
+  {
+    id: 'air_superiority_doctrine',
+    name: 'Supersonic Air Wings',
+    ageId: 'atomic',
+    track: 'mil',
+    cost: 345,
+    prerequisites: ['combined_arms_blitz'],
+    icon: 'plane',
+    description: 'Jet interceptors and precision bombers rule the stratosphere.',
+    effects: { artilleryPower: 0.3, siegeAbility: 0.3 },
+  },
+  {
+    id: 'orbital_rocketry',
+    name: 'Heavy-Lift Orbital Rockets',
+    ageId: 'atomic',
+    track: 'mil',
+    cost: 365,
+    prerequisites: ['air_superiority_doctrine'],
+    requiredInstitutionId: 'nuclear_fission',
+    icon: 'rocket',
+    description: 'Multi-stage boosters place navigation satellites and lunar landers in orbit.',
+    effects: { prestigeGain: 1.2, researchSpeed: 0.15, maritimePresence: 0.25 },
+  },
+  {
+    id: 'green_revolution',
+    name: 'High-Yield Crop Genetics',
+    ageId: 'atomic',
+    track: 'admin',
+    cost: 335,
+    prerequisites: ['chemical_fertilizers'],
+    icon: 'wheat',
+    description: 'Resilient dwarf wheat and rice varieties double planetary food reserves.',
+    effects: { foodOutput: 0.5, foodCapacity: 0.35 },
+  },
+  {
+    id: 'aircraft_carriers',
+    name: 'Nuclear Carrier Groups',
+    ageId: 'atomic',
+    track: 'diplo',
+    cost: 355,
+    prerequisites: ['steam_ironclads', 'air_superiority_doctrine'],
+    icon: 'anchor',
+    description: 'Floating airfields project unstoppable power across every ocean simultaneously.',
+    effects: { navalPower: 0.4, maritimePresence: 0.4 },
+  },
+
+  // ==================== AGE 9: INFORMATION AGE (1995) — 11 Advances ====================
+  {
+    id: 'global_fiber_net',
+    name: 'Global Fiber-Optic Grid',
+    ageId: 'information',
+    track: 'admin',
+    cost: 385,
+    prerequisites: ['semiconductor_fabs'],
+    requiredInstitutionId: 'global_internet',
+    icon: 'cpu',
+    description: 'Light-speed networks unlock Hyperscale Data Centers and real-time governance.',
+    effects: { controlTarget: 18, taxEfficiency: 0.22, researchSpeed: 0.22 },
+    unlocksBuildingId: 'data_center',
+  },
+  {
+    id: 'renewable_fusion_grid',
+    name: 'Tokamak Fusion Power',
+    ageId: 'information',
+    track: 'admin',
+    cost: 410,
+    prerequisites: ['global_fiber_net'],
+    icon: 'sun',
+    description: 'Clean magnetic-confinement fusion supplies limitless planetary electricity.',
+    effects: { goodsProduced: 0.35, prosperityGrowth: 0.35 },
+  },
+  {
+    id: 'proto_agi',
+    name: 'Proto-AGI Neural Clusters',
+    ageId: 'information',
+    track: 'admin',
+    cost: 430,
+    prerequisites: ['global_fiber_net'],
+    requiredInstitutionId: 'global_internet',
+    icon: 'sparkles',
+    description: 'Reasoning foundation models begin assisting scientists, diplomats, and admirals.',
+    effects: { researchSpeed: 0.4, cabinetEfficiency: 0.3, tradeEfficiency: 0.2 },
+  },
+  {
+    id: 'automated_logistics',
+    name: 'Algorithmic Global Supply Chains',
+    ageId: 'information',
+    track: 'diplo',
+    cost: 390,
+    prerequisites: ['container_shipping'],
+    icon: 'store',
+    description: 'Predictive routing balances every continental market automatically.',
+    effects: { tradeCapacity: 0.4, tradeEfficiency: 0.25 },
+  },
+  {
+    id: 'orbital_colonization',
+    name: 'Orbital Colonization',
+    ageId: 'information',
+    track: 'diplo',
+    cost: 420,
+    prerequisites: ['orbital_rocketry', 'automated_logistics'],
+    requiredInstitutionId: 'orbital_industry',
+    icon: 'rocket',
+    description: 'Unlocks Orbital Launchpads and the Solaris Space Conquest Layer once Earth unites!',
+    effects: { prestigeGain: 1.8, tradeCapacity: 0.35, colonialGrowth: 0.5 },
+    unlocksBuildingId: 'launchpad',
+  },
+  {
+    id: 'planetary_governance',
+    name: 'Planetary Federal Charter',
+    ageId: 'information',
+    track: 'diplo',
+    cost: 415,
+    prerequisites: ['united_councils'],
+    icon: 'crown',
+    description: 'Unifies multi-continental administration with minimal unrest or antagonism.',
+    effects: { warScoreCost: -0.22, antagonismDecay: 0.4, popSatisfaction: 10 },
+  },
+  {
+    id: 'autonomous_drones',
+    name: 'Autonomous Combat Mechs',
+    ageId: 'information',
+    track: 'mil',
+    cost: 400,
+    prerequisites: ['air_superiority_doctrine', 'global_fiber_net'],
+    icon: 'cpu',
+    description: 'Agile bipedal walkers and drone swarms unlock Autonomous Mech regiments.',
+    effects: { discipline: 0.1, infantryPower: 0.25, manpowerRecovery: 0.25 },
+  },
+  {
+    id: 'orbital_kinetic_shields',
+    name: 'Orbital Defense Shields',
+    ageId: 'information',
+    track: 'mil',
+    cost: 420,
+    prerequisites: ['autonomous_drones', 'orbital_rocketry'],
+    icon: 'shield',
+    description: 'Laser point-defense satellites shelter home cities and lunar shipyards.',
+    effects: { fortDefense: 0.35, garrisonSize: 0.3 },
+  },
+  {
+    id: 'biotech_longevity',
+    name: 'Cellular Longevity Medicine',
+    ageId: 'information',
+    track: 'admin',
+    cost: 405,
+    prerequisites: ['modern_welfare_state', 'global_fiber_net'],
+    icon: 'heart-pulse',
+    description: 'Gene therapies eradicate plagues and keep rulers and pops thriving for centuries.',
+    effects: { diseaseResistance: 0.5, popGrowth: 0.25 },
+  },
+  {
+    id: 'quantum_cryptography',
+    name: 'Quantum Intelligence Net',
+    ageId: 'information',
+    track: 'diplo',
+    cost: 405,
+    prerequisites: ['global_fiber_net'],
+    icon: 'eye',
+    description: 'Entangled communications make diplomacy instant and espionage razor-sharp.',
+    effects: { spyNetworkSpeed: 0.5, diplomats: 1 },
+  },
+  {
+    id: 'plasma_propulsion',
+    name: 'Magnetoplasma Drives',
+    ageId: 'information',
+    track: 'mil',
+    cost: 430,
+    prerequisites: ['orbital_colonization'],
+    icon: 'flame',
+    description: 'High-impulse fusion torches propel star corvettes and cruisers across Sol.',
+    effects: { movementSpeed: 0.3, morale: 0.35 },
+  },
+
+  // ==================== AGE 10: STELLAR SINGULARITY (2050+) — 11 Advances ====================
+  {
+    id: 'artificial_general_intelligence',
+    name: 'Artificial General Intelligence',
+    ageId: 'stellar',
+    track: 'admin',
+    cost: 480,
+    prerequisites: ['proto_agi', 'renewable_fusion_grid'],
+    requiredInstitutionId: 'general_ai',
+    icon: 'sparkles',
+    description: 'Awakens true AGI, unlocks AGI Compute Sanctums, and opens Singularity Ascension!',
+    effects: { researchSpeed: 0.65, taxEfficiency: 0.35, controlTarget: 25 },
+    unlocksBuildingId: 'agi_sanctum',
+  },
+  {
+    id: 'dyson_swarms',
+    name: 'Dyson Collector Swarms',
+    ageId: 'stellar',
+    track: 'admin',
+    cost: 510,
+    prerequisites: ['orbital_colonization', 'renewable_fusion_grid'],
+    requiredInstitutionId: 'dyson_engineering',
+    icon: 'sun',
+    description: 'Unlocks Orbital Space Elevators and star-spanning Dyson Collector Rings.',
+    effects: { goodsProduced: 0.55, tradeCapacity: 0.5 },
+    unlocksBuildingId: 'orbital_elevator',
+  },
+  {
+    id: 'recursive_self_improvement',
+    name: 'Recursive Self-Improvement',
+    ageId: 'stellar',
+    track: 'admin',
+    cost: 560,
+    prerequisites: ['artificial_general_intelligence', 'dyson_swarms'],
+    icon: 'cpu',
+    description: 'Exponential cognitive acceleration brings Universal Singularity within reach.',
+    effects: { researchSpeed: 1.0, prosperityGrowth: 0.6 },
+  },
+  {
+    id: 'singularity_core',
+    name: 'The Singularity Core',
+    ageId: 'stellar',
+    track: 'admin',
+    cost: 650,
+    prerequisites: ['recursive_self_improvement'],
+    icon: 'crown',
+    description: 'Harmonizes planetary, stellar, and digital intelligence into Cosmic Ascension!',
+    effects: { researchSpeed: 1.5, prestigeGain: 5.0, popSatisfaction: 25 },
+  },
+  {
+    id: 'hyperlane_navigation',
+    name: 'Alcubierre Hyperlane Drives',
+    ageId: 'stellar',
+    track: 'diplo',
+    cost: 490,
+    prerequisites: ['orbital_colonization', 'plasma_propulsion'],
+    icon: 'compass',
+    description: 'Warps starfleets seamlessly from Sol to Proxima b, Sirius, and Dyson Prime.',
+    effects: { tradeRange: 1.0, movementSpeed: 0.4 },
+  },
+  {
+    id: 'terraforming_engines',
+    name: 'Planetary Terraforming',
+    ageId: 'stellar',
+    track: 'diplo',
+    cost: 515,
+    prerequisites: ['hyperlane_navigation'],
+    icon: 'globe',
+    description: 'Turns dusty red deserts and icy moons into lush storybook garden worlds.',
+    effects: { foodOutput: 0.6, popGrowth: 0.35, colonialGrowth: 0.75 },
+  },
+  {
+    id: 'galactic_federation',
+    name: 'Galactic Concordat',
+    ageId: 'stellar',
+    track: 'diplo',
+    cost: 540,
+    prerequisites: ['planetary_governance', 'hyperlane_navigation'],
+    icon: 'handshake',
+    description: 'Establishes peaceful interstellar law across dozens of star systems.',
+    effects: { warScoreCost: -0.35, improveRelations: 0.5, diplomats: 2 },
+  },
+  {
+    id: 'solar_dreadnoughts',
+    name: 'Solar Dreadnought Hulls',
+    ageId: 'stellar',
+    track: 'mil',
+    cost: 500,
+    prerequisites: ['plasma_propulsion', 'orbital_kinetic_shields'],
+    icon: 'rocket',
+    description: 'Kilometer-long golden flagships dominate orbital battles across the cosmos.',
+    effects: { discipline: 0.15, morale: 0.5, artilleryPower: 0.4 },
+  },
+  {
+    id: 'antimatter_lances',
+    name: 'Antimatter Beam Lances',
+    ageId: 'stellar',
+    track: 'mil',
+    cost: 540,
+    prerequisites: ['solar_dreadnoughts'],
+    icon: 'zap',
+    description: 'Focused annihilation beams vaporize rogue orbital fortresses in seconds.',
+    effects: { siegeAbility: 0.5, infantryPower: 0.35 },
+  },
+  {
+    id: 'alignment_protocols',
+    name: 'Benevolent Alignment Protocols',
+    ageId: 'stellar',
+    track: 'diplo',
+    cost: 520,
+    prerequisites: ['artificial_general_intelligence'],
+    icon: 'heart',
+    description: 'Weaves human empathy and storybook wonder directly into the AGI core.',
+    effects: { popSatisfaction: 18, stabilityCost: -0.35 },
+  },
+  {
+    id: 'quantum_entangled_fleets',
+    name: 'Swarm-Mind Fleet Tactics',
+    ageId: 'stellar',
+    track: 'mil',
+    cost: 560,
+    prerequisites: ['antimatter_lances', 'artificial_general_intelligence'],
+    icon: 'sparkles',
+    description: 'Zero-latency tactical coordination turns every starfleet into an invincible symphony.',
+    effects: { discipline: 0.2, morale: 0.65, movementSpeed: 0.35 },
   },
 ];
 

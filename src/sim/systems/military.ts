@@ -11,6 +11,7 @@
 // ============================================================================
 
 import {
+  AGES,
   POP_CLASSES,
   SHIP_STATS,
   TERRAIN_COMBAT_MODIFIERS,
@@ -112,7 +113,7 @@ export function findLandPath(
   if (startId === targetId) return [];
   const start = state.locations[startId];
   const goal = state.locations[targetId];
-  if (!start || !goal || goal.isSea) return [];
+  if (!start || !goal || start.isSea || goal.isSea) return [];
 
   const open: string[] = [startId];
   const inOpen = new Set<string>([startId]);
@@ -157,6 +158,7 @@ export function findLandPath(
 
     for (const nextId of current.adjacentIds) {
       if (closed.has(nextId)) continue;
+      if (current.seaAdjacentIds.includes(nextId)) continue; // Strict: never walk over sea links
       const next = state.locations[nextId];
       if (!next || next.isSea) continue;
 
@@ -578,6 +580,29 @@ export function recruitRegular(
     return { ok: false, message: 'Must recruit in an owned, controlled land location.' };
   }
 
+  // Era / tech gate for modern & future units (Ages 7–10)
+  const ageIdx = Math.max(0, AGES.findIndex((a) => a.id === state.currentAge));
+  const hasAdvMatch = (pattern: RegExp) =>
+    country.researchedAdvanceIds.some((id) => pattern.test(id));
+  if (unitType === 'tank' && ageIdx < 6 && !hasAdvMatch(/tank|armor|mechaniz/i)) {
+    return {
+      ok: false,
+      message: 'Armor Divisions unlock in the Industrial Age (1850+) or via Armored Warfare advances.',
+    };
+  }
+  if (unitType === 'aircraft' && ageIdx < 6 && !hasAdvMatch(/air|aviat|flight/i)) {
+    return {
+      ok: false,
+      message: 'Air Wings unlock in the Industrial/Atomic Age or via Aviation advances.',
+    };
+  }
+  if (unitType === 'mech' && ageIdx < 8 && !hasAdvMatch(/mech|robot|autonom|agi/i)) {
+    return {
+      ok: false,
+      message: 'Autonomous Mechs unlock in the Information/Stellar Age (1995+) or via Robotics advances.',
+    };
+  }
+
   const stats = UNIT_STATS[unitType];
   if (country.treasury < stats.cost) {
     return { ok: false, message: `Need ${stats.cost} ducats to recruit ${stats.name}.` };
@@ -785,6 +810,91 @@ export function buildShip(
   return { ok: true, message: `Launched a ${stats.name} from ${loc.name}.`, soundHint: 'build' };
 }
 
+function isSameLandmass(state: GameState, startId: string, targetId: string): boolean {
+  if (startId === targetId) return true;
+  const start = state.locations[startId];
+  const goal = state.locations[targetId];
+  if (!start || !goal || start.isSea || goal.isSea) return false;
+  const visited = new Set<string>([startId]);
+  const queue: string[] = [startId];
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    if (curId === targetId) return true;
+    const cur = state.locations[curId];
+    if (!cur) continue;
+    for (const nextId of cur.adjacentIds) {
+      if (visited.has(nextId) || cur.seaAdjacentIds.includes(nextId)) continue;
+      const next = state.locations[nextId];
+      if (next && !next.isSea) {
+        visited.add(nextId);
+        queue.push(nextId);
+      }
+    }
+  }
+  return false;
+}
+
+function findNearestCoastalOnLandmass(
+  state: GameState,
+  originId: string,
+  countryId: string,
+  requireAccess: boolean,
+): Location | null {
+  const origin = state.locations[originId];
+  if (!origin || origin.isSea) return null;
+  if (origin.isCoastal && origin.seaAdjacentIds.length > 0) return origin;
+
+  const visited = new Set<string>([originId]);
+  const queue: string[] = [originId];
+  while (queue.length > 0) {
+    const curId = queue.shift()!;
+    const cur = state.locations[curId];
+    if (!cur) continue;
+    if (cur.isCoastal && cur.seaAdjacentIds.length > 0) {
+      return cur;
+    }
+    for (const nextId of cur.adjacentIds) {
+      if (visited.has(nextId) || cur.seaAdjacentIds.includes(nextId)) continue;
+      const next = state.locations[nextId];
+      if (!next || next.isSea) continue;
+      if (
+        requireAccess &&
+        !hasMilitaryAccessTo(state, countryId, next.ownerId) &&
+        !hasMilitaryAccessTo(state, countryId, next.controllerId)
+      ) {
+        continue;
+      }
+      visited.add(nextId);
+      queue.push(nextId);
+    }
+  }
+  return null;
+}
+
+function findNearestAvailableTransportNavy(
+  state: GameState,
+  countryId: string,
+  referenceLoc: Location,
+): Navy | null {
+  let best: Navy | null = null;
+  let bestDist = Infinity;
+  for (const navy of Object.values(state.navies)) {
+    if (navy.ownerId !== countryId || navy.embarkedArmyId) continue;
+    const cap = navy.ships.reduce(
+      (s, g) => s + g.count * SHIP_STATS[g.type].transportSlots,
+      0,
+    );
+    if (cap <= 0) continue;
+    const nLoc = state.locations[navy.locationId];
+    const dist = nLoc ? getDistanceSq(nLoc, referenceLoc) : Infinity;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = navy;
+    }
+  }
+  return best;
+}
+
 export function orderMoveArmy(
   state: GameState,
   countryId: string,
@@ -806,62 +916,134 @@ export function orderMoveArmy(
 
   const target = state.locations[targetLocationId];
   if (!target) return { ok: false, message: 'Invalid destination.' };
+  if (target.isSea) {
+    return {
+      ok: false,
+      message: 'Armies cannot march directly into open sea — target a coastal land location with Transport Ships.',
+    };
+  }
 
-  // Amphibious transport if destination is unreachable by land and a friendly transport fleet is adjacent
-  let path = !target.isSea ? findLandPath(state, army.locationId, targetLocationId, countryId) : [];
+  // 1. Try pure land A* first (never crosses water)
+  const path = findLandPath(state, army.locationId, targetLocationId, countryId);
+  if (path.length > 0) {
+    cleanupArmySiege(state, army);
+    army.targetPath = path;
+    army.moveProgress = 0;
+    return { ok: true, message: `${army.name} marching to ${target.name}.`, soundHint: 'march' };
+  }
 
-  if (path.length === 0 && !target.isSea && target.isCoastal) {
-    const curLoc = state.locations[army.locationId];
-    if (curLoc?.isCoastal) {
-      const transportNavy = findAvailableTransportNavy(state, countryId, curLoc);
-      if (transportNavy) {
-        const seaPath = findSeaPath(state, transportNavy.locationId, targetLocationId);
-        if (seaPath.length > 0) {
-          transportNavy.embarkedArmyId = army.id;
-          transportNavy.mission = 'transport';
-          transportNavy.targetPath = seaPath;
-          army.targetPath = [targetLocationId];
-          cleanupArmySiege(state, army);
-          return {
-            ok: true,
-            message: `${army.name} embarked on ${transportNavy.name} for amphibious landing at ${target.name}.`,
-            soundHint: 'march',
-          };
-        }
-      }
+  // 2. Check if blocked by neutral borders on the same landmass vs separated by water
+  if (isSameLandmass(state, army.locationId, targetLocationId)) {
+    return {
+      ok: false,
+      message: `No land access to ${target.name} — request Military Access or Declare War to cross foreign borders.`,
+    };
+  }
+
+  // 3. Separated by water! STRICT SEA CROSSING: requires a friendly Navy with Transport Ships AND landing access/war!
+  const curLoc = state.locations[army.locationId];
+  if (!curLoc || curLoc.isSea) {
+    return { ok: false, message: 'Army is already at sea.' };
+  }
+
+  const transportNavy = findNearestAvailableTransportNavy(state, countryId, curLoc);
+  if (!transportNavy) {
+    return {
+      ok: false,
+      message: `Cannot cross water to ${target.name} without Transport Ships! Build or assign Transport Ships (Cogs) at a coastal port to ferry armies overseas.`,
+    };
+  }
+
+  if (
+    !hasMilitaryAccessTo(state, countryId, target.ownerId) &&
+    !hasMilitaryAccessTo(state, countryId, target.controllerId)
+  ) {
+    return {
+      ok: false,
+      message: `No access to land in ${target.name} — Declare War or secure Military Access first.`,
+    };
+  }
+
+  const embarkLoc = findNearestCoastalOnLandmass(state, army.locationId, countryId, true);
+  const landingLoc = findNearestCoastalOnLandmass(state, targetLocationId, countryId, true);
+  if (!embarkLoc || !landingLoc) {
+    return {
+      ok: false,
+      message: `No accessible coastal port available to ferry ${army.name} across to ${target.name}.`,
+    };
+  }
+  if (
+    !hasMilitaryAccessTo(state, countryId, landingLoc.ownerId) &&
+    !hasMilitaryAccessTo(state, countryId, landingLoc.controllerId)
+  ) {
+    return {
+      ok: false,
+      message: `No access to land in ${landingLoc.name} — Declare War or secure Military Access first.`,
+    };
+  }
+
+  // Verify sea route exists between embarkation coast and landing coast
+  const embarkSeaId = embarkLoc.seaAdjacentIds[0] ?? embarkLoc.id;
+  const crossingPath = findSeaPath(state, embarkSeaId, landingLoc.id);
+  if (crossingPath.length === 0) {
+    return {
+      ok: false,
+      message: `No navigable sea lane connects ${embarkLoc.name} to ${landingLoc.name}.`,
+    };
+  }
+
+  // If army is on a coastal tile (or embarkLoc), immediately embark onto the transport navy
+  // and route the navy across sea zones (moving from its current sea zone if needed)!
+  if (curLoc.isCoastal) {
+    const approachPath =
+      transportNavy.locationId === embarkSeaId || transportNavy.locationId === embarkLoc.id
+        ? []
+        : findSeaPath(state, transportNavy.locationId, embarkSeaId);
+    const fullSeaPath = [...approachPath, ...crossingPath];
+    if (fullSeaPath.length === 0) {
+      return { ok: false, message: `${transportNavy.name} cannot reach ${landingLoc.name} by sea.` };
     }
+    transportNavy.embarkedArmyId = army.id;
+    transportNavy.mission = 'transport';
+    transportNavy.targetPath = fullSeaPath;
+    transportNavy.moveProgress = 0;
+    // Keep final inland target queued on army so it marches inland after landing if target wasn't coastal
+    army.targetPath =
+      landingLoc.id === targetLocationId ? [landingLoc.id] : [landingLoc.id, targetLocationId];
+    army.moveProgress = 0;
+    cleanupArmySiege(state, army);
+    return {
+      ok: true,
+      message: `${army.name} embarked on ${transportNavy.name} to sail across to ${landingLoc.name}!`,
+      soundHint: 'march',
+    };
   }
 
-  if (path.length === 0) {
-    return { ok: false, message: 'No valid land path (check borders, access, or sea crossing).' };
+  // Army is inland: march army to nearest coastal embarkation port AND summon the transport fleet there
+  const toPortPath = findLandPath(state, army.locationId, embarkLoc.id, countryId);
+  if (toPortPath.length === 0) {
+    return {
+      ok: false,
+      message: `${army.name} cannot reach a friendly coastal port to board Transport Ships.`,
+    };
   }
-
   cleanupArmySiege(state, army);
-  army.targetPath = path;
+  army.targetPath = toPortPath;
   army.moveProgress = 0;
-  return { ok: true, message: `${army.name} marching to ${target.name}.`, soundHint: 'march' };
-}
 
-function findAvailableTransportNavy(
-  state: GameState,
-  countryId: string,
-  coastalLoc: Location,
-): Navy | null {
-  for (const navy of Object.values(state.navies)) {
-    if (navy.ownerId !== countryId || navy.embarkedArmyId) continue;
-    const cap = navy.ships.reduce(
-      (s, g) => s + g.count * SHIP_STATS[g.type].transportSlots,
-      0,
-    );
-    if (cap <= 0) continue;
-    if (
-      navy.locationId === coastalLoc.id ||
-      coastalLoc.seaAdjacentIds.includes(navy.locationId)
-    ) {
-      return navy;
+  if (transportNavy.locationId !== embarkSeaId) {
+    const fleetToPort = findSeaPath(state, transportNavy.locationId, embarkSeaId);
+    if (fleetToPort.length > 0) {
+      transportNavy.targetPath = fleetToPort;
+      transportNavy.mission = 'transport';
+      transportNavy.moveProgress = 0;
     }
   }
-  return null;
+  return {
+    ok: true,
+    message: `${army.name} marching to port ${embarkLoc.name} to board ${transportNavy.name} for overseas crossing to ${target.name}.`,
+    soundHint: 'march',
+  };
 }
 
 export function mergeArmiesAtLocation(
@@ -1512,12 +1694,19 @@ function tickSiegesDaily(state: GameState): void {
       continue; // Too few troops to advance siege
     }
 
-    // Artillery bonus
+    // Artillery / heavy armor / air / mech siege bonus
     let artStrength = 0;
     for (const id of siege.armyIds) {
       const a = state.armies[id]!;
       for (const r of a.regiments) {
-        if (r.unitType === 'artillery') artStrength += r.strength;
+        if (
+          r.unitType === 'artillery' ||
+          r.unitType === 'tank' ||
+          r.unitType === 'aircraft' ||
+          r.unitType === 'mech'
+        ) {
+          artStrength += r.strength;
+        }
       }
     }
     siege.artilleryBonus = Math.min(5, Math.floor(artStrength / 300));
@@ -1752,6 +1941,8 @@ function tickNaviesDaily(state: GameState): void {
         if (navy.targetPath.length === 0 && navy.embarkedArmyId) {
           const army = state.armies[navy.embarkedArmyId];
           if (army && !nextLoc.isSea) {
+            const finalTarget =
+              army.targetPath.length > 1 ? army.targetPath[army.targetPath.length - 1] : null;
             army.locationId = nextLoc.id;
             army.targetPath = [];
             navy.embarkedArmyId = null;
@@ -1761,7 +1952,16 @@ function tickNaviesDaily(state: GameState): void {
               navy.locationId = nextLoc.seaAdjacentIds[0];
             }
             if (!startOrJoinBattle(state, army, nextLoc)) {
-              checkStartSiegeOrOccupy(state, army);
+              if (finalTarget && finalTarget !== nextLoc.id) {
+                const inlandPath = findLandPath(state, nextLoc.id, finalTarget, army.ownerId);
+                if (inlandPath.length > 0) {
+                  army.targetPath = inlandPath;
+                } else {
+                  checkStartSiegeOrOccupy(state, army);
+                }
+              } else {
+                checkStartSiegeOrOccupy(state, army);
+              }
             }
           }
         }

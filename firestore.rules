@@ -19,6 +19,10 @@ service cloud.firestore {
       return val == null || (val is string && val.size() <= maxLen);
     }
 
+    function isOptionalNonNegInt(data, field) {
+      return !(field in data) || (data[field] is int && data[field] >= 0 && data[field] <= 1000000);
+    }
+
     function isValidUserProfile(data, userId) {
       return data.keys().hasOnly([
         'uid',
@@ -30,6 +34,8 @@ service cloud.firestore {
         'providers',
         'createdAt',
         'lastLoginAt',
+        'achievementCount',
+        'achievementPoints',
         'updatedAt'
       ])
       && data.uid == userId
@@ -42,6 +48,8 @@ service cloud.firestore {
       && data.providers.size() <= 6
       && isNullableString(data.createdAt, 64)
       && isNullableString(data.lastLoginAt, 64)
+      && isOptionalNonNegInt(data, 'achievementCount')
+      && isOptionalNonNegInt(data, 'achievementPoints')
       && data.updatedAt is int;
     }
 
@@ -63,9 +71,9 @@ service cloud.firestore {
       ])
       && data.id == saveId
       && isBoundedString(data.label, 1, 120)
-      && isBoundedString(data.countryId, 1, 32)
+      && isBoundedString(data.countryId, 1, 64)
       && isBoundedString(data.countryName, 1, 120)
-      && data.year is int && data.year >= 1337 && data.year <= 2500
+      && data.year is int && data.year >= 1337 && data.year <= 9999
       && data.month is int && data.month >= 1 && data.month <= 12
       && data.day is int && data.day >= 1 && data.day <= 31
       && isBoundedString(data.savedAt, 1, 64)
@@ -95,6 +103,152 @@ service cloud.firestore {
       && data.updatedAt is int;
     }
 
+    function isValidAchievement(data, achievementId) {
+      return data.keys().hasOnly([
+        'id',
+        'unlockedAt',
+        'countryId',
+        'year',
+        'updatedAt'
+      ])
+      && data.id == achievementId
+      && isBoundedString(data.unlockedAt, 1, 64)
+      && (!('countryId' in data) || isNullableString(data.countryId, 64))
+      && (!('year' in data) || data.year == null || (data.year is int && data.year >= 1337 && data.year <= 9999))
+      && data.updatedAt is int;
+    }
+
+    // Multiplayer Room Helpers
+    function isRoomMember(roomCode) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && (request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomCode)).data.players);
+    }
+
+    function isRoomHost(roomCode) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/rooms/$(roomCode))
+        && get(/databases/$(database)/documents/rooms/$(roomCode)).data.hostUid == request.auth.uid;
+    }
+
+    function isValidBookmark(b) {
+      return b in ['1337', '1444', '1492', '1618', '1789', '1914', '2026'];
+    }
+
+    function isValidRoomShape(data, roomCode) {
+      return data.keys().hasOnly([
+        'code',
+        'name',
+        'hostUid',
+        'hostName',
+        'bookmarkId',
+        'status',
+        'isPublic',
+        'speed',
+        'paused',
+        'players',
+        'createdAt',
+        'updatedAt',
+        'latestTick',
+        'lastSummary'
+      ])
+      && data.code == roomCode
+      && isBoundedString(data.name, 1, 64)
+      && isBoundedString(data.hostUid, 1, 128)
+      && isBoundedString(data.hostName, 1, 120)
+      && isValidBookmark(data.bookmarkId)
+      && data.status in ['lobby', 'playing', 'ended']
+      && data.isPublic is bool
+      && data.speed is int && data.speed >= 1 && data.speed <= 5
+      && data.paused is bool
+      && data.players is map && data.players.size() <= 12
+      && isBoundedString(data.createdAt, 1, 64)
+      && isBoundedString(data.updatedAt, 1, 64)
+      && data.latestTick is int && data.latestTick >= 0
+      && (!('lastSummary' in data) || isNullableString(data.lastSummary, 240));
+    }
+
+    function isValidRoomCreate(data, roomCode) {
+      return isValidRoomShape(data, roomCode)
+        && data.hostUid == request.auth.uid
+        && data.status == 'lobby'
+        && data.players.size() == 1
+        && (request.auth.uid in data.players);
+    }
+
+    function isValidRoomUpdate(next, prev, roomCode) {
+      let isHost = prev.hostUid == request.auth.uid;
+      let isMember = request.auth.uid in prev.players;
+      let immutableOk = next.code == prev.code
+        && next.bookmarkId == prev.bookmarkId
+        && next.createdAt == prev.createdAt;
+      let playersDiff = next.players.diff(prev.players);
+      let onlySelfPlayerTouched = playersDiff.affectedKeys().hasOnly([request.auth.uid]);
+
+      // Host may control status/speed/paused/tick/players (incl. host transfer on leave)
+      let hostUpdate = isHost;
+      // Existing member may update or remove only their own player entry
+      let memberSelfUpdate = isMember
+        && next.hostUid == prev.hostUid
+        && next.hostName == prev.hostName
+        && next.name == prev.name
+        && next.isPublic == prev.isPublic
+        && next.speed == prev.speed
+        && next.paused == prev.paused
+        && next.latestTick == prev.latestTick
+        && (next.status == prev.status || (next.players.size() == 0 && next.status == 'ended'))
+        && onlySelfPlayerTouched;
+      // Authenticated non-member may join an open lobby by adding only themselves
+      let joinLobbyUpdate = !isMember
+        && prev.status == 'lobby'
+        && next.status == 'lobby'
+        && next.hostUid == prev.hostUid
+        && next.hostName == prev.hostName
+        && next.name == prev.name
+        && next.isPublic == prev.isPublic
+        && next.speed == prev.speed
+        && next.paused == prev.paused
+        && next.latestTick == prev.latestTick
+        && (request.auth.uid in next.players)
+        && onlySelfPlayerTouched;
+
+      return isValidRoomShape(next, roomCode)
+        && immutableOk
+        && (hostUpdate || memberSelfUpdate || joinLobbyUpdate);
+    }
+
+    function isValidRoomCommand(data) {
+      return data.keys().hasOnly([
+        'uid',
+        'countryId',
+        'command',
+        'createdAt',
+        'createdAtMs'
+      ])
+      && data.uid == request.auth.uid
+      && isBoundedString(data.countryId, 1, 64)
+      && data.command is map
+      && isBoundedString(data.createdAt, 1, 64)
+      && data.createdAtMs is int;
+    }
+
+    function isValidRoomChat(data) {
+      return data.keys().hasOnly([
+        'uid',
+        'senderName',
+        'countryId',
+        'text',
+        'createdAt',
+        'createdAtMs'
+      ])
+      && data.uid == request.auth.uid
+      && isBoundedString(data.senderName, 1, 120)
+      && isNullableString(data.countryId, 64)
+      && isBoundedString(data.text, 1, 300)
+      && isBoundedString(data.createdAt, 1, 64)
+      && data.createdAtMs is int;
+    }
+
     // Per-user profile document: strict owner-only read/write with immutable uid
     match /users/{userId} {
       allow read: if isOwner(userId);
@@ -120,6 +274,50 @@ service cloud.firestore {
           && saveId.matches('^[a-zA-Z0-9_-]{1,96}$')
           && isValidSaveBlob(request.resource.data, saveId);
         allow delete: if isOwner(userId);
+      }
+
+      // Unlocked player achievements (strict owner-only)
+      match /achievements/{achievementId} {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && achievementId.matches('^[a-zA-Z0-9_-]{1,64}$')
+          && isValidAchievement(request.resource.data, achievementId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // Multiplayer rooms: authenticated access only, strict host/member permissions
+    // Private rooms are joinable by exact code (`get`), never discoverable via `list`.
+    match /rooms/{roomCode} {
+      allow get: if isSignedIn() && roomCode.matches('^[A-Z0-9]{4,12}$');
+      allow list: if isSignedIn()
+        && (
+          resource.data.isPublic == true
+          || (request.auth.uid in resource.data.players)
+        );
+      allow create: if isSignedIn()
+        && roomCode.matches('^[A-Z0-9]{4,12}$')
+        && isValidRoomCreate(request.resource.data, roomCode);
+      allow update: if isSignedIn()
+        && roomCode.matches('^[A-Z0-9]{4,12}$')
+        && isValidRoomUpdate(request.resource.data, resource.data, roomCode);
+      allow delete: if isSignedIn() && resource.data.hostUid == request.auth.uid;
+
+      // Append-only multiplayer gameplay command queue (members only)
+      match /commands/{cmdId} {
+        allow read: if isRoomMember(roomCode);
+        allow create: if isRoomMember(roomCode) && isValidRoomCommand(request.resource.data);
+        allow update: if false;
+        allow delete: if isRoomHost(roomCode);
+      }
+
+      // Append-only multiplayer room chat (members only)
+      match /chat/{msgId} {
+        allow read: if isRoomMember(roomCode);
+        allow create: if isRoomMember(roomCode) && isValidRoomChat(request.resource.data);
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && (resource.data.uid == request.auth.uid || isRoomHost(roomCode));
       }
     }
 

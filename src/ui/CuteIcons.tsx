@@ -499,6 +499,40 @@ export const GoodIcon: React.FC<{
           <path d="M10 4 H14 V8 L18 15 C18.5 17.5, 16.5 19.5, 12 19.5 C7.5 19.5, 5.5 17.5, 6 15 L10 8 Z" fill="#bfe8f7" />
           <path d="M9.5 13 C10.5 12, 13.5 12, 14.5 13" stroke="#ffffff" strokeWidth="1.5" fill="none" />
         </g>
+      ) : id === 'coal' ? (
+        <g stroke={INK} strokeWidth="1.4" strokeLinejoin="round">
+          <polygon points="5,17 7,9 14,7 19,11 18,18 10,19" fill="#464b54" />
+          <polygon points="7,9 14,7 13,13 8,14" fill="#6b7380" />
+        </g>
+      ) : id === 'oil' ? (
+        <g stroke={INK} strokeWidth="1.4" strokeLinejoin="round">
+          <path d="M12 4 C16 10, 18.5 12.5, 18.5 15.5 A6.5 6.5 0 0 1 5.5 15.5 C5.5 12.5, 8 10, 12 4 Z" fill="#2f3542" />
+          <path d="M9.5 14.5 A2.5 2.5 0 0 0 11 17" fill="none" stroke="#8592a6" strokeWidth="1.5" strokeLinecap="round" />
+        </g>
+      ) : id === 'steel' ? (
+        <g stroke={INK} strokeWidth="1.4" strokeLinejoin="round">
+          <rect x="4" y="7" width="16" height="3.5" rx="1" fill="#9fb0c2" />
+          <rect x="9.5" y="10.5" width="5" height="5" fill="#7c8fa3" />
+          <rect x="4" y="15.5" width="16" height="3.5" rx="1" fill="#9fb0c2" />
+        </g>
+      ) : id === 'electronics' ? (
+        <g stroke={INK} strokeWidth="1.4" strokeLinejoin="round">
+          <rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="#4f9e66" />
+          <rect x="9.5" y="9.5" width="5" height="5" rx="1" fill="#f7cf6d" />
+          <path d="M9 4 V6.5 M15 4 V6.5 M9 17.5 V20 M15 17.5 V20 M4 9 H6.5 M4 15 H6.5 M17.5 9 H20 M17.5 15 H20" stroke={INK} strokeWidth="1.4" />
+        </g>
+      ) : id === 'uranium' ? (
+        <g stroke={INK} strokeWidth="1.4">
+          <circle cx="12" cy="12" r="8" fill="#a8e858" />
+          <circle cx="12" cy="12" r="2.2" fill={INK} />
+          <path d="M12 6 L14.5 9.8 H9.5 Z M7 15 L10 13 L8.5 17.2 Z M17 15 L14 13 L15.5 17.2 Z" fill={INK} stroke="none" />
+        </g>
+      ) : id === 'fusion_fuel' || id === 'quantum_cores' ? (
+        <g stroke={INK} strokeWidth="1.3">
+          <ellipse cx="12" cy="12" rx="8" ry="3.5" fill="none" stroke="#62c4f5" strokeWidth="1.8" transform="rotate(35 12 12)" />
+          <ellipse cx="12" cy="12" rx="8" ry="3.5" fill="none" stroke="#a67bf5" strokeWidth="1.8" transform="rotate(-35 12 12)" />
+          <circle cx="12" cy="12" r="3" fill={id === 'quantum_cores' ? '#c580ff' : '#6ce5ff'} />
+        </g>
       ) : (
         <g stroke={INK} strokeWidth="1.5">
           <circle cx="12" cy="12" r="7.5" fill={color} />
@@ -707,5 +741,36 @@ export const MapModeIcon: React.FC<{
       return <ResourceIcon type="fort" size={size} className={className} />;
     case 'disease':
       return <ResourceIcon type="disease" size={size} className={className} />;
+    case 'colonization':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">
+          <path d="M4 19 L12 6 L20 19 Z" fill="#f5d17a" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+          <path d="M10 19 L12 13 L14 19 Z" fill="#755841" stroke="none" />
+          <line x1="12" y1="6" x2="12" y2="3" stroke={INK} strokeWidth="1.5" />
+          <path d="M12 3 L16 4.5 L12 6 Z" fill="#53b89a" stroke={INK} strokeWidth="1" />
+        </svg>
+      );
+    case 'institutions':
+      return <ResourceIcon type="research" size={size} className={className} />;
+    case 'prosperity':
+      return <ResourceIcon type="prestige" size={size} className={className} />;
+    case 'maritime':
+      return <ResourceIcon type="sailors" size={size} className={className} />;
+    case 'great_powers':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">
+          <path d="M6 5 H18 V10 C18 13.5, 15.3 16, 12 16 C8.7 16, 6 13.5, 6 10 Z" fill="#f7cf6d" stroke={INK} strokeWidth="1.5" />
+          <path d="M9 16 H15 L14 20 H10 Z" fill="#e5a93c" stroke={INK} strokeWidth="1.5" />
+          <line x1="7.5" y1="20" x2="16.5" y2="20" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+        </svg>
+      );
+    case 'space':
+      return (
+        <svg width={size} height={size} viewBox="0 0 24 24" className={`shrink-0 ${className}`} aria-hidden="true">
+          <circle cx="12" cy="12" r="5.5" fill="#8b6be8" stroke={INK} strokeWidth="1.5" />
+          <ellipse cx="12" cy="12" rx="10" ry="3.2" fill="none" stroke="#f7cf6d" strokeWidth="1.8" transform="rotate(-22 12 12)" />
+          <circle cx="10.2" cy="10.2" r="1.4" fill="rgba(255,255,255,0.45)" stroke="none" />
+        </svg>
+      );
   }
 };

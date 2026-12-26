@@ -9,6 +9,7 @@ import {
   Flame,
   FlaskConical,
   Handshake,
+  Orbit,
   Store,
   Swords,
   Users,
@@ -23,6 +24,7 @@ import { DiplomacyPanel } from './panels/DiplomacyPanel';
 import { AdvancesPanel } from './panels/AdvancesPanel';
 import { DemographicsPanel } from './panels/DemographicsPanel';
 import { SituationsPanel } from './panels/SituationsPanel';
+import { SpacePanel } from './panels/SpacePanel';
 
 interface NavTabItem {
   id: DrawerTab;
@@ -41,6 +43,7 @@ const NAV_TABS: NavTabItem[] = [
   { id: 'advances', label: 'Advances & Ages', shortLabel: 'Tech', icon: FlaskConical, accent: '#9167b8' },
   { id: 'demographics', label: 'Pops & Culture', shortLabel: 'Pops', icon: Users, accent: '#5f9e64' },
   { id: 'situations', label: 'World Situations', shortLabel: 'Crisis', icon: Flame, accent: '#d97757' },
+  { id: 'space', label: 'Solaris & Singularity', shortLabel: 'Space', icon: Orbit, accent: '#7c5be8' },
 ];
 
 export const LeftNavAndDrawer: React.FC = () => {
@@ -69,6 +72,7 @@ export const LeftNavAndDrawer: React.FC = () => {
     if (id === 'situations' && activeSituationsCount > 0) return String(activeSituationsCount);
     if (id === 'advances' && needsResearch) return '!';
     if (id === 'government' && parliamentReady) return '★';
+    if (id === 'space' && snapshot.spaceUnlocked) return '✦';
     return null;
   };
 
@@ -149,6 +153,7 @@ export const LeftNavAndDrawer: React.FC = () => {
             {activeDrawer === 'advances' && <AdvancesPanel />}
             {activeDrawer === 'demographics' && <DemographicsPanel />}
             {activeDrawer === 'situations' && <SituationsPanel />}
+            {activeDrawer === 'space' && <SpacePanel />}
           </div>
         </aside>
       )}

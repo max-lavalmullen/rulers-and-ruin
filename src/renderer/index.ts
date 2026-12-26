@@ -9,4 +9,5 @@ export { WorldTerrain } from './WorldTerrain';
 export { DioramaProps } from './DioramaProps';
 export { UnitMiniatures } from './UnitMiniatures';
 export { MapOverlays } from './MapOverlays';
+export { SpaceScene } from './SpaceScene';
 export { Atmosphere } from './Atmosphere';

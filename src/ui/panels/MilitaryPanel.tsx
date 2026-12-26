@@ -118,7 +118,13 @@ export const MilitaryPanel: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">
-            {(['infantry', 'cavalry', 'artillery'] as UnitType[]).map((ut) => {
+            {(
+              (snapshot.date.year >= 2030
+                ? ['infantry', 'cavalry', 'artillery', 'tank', 'aircraft', 'mech']
+                : snapshot.date.year >= 1910
+                  ? ['infantry', 'cavalry', 'artillery', 'tank', 'aircraft']
+                  : ['infantry', 'cavalry', 'artillery']) as UnitType[]
+            ).map((ut) => {
               const st = UNIT_STATS[ut];
               const canRecruit =
                 player.treasury >= st.cost && player.manpower >= st.manpowerCost;

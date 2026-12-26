@@ -65,8 +65,14 @@ function getLocationDiseaseResistance(state: GameState, loc: Location): number {
 function tickBlackDeath(state: GameState, sit: SituationState): SoundHint | undefined {
   let soundHint: SoundHint | undefined;
 
-  // Trigger eruption around 1346–1347
-  if (!sit.active && !sit.resolved && state.date.year >= sit.startYear && state.date.month >= 6) {
+  // Trigger eruption around 1346–1360 only (don't trigger medieval plague in later start bookmarks!)
+  if (
+    !sit.active &&
+    !sit.resolved &&
+    state.date.year >= sit.startYear &&
+    state.date.year <= 1360 &&
+    state.date.month >= 6
+  ) {
     sit.active = true;
     sit.intensity = 25;
     sit.deathsTotal = sit.deathsTotal ?? 0;
@@ -225,7 +231,7 @@ function tickHundredYearsWar(state: GameState, sit: SituationState): void {
   const fra = state.countries['france'];
   if (!eng || !fra || sit.resolved) return;
 
-  if (!sit.active && state.date.year >= sit.startYear) {
+  if (!sit.active && state.date.year >= sit.startYear && state.date.year < 1465) {
     sit.active = true;
   }
   if (!sit.active) return;
@@ -290,7 +296,7 @@ function tickRiseOfTurks(state: GameState, sit: SituationState): void {
   const ott = state.countries['ottomans'];
   if (!ott || sit.resolved) return;
 
-  if (!sit.active && state.date.year >= sit.startYear) {
+  if (!sit.active && state.date.year >= sit.startYear && state.date.year < 1520) {
     sit.active = true;
     if (!ott.modifiers.some((m) => m.id === 'sit_ghazi_momentum')) {
       ott.modifiers.push({
@@ -323,7 +329,7 @@ function tickTimedGeopoliticalSituation(
   onActivate?: () => void,
 ): void {
   if (sit.resolved) return;
-  if (!sit.active && state.date.year >= sit.startYear) {
+  if (!sit.active && state.date.year >= sit.startYear && state.date.year < endYear) {
     sit.active = true;
     sit.intensity = 65;
     onActivate?.();

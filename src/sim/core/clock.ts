@@ -1,12 +1,11 @@
 // ============================================================================
-// EU5 Core Clock, Calendar & Deterministic RNG (Mulberry32)
-// Exact calendar from April 1, 1337 to December 31, 1837
+// Rulers & Ruin Core Clock, Calendar & Deterministic RNG (Mulberry32)
+// Unbounded calendar from 1337 through 2500+ across all 10 Ages
 // ============================================================================
 
 import {
   AGES,
   DAYS_IN_MONTH,
-  END_YEAR,
   getSeasonForMonth,
 } from '../../shared/constants';
 import type {
@@ -83,14 +82,9 @@ export function getAgeForYear(year: number): AgeId {
 
 /**
  * Advances `state.date` by exactly 1 day and updates `dayCount`, `season`,
- * and `currentAge`. Returns flags for monthly/yearly tick boundaries.
+ * and `currentAge`. Unbounded — runs seamlessly from 1337 into 2500+.
  */
 export function advanceDay(state: GameState): DayAdvanceResult {
-  if (state.date.year >= END_YEAR && state.date.month === 12 && state.date.day >= 31) {
-    state.paused = true;
-    return { isNewMonth: false, isNewYear: false, reachedEnd: true };
-  }
-
   state.dayCount += 1;
   state.date.day += 1;
 
@@ -124,18 +118,7 @@ export function advanceDay(state: GameState): DayAdvanceResult {
     }
   }
 
-  const reachedEnd =
-    state.date.year >= END_YEAR && state.date.month === 12 && state.date.day >= 31;
-  if (reachedEnd) {
-    state.paused = true;
-    addNotification(state, {
-      title: 'Chronicle Complete (1837)',
-      body: 'Five centuries of history have unfolded! Your realm stands inscribed in the annals of time.',
-      severity: 'good',
-    });
-  }
-
-  return { isNewMonth, isNewYear, reachedEnd };
+  return { isNewMonth, isNewYear, reachedEnd: false };
 }
 
 /**

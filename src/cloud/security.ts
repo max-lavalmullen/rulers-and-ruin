@@ -8,8 +8,71 @@ import {
   ReCaptchaEnterpriseProvider,
   type AppCheck,
 } from 'firebase/app-check';
-import type { CloudSecurityStatus } from '../shared/types';
+import type { CloudSecurityStatus, CloudUserProfile } from '../shared/types';
 import { getFirebaseRuntime } from './firebase';
+
+export type AppEnv = 'prod' | 'dev';
+
+const DEFAULT_DEV_ALLOWED_EMAILS = ['maxgl2002@gmail.com'];
+const DEV_HOSTNAMES = new Set([
+  'rulers-and-ruin-dev.web.app',
+  'rulers-and-ruin-dev.firebaseapp.com',
+]);
+
+function readMetaEnv(key: string): string {
+  const metaEnv = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  const raw = metaEnv?.[key];
+  return typeof raw === 'string' ? raw.trim() : '';
+}
+
+/**
+ * Returns 'dev' when built with VITE_APP_ENV=dev OR when served from the
+ * dedicated private dev Hosting domain (defense-in-depth).
+ */
+export function getAppEnv(): AppEnv {
+  if (readMetaEnv('VITE_APP_ENV').toLowerCase() === 'dev') {
+    return 'dev';
+  }
+  if (typeof window !== 'undefined' && window.location && DEV_HOSTNAMES.has(window.location.hostname)) {
+    return 'dev';
+  }
+  return 'prod';
+}
+
+export function getDevAllowedEmails(): string[] {
+  const raw = readMetaEnv('VITE_DEV_ALLOWED_EMAILS');
+  if (!raw) return DEFAULT_DEV_ALLOWED_EMAILS;
+  const parsed = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  return parsed.length > 0 ? parsed : DEFAULT_DEV_ALLOWED_EMAILS;
+}
+
+/**
+ * Strict owner-only environment gate:
+ * - In 'prod': any authenticated CloudUserProfile is allowed.
+ * - In 'dev': ONLY verified accounts (or Google OAuth accounts) whose email is
+ *   listed in VITE_DEV_ALLOWED_EMAILS (default: maxgl2002@gmail.com) are allowed.
+ */
+export function isUserAllowedInCurrentEnv(user: CloudUserProfile | null): boolean {
+  if (!user) return false;
+  if (getAppEnv() === 'prod') return true;
+
+  const email = user.email?.trim().toLowerCase();
+  if (!email) return false;
+
+  const isTrustedVerification =
+    user.emailVerified === true || user.providers.includes('google.com');
+  if (!isTrustedVerification) return false;
+
+  return getDevAllowedEmails().includes(email);
+}
+
+export function getDevRestrictionMessage(email?: string | null): string {
+  const who = email ? ` (${email})` : '';
+  return `Private Dev Environment: Access${who} is restricted to authorized Rulers & Ruin developers. Please sign in with an authorized account or visit https://rulers-and-ruin.web.app.`;
+}
 
 let appCheckInstance: AppCheck | null = null;
 let appCheckInitAttempted = false;

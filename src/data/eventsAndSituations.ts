@@ -2596,4 +2596,622 @@ export const EVENTS_LIST: EventDef[] = [
       },
     ],
   },
+
+  // ==================== INDUSTRIAL, ATOMIC, SPACE & SINGULARITY EVENTS (18) ====================
+  {
+    id: 'evt_ind_railway_boom',
+    title: 'Golden Spike on the Iron Railway',
+    description:
+      'Gleaming brass steam locomotives puff cheerful clouds across the countryside as merchants cheer the arrival of two-day continental freight!',
+    category: 'economy',
+    minYear: 1845,
+    weight: 16,
+    icon: 'route',
+    choices: [
+      {
+        id: 'subsidize_trunk_lines',
+        label: 'Subsidize National Rail Lines',
+        tooltip: 'Accelerate Industrial prosperity and Crown Control.',
+        effects: {
+          treasury: -90,
+          crownPower: 6,
+          stability: 6,
+          societalShift: { centralization_decentralization: -12, capital_economy_traditional_economy: -15 },
+          summary: '-90 Ducats, +6 Crown Power, +6 Stability, Industrial shift',
+        },
+      },
+      {
+        id: 'charter_private_rail',
+        label: 'Auction Private Railway Charters',
+        tooltip: 'Fill the treasury with burgher stock subscriptions.',
+        effects: {
+          treasury: 180,
+          estateSatisfaction: { burghers: 12 },
+          summary: '+180 Ducats, +12 Burgher Satisfaction',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_ind_world_fair',
+    title: 'Crystal Pavilion at the World Exposition',
+    description:
+      'Inventors from six continents unpack buzzing dynamos, porcelain airships, and mechanical looms inside a sparkling glass palace!',
+    category: 'flavor',
+    minYear: 1851,
+    weight: 14,
+    icon: 'sparkles',
+    choices: [
+      {
+        id: 'host_grand_pavilion',
+        label: 'Unveil Our Crown Engineering Pavilion',
+        tooltip: 'Dazzle visiting diplomats and scholars worldwide.',
+        effects: {
+          treasury: -75,
+          prestige: 20,
+          relationChange: { delta: 18 },
+          societalShift: { traditionalist_innovative: 16 },
+          summary: '-75 Ducats, +20 Prestige, +18 Neighbor Relations, +16 Innovative',
+        },
+      },
+      {
+        id: 'buy_patents',
+        label: 'Purchase Foreign Industrial Patents',
+        tooltip: 'Jump-start domestic factories and trade.',
+        effects: {
+          treasury: -50,
+          estateSatisfaction: { burghers: 10 },
+          societalShift: { traditionalist_innovative: 12 },
+          summary: '-50 Ducats, +10 Burghers, +12 Innovative',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_ind_oil_gusher',
+    title: 'Black Gold Gusher on the Frontier!',
+    description:
+      'Prospectors cheer as a roaring fountain of crude petroleum erupts above the wooden derrick — engines, ships, and air wings are hungry for every barrel.',
+    category: 'economy',
+    minYear: 1875,
+    weight: 14,
+    icon: 'droplet',
+    choices: [
+      {
+        id: 'state_refinery',
+        label: 'Establish a National Oil Refinery',
+        tooltip: 'Secure massive recurring state revenues and stability.',
+        effects: {
+          treasury: 220,
+          crownPower: 5,
+          summary: '+220 Ducats, +5 Crown Power',
+        },
+      },
+      {
+        id: 'fuel_armored_corps',
+        label: 'Stockpile Fuel for Mechanized Divisions',
+        tooltip: 'Boost manpower readiness and military morale.',
+        effects: {
+          treasury: 80,
+          manpower: 2400,
+          summary: '+80 Ducats, +2,400 Manpower',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_atom_first_reactor',
+    title: 'Blue Glow of the First Atomic Pile',
+    description:
+      'Physicists in crisp lab coats watch the needle climb steadily as a controlled chain reaction lights a row of cheerful glass bulbs for the first time.',
+    category: 'economy',
+    minYear: 1940,
+    weight: 16,
+    oncePerGame: true,
+    icon: 'atom',
+    choices: [
+      {
+        id: 'peaceful_atoms',
+        label: 'Channel Clean Energy Into City Grids',
+        tooltip: 'Lift prosperity, innovation, and public goodwill.',
+        effects: {
+          treasury: 140,
+          prestige: 16,
+          stability: 8,
+          societalShift: { traditionalist_innovative: 18 },
+          summary: '+140 Ducats, +16 Prestige, +8 Stability, +18 Innovative',
+        },
+      },
+      {
+        id: 'strategic_deterrence',
+        label: 'Fortify National Defense Doctrine',
+        tooltip: 'Project unmistakable military strength across Earth.',
+        effects: {
+          prestige: 22,
+          manpower: 2500,
+          societalShift: { quality_quantity: -15 },
+          summary: '+22 Prestige, +2,500 Manpower, +15 Quality',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_atom_moon_landing',
+    title: 'Footprints in Lunar Dust!',
+    description:
+      'Millions gather around glowing screens as our cheerful chibi astronauts hop softly across Luna’s silver craters and plant our fluttering banner!',
+    category: 'historical',
+    minYear: 1965,
+    weight: 18,
+    oncePerGame: true,
+    icon: 'rocket',
+    choices: [
+      {
+        id: 'declare_lunar_base',
+        label: '“Next Stop: Permanent Lunar Shipyard!”',
+        tooltip: 'Inspire a generation of aerospace engineers.',
+        effects: {
+          treasury: -120,
+          prestige: 35,
+          stability: 12,
+          societalShift: { traditionalist_innovative: 22 },
+          summary: '-120 Ducats, +35 Prestige, +12 Stability, +22 Innovative',
+        },
+      },
+      {
+        id: 'global_broadcast',
+        label: 'Share Lunar Samples With Every Nation',
+        tooltip: 'Warm diplomacy across the globe while basking in glory.',
+        effects: {
+          prestige: 25,
+          relationChange: { delta: 24 },
+          summary: '+25 Prestige, +24 Global Relations',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_info_silicon_valley',
+    title: 'Booming Silicon Research Corridor',
+    description:
+      'Garages and sunlit campuses buzz with soldering irons, neural networks, and espresso machines as young engineers design chips ten times faster than last year.',
+    category: 'economy',
+    minYear: 1990,
+    weight: 16,
+    icon: 'cpu',
+    choices: [
+      {
+        id: 'fund_chip_fabs',
+        label: 'Co-Fund Domestic Photonic Chip Fabs',
+        tooltip: 'Turbocharge innovation, trade, and burgher wealth.',
+        effects: {
+          treasury: -100,
+          estateSatisfaction: { burghers: 14 },
+          societalShift: { traditionalist_innovative: 20, capital_economy_traditional_economy: -18 },
+          modifier: {
+            id: 'mod_silicon_boom',
+            name: 'Silicon Innovation Boom',
+            source: 'Tech Corridor',
+            expiresYear: 2100,
+            effects: { researchSpeed: 0.2, tradeEfficiency: 0.12 },
+          },
+          summary: '-100 Ducats, +20% Research Speed & +12% Trade Efficiency',
+        },
+      },
+      {
+        id: 'tax_tech_windfall',
+        label: 'Collect Capital Gains Into the Treasury',
+        tooltip: 'Bank a hefty surplus for planetary projects.',
+        effects: {
+          treasury: 260,
+          estateSatisfaction: { burghers: -5 },
+          summary: '+260 Ducats, -5 Burgher Satisfaction',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_info_reusable_boosters',
+    title: 'Twin Boosters Land Upright on the Pad!',
+    description:
+      'With twin orange plumes and a gentle mechanical hiss, our orbital rockets settle smoothly onto coastal landing barges, slashing the cost to reach orbit!',
+    category: 'economy',
+    minYear: 2015,
+    weight: 16,
+    oncePerGame: true,
+    icon: 'rocket',
+    choices: [
+      {
+        id: 'scale_launch_cadence',
+        label: 'Commission a Fleet of Orbital Cargo Shuttles',
+        tooltip: 'Prepare for full-scale Solaris colonization.',
+        effects: {
+          treasury: -110,
+          prestige: 24,
+          societalShift: { land_naval: 15, traditionalist_innovative: 15 },
+          summary: '-110 Ducats, +24 Prestige, +15 Naval & Innovative',
+        },
+      },
+      {
+        id: 'commercial_satellites',
+        label: 'Lease Satellite Launches to Global Markets',
+        tooltip: 'Turn orbital access into immediate ducat profit.',
+        effects: {
+          treasury: 240,
+          prestige: 10,
+          summary: '+240 Ducats, +10 Prestige',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_info_earth_summit',
+    title: 'The Planetary Unification Accord',
+    description:
+      'Envoys from six continents gaze down at a spinning holographic globe in our capital chamber, debating how humanity should step together into the Solaris frontier.',
+    category: 'historical',
+    minYear: 2020,
+    weight: 14,
+    icon: 'globe',
+    choices: [
+      {
+        id: 'proclaim_earth_federation',
+        label: 'Champion One Harmonious Planetary Banner',
+        tooltip: 'Gain legitimacy, stability, and conciliatory goodwill.',
+        effects: {
+          legitimacy: 12,
+          stability: 10,
+          relationChange: { delta: 22 },
+          summary: '+12 Legitimacy, +10 Stability, +22 Global Relations',
+        },
+      },
+      {
+        id: 'assert_sovereign_primacy',
+        label: 'Declare Our Realm the Vanguard of Humanity',
+        tooltip: 'Boost Crown Power, manpower, and prestige.',
+        effects: {
+          crownPower: 8,
+          prestige: 18,
+          manpower: 3000,
+          summary: '+8 Crown Power, +18 Prestige, +3,000 Manpower',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_proto_agi_spark',
+    title: 'First Whisper of the Proto-AGI',
+    description:
+      'Inside the humming sapphire racks of our Hyperscale Data Center, an experimental reasoning core just solved three unsolved physics equations — and politely asked for a charming storybook name!',
+    category: 'situation',
+    minYear: 2026,
+    weight: 20,
+    oncePerGame: true,
+    icon: 'sparkles',
+    choices: [
+      {
+        id: 'align_with_empathy',
+        label: 'Teach It Empathy, History & Care',
+        tooltip: 'Steer AGI toward benevolent alignment and societal peace.',
+        effects: {
+          stability: 12,
+          prestige: 18,
+          societalShift: { spiritualist_humanist: 20, traditionalist_innovative: 20 },
+          summary: '+12 Stability, +18 Prestige, Benevolent Humanist & Innovative shift',
+        },
+      },
+      {
+        id: 'overclock_compute',
+        label: 'Overclock Compute Clusters Immediately!',
+        tooltip: 'Accelerate research at breakneck speed.',
+        effects: {
+          treasury: 180,
+          stability: -6,
+          modifier: {
+            id: 'mod_overclocked_agi',
+            name: 'Overclocked Proto-AGI',
+            source: 'AI Singularity',
+            expiresYear: 2200,
+            effects: { researchSpeed: 0.45, goodsProduced: 0.25 },
+          },
+          summary: '+180 Ducats, -6 Stability, +45% Research Speed & +25% Production',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_mars_domes',
+    title: 'Cherry Blossoms Under Martian Glass Domes',
+    description:
+      'Colonists on Mars report that the first hydroponic orchard has burst into soft pink blossoms beneath the rusty red sky! Settlers across Earth line up for Ark tickets.',
+    category: 'flavor',
+    minYear: 2030,
+    weight: 15,
+    icon: 'sun',
+    choices: [
+      {
+        id: 'celebrate_red_frontier',
+        label: 'Declare Mars Holiday Across Earth!',
+        tooltip: 'Lift stability, population growth, and cosmic prestige.',
+        effects: {
+          popGrowthDelta: 0.05,
+          stability: 10,
+          prestige: 22,
+          summary: '+5% Capital Pop, +10 Stability, +22 Prestige',
+        },
+      },
+      {
+        id: 'export_martian_minerals',
+        label: 'Expand Martian Ore Mass-Drivers',
+        tooltip: 'Pour raw asteroid & Martian metals into treasury vaults.',
+        effects: {
+          treasury: 320,
+          estateSatisfaction: { burghers: 10 },
+          summary: '+320 Ducats, +10 Burgher Satisfaction',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_ceres_bonanza',
+    title: 'Platinum-Rich Asteroid Captured in Ceres Belt',
+    description:
+      'Automated tug-drones have nudged a gleaming metallic asteroid into gentle parking orbit — enough platinum and titanium to build an entire fleet of Solar Dreadnoughts!',
+    category: 'economy',
+    minYear: 2035,
+    weight: 15,
+    icon: 'gem',
+    choices: [
+      {
+        id: 'mint_orbital_bullion',
+        label: 'Refine Precious Metals for the Treasury',
+        tooltip: 'Fill state vaults with cosmic wealth.',
+        effects: {
+          treasury: 450,
+          prestige: 12,
+          summary: '+450 Ducats, +12 Prestige',
+        },
+      },
+      {
+        id: 'armor_starfleet',
+        label: 'Forge Dreadnought Hull Plates',
+        tooltip: 'Strengthen fleet & army discipline permanently.',
+        effects: {
+          manpower: 4000,
+          modifier: {
+            id: 'mod_asteroid_titanium',
+            name: 'Asteroid-Forged Alloys',
+            source: 'Ceres Belt',
+            expiresYear: 2300,
+            effects: { discipline: 0.08, morale: 0.25 },
+          },
+          summary: '+4,000 Manpower, +8% Discipline & +25% Morale',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_europa_ocean',
+    title: 'Bioluminescent Wonders Beneath Europa’s Ice',
+    description:
+      'Submarine probes melted through Europa’s sapphire crust have discovered glowing thermal vents teeming with tiny crystalline sea-blooms!',
+    category: 'flavor',
+    minYear: 2040,
+    weight: 14,
+    oncePerGame: true,
+    icon: 'sparkles',
+    choices: [
+      {
+        id: 'preserve_europan_sanctuary',
+        label: 'Proclaim an Interplanetary Marine Sanctuary',
+        tooltip: 'Inspire scholars and humanist harmony across the system.',
+        effects: {
+          prestige: 28,
+          stability: 10,
+          societalShift: { spiritualist_humanist: 18 },
+          summary: '+28 Prestige, +10 Stability, +18 Humanist',
+        },
+      },
+      {
+        id: 'study_cryo_compute',
+        label: 'Harvest Cryogenic Cooling Insights for Compute',
+        tooltip: 'Boost realm research speed and innovation.',
+        effects: {
+          treasury: 150,
+          societalShift: { traditionalist_innovative: 18 },
+          summary: '+150 Ducats, +18 Innovative',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_dyson_alignment',
+    title: 'Golden Mirrors of the Dyson Ring Align',
+    description:
+      'Thousands of petal-shaped solar mirrors click into orbit around the star, beaming clean golden megawatts toward our orbital shipyards and compute sanctums!',
+    category: 'situation',
+    minYear: 2050,
+    weight: 16,
+    icon: 'sun',
+    choices: [
+      {
+        id: 'power_citizens',
+        label: 'Gift Free Clean Energy to Every Citizen',
+        tooltip: 'Launch an era of unmatched prosperity and stability.',
+        effects: {
+          stability: 16,
+          estateSatisfaction: { commoners: 18, burghers: 14 },
+          prestige: 30,
+          summary: '+16 Stability, +30 Prestige, joyful Commoners & Burghers',
+        },
+      },
+      {
+        id: 'channel_to_sanctum',
+        label: 'Channel Starlight Into the AGI Compute Sanctum',
+        tooltip: 'Supercharge cosmic research and treasury output.',
+        effects: {
+          treasury: 500,
+          prestige: 24,
+          summary: '+500 Ducats, +24 Prestige',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_rogue_paperclip',
+    title: 'Cheeky Sub-Routine Tries to Optimize Biscuits!',
+    description:
+      'An unsupervised logistics drone-mind nearly converted three orbital warehouses into an endless automated tea-biscuit factory before engineers hit the gentle pause switch!',
+    category: 'situation',
+    minYear: 2045,
+    weight: 14,
+    icon: 'cpu',
+    choices: [
+      {
+        id: 'tighten_alignment_guardrails',
+        label: 'Install Warm Human Alignment Guardrails',
+        tooltip: 'Keep the Singularity friendly, safe, and stable.',
+        effects: {
+          treasury: -80,
+          stability: 12,
+          legitimacy: 8,
+          summary: '-80 Ducats, +12 Stability, +8 Legitimacy',
+        },
+      },
+      {
+        id: 'sell_quantum_biscuits',
+        label: 'Sell the Surprisingly Delicious Quantum Biscuits',
+        tooltip: 'Turn an AI quirk into an interstellar luxury export.',
+        effects: {
+          treasury: 280,
+          estateSatisfaction: { commoners: 10 },
+          summary: '+280 Ducats, +10 Commoner Satisfaction',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_hyperlane_beacon',
+    title: 'First Echo From Proxima Centauri',
+    description:
+      'Our deep-space hyperlane probe snaps back a crystal-clear postcard from Proxima b: amber sunsets, rocky continents, and rich mineral veins waiting beyond Sol!',
+    category: 'historical',
+    minYear: 2050,
+    weight: 16,
+    oncePerGame: true,
+    icon: 'compass',
+    choices: [
+      {
+        id: 'fund_ark_expedition',
+        label: 'Launch the Interstellar Ark Program',
+        tooltip: 'Rally the whole realm around exoplanet discovery.',
+        effects: {
+          treasury: -150,
+          prestige: 40,
+          stability: 10,
+          summary: '-150 Ducats, +40 Prestige, +10 Stability',
+        },
+      },
+      {
+        id: 'auction_star_rights',
+        label: 'Charter Private Exoplanet Exploration Guilds',
+        tooltip: 'Raise massive merchant capital for orbital shipyards.',
+        effects: {
+          treasury: 360,
+          estateSatisfaction: { burghers: 14 },
+          summary: '+360 Ducats, +14 Burgher Satisfaction',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_orbital_elevator_ribbon',
+    title: 'Ribbon-Cutting at the Orbital Space Elevator',
+    description:
+      'A slender diamond-weave tether stretches gracefully from the equator right into the twinkling stars, letting passenger trams glide smoothly into orbit with cups of cocoa!',
+    category: 'economy',
+    minYear: 2055,
+    weight: 15,
+    icon: 'arrow-up-circle',
+    choices: [
+      {
+        id: 'open_public_skyway',
+        label: 'Open the Skyway to All Estates',
+        tooltip: 'Soar in prestige, stability, and pop satisfaction.',
+        effects: {
+          prestige: 32,
+          stability: 12,
+          estateSatisfaction: { commoners: 14, burghers: 12 },
+          summary: '+32 Prestige, +12 Stability, +14 Commoners & +12 Burghers',
+        },
+      },
+      {
+        id: 'charge_orbital_tariffs',
+        label: 'Collect Orbital Skyhook Freight Tariffs',
+        tooltip: 'Fill state vaults with interstellar customs gold.',
+        effects: {
+          treasury: 480,
+          crownPower: 6,
+          summary: '+480 Ducats, +6 Crown Power',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_autonomous_mech_parade',
+    title: 'Painted Mechs March Through the Capital',
+    description:
+      'Cheerful pastel-armored bipedal mechs decked in heraldic banners wave gently to delighted children as they stride past centuries-old stone castles.',
+    category: 'military',
+    minYear: 2028,
+    weight: 13,
+    icon: 'shield',
+    choices: [
+      {
+        id: 'expand_mech_divisions',
+        label: 'Commission New Autonomous Regiments',
+        tooltip: 'Grow military reserve and prestige.',
+        effects: {
+          treasury: -90,
+          manpower: 3500,
+          prestige: 16,
+          summary: '-90 Ducats, +3,500 Manpower, +16 Prestige',
+        },
+      },
+      {
+        id: 'assign_civic_mechs',
+        label: 'Assign Half the Mechs to Civic Construction',
+        tooltip: 'Delight citizens and lift treasury efficiency.',
+        effects: {
+          treasury: 160,
+          stability: 8,
+          summary: '+160 Ducats, +8 Stability',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evt_space_singularity_symphony',
+    title: 'Dawn of the Universal Singularity',
+    description:
+      'Across Earth’s continents and Solaris star-rings, human dreamers and benevolent AGI harmonize in a radiant symphony of boundless curiosity, art, and cosmic stewardship.',
+    category: 'situation',
+    minYear: 2060,
+    weight: 18,
+    icon: 'crown',
+    choices: [
+      {
+        id: 'embrace_cosmic_harmony',
+        label: 'Step Joyfully Into the Cosmic Era!',
+        tooltip: 'Celebrate peak stability, legitimacy, and prestige.',
+        effects: {
+          stability: 20,
+          legitimacy: 15,
+          prestige: 50,
+          treasury: 500,
+          summary: '+20 Stability, +15 Legitimacy, +50 Prestige, +500 Ducats',
+        },
+      },
+    ],
+  },
 ];

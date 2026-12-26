@@ -9,17 +9,22 @@ import {
   CloudSnow,
   Flame,
   FolderOpen,
+  Globe,
+  Globe2,
   Home,
+  Leaf,
+  Orbit,
   Pause,
   Play,
   Save,
   Sun,
+  Trophy,
   Volume2,
   VolumeX,
-  Leaf,
 } from 'lucide-react';
 import { AGES, formatGameDate } from '../shared/constants';
 import type { Season, SimSpeed } from '../shared/types';
+import { getAppEnv } from '../cloud';
 import { useGameStore } from '../store/gameStore';
 import { FlagShield, ResourceIcon } from './CuteIcons';
 import { PortraitAvatar } from './PortraitAvatar';
@@ -43,8 +48,8 @@ export const TopBar: React.FC = () => {
   const worldStatic = useGameStore((s) => s.worldStatic);
   const sendCommand = useGameStore((s) => s.sendCommand);
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
-  const rendererBackend = useGameStore((s) => s.rendererBackend);
-  const fps = useGameStore((s) => s.fps);
+  const viewLayer = useGameStore((s) => s.viewLayer);
+  const setViewLayer = useGameStore((s) => s.setViewLayer);
   const soundMuted = useGameStore((s) => s.soundMuted);
   const toggleMute = useGameStore((s) => s.toggleMute);
   const requestSave = useGameStore((s) => s.requestSave);
@@ -53,6 +58,9 @@ export const TopBar: React.FC = () => {
   const returnToLobby = useGameStore((s) => s.returnToLobby);
   const cloudUser = useGameStore((s) => s.cloudUser);
   const openAuthModal = useGameStore((s) => s.openAuthModal);
+  const openAchievementsModal = useGameStore((s) => s.openAchievementsModal);
+  const openMultiplayerModal = useGameStore((s) => s.openMultiplayerModal);
+  const mpRoom = useGameStore((s) => s.mpRoom);
 
   const [showBudgetTooltip, setShowBudgetTooltip] = useState(false);
 
@@ -98,8 +106,13 @@ export const TopBar: React.FC = () => {
             mood={rulerMood}
           />
           <div className="max-w-[92px] leading-tight">
-            <div className="truncate font-display text-xs font-bold text-[#4a3525]">
-              {player.name}
+            <div className="flex items-center gap-1 font-display text-xs font-bold text-[#4a3525]">
+              <span className="truncate">{player.name}</span>
+              {getAppEnv() === 'dev' && (
+                <span className="shrink-0 rounded bg-[#d95d52] px-1 text-[8px] font-extrabold text-white">
+                  DEV
+                </span>
+              )}
             </div>
             <div className="truncate text-[10px] font-bold text-[#755841]">
               {player.ruler.name}
@@ -268,10 +281,10 @@ export const TopBar: React.FC = () => {
           />
         </div>
 
-        {/* Active Research Mini-Bar */}
+        {/* Active Research Mini-Bar (shown at 2xl so 1440px has generous TopBar breathing room) */}
         <button
           onClick={() => setActiveDrawer('advances')}
-          className="hidden shrink-0 items-center gap-1.5 rounded-xl border-2 border-[#cbb28b] bg-[#fffcf3] px-2 py-0.5 text-left hover:border-[#4a3525] xl:flex"
+          className="hidden shrink-0 items-center gap-1.5 rounded-xl border-2 border-[#cbb28b] bg-[#fffcf3] px-2 py-0.5 text-left hover:border-[#4a3525] 2xl:flex"
           title={
             activeAdvance
               ? `Researching ${activeAdvance.name} (${researchPct}%)`
@@ -351,28 +364,45 @@ export const TopBar: React.FC = () => {
           </div>
         </div>
 
-        {/* Live WebGPU/WebGL2 + FPS Pill */}
-        <div
-          className="hidden items-center gap-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffcf3] px-1.5 py-0.5 text-[10px] font-extrabold text-[#4a3525] lg:flex"
-          title="3D Graphics Renderer Backend & Frame Rate"
-        >
-          <span
-            className={`h-2 w-2 rounded-full border border-[#4a3525] ${
-              rendererBackend === 'webgpu'
-                ? 'bg-[#5ec27a]'
-                : rendererBackend === 'webgl2'
-                  ? 'bg-[#f4c152]'
-                  : 'bg-[#a8a29e]'
-            }`}
-          />
-          <span className="uppercase">
-            {rendererBackend === 'initializing' ? 'GPU' : rendererBackend}
-          </span>
-          <span className="text-[#755841]">{fps}</span>
-        </div>
+        {/* Earth / Space Switcher (when Space is unlocked or currently viewing Space) */}
+        {(snapshot.spaceUnlocked || viewLayer === 'space') && (
+          <button
+            onClick={() => setViewLayer(viewLayer === 'earth' ? 'space' : 'earth')}
+            className="storybook-btn storybook-btn-gold h-7 px-2 text-[11px]"
+            title="Switch between Earth Map and Solaris Space View"
+          >
+            {viewLayer === 'space' ? (
+              <>
+                <Globe2 className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden 2xl:inline">Earth</span>
+              </>
+            ) : (
+              <>
+                <Orbit className="h-3.5 w-3.5 shrink-0" />
+                <span className="hidden 2xl:inline">Space</span>
+              </>
+            )}
+          </button>
+        )}
 
-        {/* Utility Buttons: Cloud Account, Sound, Save, Load, Lobby */}
+        {/* Utility Buttons: Achievements, Multiplayer, Cloud Account, Sound, Save, Load, Lobby */}
         <div className="flex items-center gap-1">
+          <button
+            onClick={openAchievementsModal}
+            className="storybook-btn h-7 w-7 p-0"
+            title="Hall of Achievements"
+          >
+            <Trophy className="h-3.5 w-3.5 text-[#d98a38]" />
+          </button>
+          <button
+            onClick={openMultiplayerModal}
+            className={`storybook-btn h-7 w-7 p-0 ${
+              mpRoom ? 'storybook-btn-emerald' : ''
+            }`}
+            title={mpRoom ? `Multiplayer Room ${mpRoom.code}` : 'Online Multiplayer Rooms'}
+          >
+            <Globe className="h-3.5 w-3.5" />
+          </button>
           <button
             onClick={() => openAuthModal()}
             className={`storybook-btn h-7 px-2 text-[11px] ${
@@ -385,7 +415,7 @@ export const TopBar: React.FC = () => {
             }
           >
             <Cloud className="h-3.5 w-3.5 shrink-0" />
-            <span className="hidden xl:inline">
+            <span className="hidden 2xl:inline">
               {cloudUser ? 'Account' : 'Cloud'}
             </span>
           </button>

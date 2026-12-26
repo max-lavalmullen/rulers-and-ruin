@@ -3,6 +3,7 @@
 // ============================================================================
 
 import type {
+  AchievementDef,
   AgeId,
   CabinetMissionType,
   EstateId,
@@ -13,23 +14,27 @@ import type {
   ShipType,
   SimSpeed,
   SocietalValueId,
+  SpaceStructureType,
+  StartBookmarkDef,
+  StartDateId,
   TerrainType,
   UnitType,
 } from './types';
 
-// Shared 2D -> 3D world space bounds:
-// Location polygon [x, y] maps directly to Three.js (x, elevationY, y)
+// Shared 2D -> 3D world space bounds (Full Earth: 6 continents, equirectangular-style lon/lat)
+// Location polygon [x, z] maps directly to Three.js (x, elevationY, z) where x ≈ lon, z ≈ -lat
 export const MAP_BOUNDS = {
-  minX: -80,
-  maxX: 80,
-  minZ: -50,
-  maxZ: 50,
-  width: 160,
-  height: 100,
+  minX: -180,
+  maxX: 180,
+  minZ: -78,
+  maxZ: 82,
+  width: 360,
+  height: 160,
 } as const;
 
 export const START_DATE: GameDate = { year: 1337, month: 4, day: 1 };
-export const END_YEAR = 1837;
+// Soft future era reference — simulation runs unbounded into 2500+ & Stellar Singularity
+export const END_YEAR = 2500;
 
 export const MONTH_NAMES = [
   'January',
@@ -70,7 +75,203 @@ export const SPEED_TICK_MS: Record<SimSpeed, number> = {
 };
 
 // ----------------------------------------------------------------------------
-// 6 Authentic EU5 Ages (1337–1837)
+// 7 Historical & Modern Start Date Bookmarks (1337 -> 2026)
+// ----------------------------------------------------------------------------
+export const START_BOOKMARKS: StartBookmarkDef[] = [
+  {
+    id: '1337',
+    year: 1337,
+    month: 4,
+    day: 1,
+    title: 'Dawn of Traditions',
+    subtitle: 'Eve of the Hundred Years’ War & Black Death',
+    eraLabel: 'Late Medieval',
+    ageId: 'traditions',
+    featuredCountryIds: [
+      'france',
+      'england',
+      'ottomans',
+      'byzantium',
+      'yuan',
+      'delhi',
+      'mali',
+      'mamluks',
+      'aztec',
+      'inca',
+      'castile',
+      'venice',
+    ],
+    description:
+      'Feudal crowns, great Eurasian khanates, thriving African & Mesoamerican empires, and the coming shadow of the Black Death.',
+  },
+  {
+    id: '1444',
+    year: 1444,
+    month: 11,
+    day: 11,
+    title: 'Rise of the Renaissance',
+    subtitle: 'After Varna — Gunpowder & Global Trade',
+    eraLabel: 'Early Renaissance',
+    ageId: 'renaissance',
+    featuredCountryIds: [
+      'ottomans',
+      'france',
+      'castile',
+      'england',
+      'austria',
+      'ming',
+      'timurids',
+      'vijayanagara',
+      'mamluks',
+      'songhai',
+      'aztec',
+      'inca',
+    ],
+    description:
+      'The Ottomans surge in Anatolia, Ming treasure fleets echo across the seas, and Renaissance courts ignite a new age.',
+  },
+  {
+    id: '1492',
+    year: 1492,
+    month: 10,
+    day: 12,
+    title: 'New Worlds',
+    subtitle: 'Age of Oceanic Discovery & Colonization',
+    eraLabel: 'Age of Discovery',
+    ageId: 'discovery',
+    featuredCountryIds: [
+      'spain',
+      'portugal',
+      'france',
+      'england',
+      'ottomans',
+      'ming',
+      'aztec',
+      'inca',
+      'songhai',
+      'mughals',
+      'russia',
+      'japan',
+    ],
+    description:
+      'Caravels cross the Atlantic, Iberian crowns race to chart the Americas, and mighty empires span Asia and the Andes.',
+  },
+  {
+    id: '1618',
+    year: 1618,
+    month: 5,
+    day: 23,
+    title: 'The Thirty Years’ Storm',
+    subtitle: 'Confessional Wars & Global Merchant Empires',
+    eraLabel: 'Age of Reformation',
+    ageId: 'reformation',
+    featuredCountryIds: [
+      'spain',
+      'france',
+      'austria',
+      'sweden',
+      'netherlands',
+      'england',
+      'ottomans',
+      'mughals',
+      'ming',
+      'japan',
+      'russia',
+      'persia',
+    ],
+    description:
+      'Europe fractures along religious lines while Dutch, English, and Iberian fleets compete for spice routes across the globe.',
+  },
+  {
+    id: '1789',
+    year: 1789,
+    month: 7,
+    day: 14,
+    title: 'Age of Revolutions',
+    subtitle: 'Liberty, Industry & Global Coalitions',
+    eraLabel: 'Revolutionary Era',
+    ageId: 'revolutions',
+    featuredCountryIds: [
+      'france',
+      'great_britain',
+      'usa',
+      'russia',
+      'prussia',
+      'austria',
+      'spain',
+      'qing',
+      'ottomans',
+      'maratha',
+      'japan',
+      'brazil',
+    ],
+    description:
+      'Revolution sweeps Paris, a young American republic rises, steam engines awaken, and coalitions clash for continental hegemony.',
+  },
+  {
+    id: '1914',
+    year: 1914,
+    month: 7,
+    day: 28,
+    title: 'The Great War',
+    subtitle: 'Dreadnoughts, Tanks & Industrial Total War',
+    eraLabel: 'Industrial / Great War',
+    ageId: 'industrial',
+    featuredCountryIds: [
+      'germany',
+      'great_britain',
+      'france',
+      'russia',
+      'usa',
+      'austria_hungary',
+      'ottomans',
+      'japan',
+      'italy',
+      'china',
+      'brazil',
+      'australia',
+    ],
+    description:
+      'Steel dreadnoughts rule the oceans, mechanized divisions mobilize across Europe, and alliances ignite a global struggle.',
+  },
+  {
+    id: '2026',
+    year: 2026,
+    month: 1,
+    day: 1,
+    title: 'Threshold of the Singularity',
+    subtitle: 'Multipolar Earth & Race to the Stars',
+    eraLabel: 'Information / Pre-Stellar',
+    ageId: 'information',
+    featuredCountryIds: [
+      'usa',
+      'china',
+      'india',
+      'france',
+      'germany',
+      'great_britain',
+      'japan',
+      'brazil',
+      'russia',
+      'nigeria',
+      'south_korea',
+      'australia',
+    ],
+    description:
+      'Compute clusters hum across six continents, orbital launchpads warm up, and whoever unifies Earth & masters AGI claims the cosmos.',
+  },
+];
+
+export const START_BOOKMARKS_BY_ID: Record<StartDateId, StartBookmarkDef> = START_BOOKMARKS.reduce(
+  (acc, bm) => {
+    acc[bm.id] = bm;
+    return acc;
+  },
+  {} as Record<StartDateId, StartBookmarkDef>
+);
+
+// ----------------------------------------------------------------------------
+// 10 Ages Spanning Human & Cosmic History (1337 -> 2500+)
 // ----------------------------------------------------------------------------
 export interface AgeMeta {
   id: AgeId;
@@ -126,9 +327,41 @@ export const AGES: AgeMeta[] = [
     id: 'revolutions',
     name: 'Age of Revolutions',
     startYear: 1789,
-    endYear: 1837,
+    endYear: 1849,
     color: '#d15660',
-    description: 'Enlightenment ideals, mass conscription, industrial workshops, and upheaval.',
+    description: 'Enlightenment ideals, mass conscription, and continental revolutions.',
+  },
+  {
+    id: 'industrial',
+    name: 'Industrial Age',
+    startYear: 1850,
+    endYear: 1934,
+    color: '#7a7d8a',
+    description: 'Railways, steel dreadnoughts, armored tanks, and mechanized empires.',
+  },
+  {
+    id: 'atomic',
+    name: 'Atomic Age',
+    startYear: 1935,
+    endYear: 1994,
+    color: '#3e8c9e',
+    description: 'Air superiority, nuclear deterrence, orbital rocketry, and global blocs.',
+  },
+  {
+    id: 'information',
+    name: 'Information Age',
+    startYear: 1995,
+    endYear: 2049,
+    color: '#5a78d6',
+    description: 'Global silicon networks, orbital stations, autonomous mechs, and proto-AGI.',
+  },
+  {
+    id: 'stellar',
+    name: 'Stellar Singularity',
+    startYear: 2050,
+    endYear: 9999,
+    color: '#9c5ee8',
+    description: 'Dyson rings, Sol-to-exoplanet starfleets, and the AGI Ascension endgame.',
   },
 ];
 
@@ -480,7 +713,7 @@ export const CABINET_MISSIONS: Record<CabinetMissionType, CabinetMissionMeta> = 
 };
 
 // ----------------------------------------------------------------------------
-// 12 Map Modes
+// 18 Map Modes (12 Classic + 6 Global/Cosmic Modes)
 // ----------------------------------------------------------------------------
 export interface MapModeMeta {
   id: MapMode;
@@ -496,13 +729,19 @@ export const MAP_MODES: MapModeMeta[] = [
   { id: 'markets', label: 'Markets', shortcut: '3', description: 'Trade hubs & animated merchant arcs', color: '#e3a83b' },
   { id: 'control', label: 'Control', shortcut: '4', description: 'Capital proximity & crown authority', color: '#47b08a' },
   { id: 'population', label: 'Population', shortcut: '5', description: 'Pop density across locations', color: '#d46a8c' },
-  { id: 'religion', label: 'Religion', shortcut: '6', description: 'Dominant faiths of the Old World', color: '#9c6ec4' },
+  { id: 'religion', label: 'Religion', shortcut: '6', description: 'Dominant faiths across Earth', color: '#9c6ec4' },
   { id: 'culture', label: 'Culture', shortcut: '7', description: 'Regional tongues & peoples', color: '#5b8ec9' },
   { id: 'diplomacy', label: 'Diplomacy', shortcut: '8', description: 'Allies, enemies, subjects & wars', color: '#58b3a8' },
   { id: 'goods', label: 'Goods', shortcut: '9', description: 'Location RGO specialties', color: '#c98849' },
   { id: 'food', label: 'Food', shortcut: '0', description: 'Harvest surplus & granaries', color: '#95b84b' },
   { id: 'forts', label: 'Forts', shortcut: '-', description: 'Castles & Zones of Control', color: '#8a8279' },
   { id: 'disease', label: 'Disease', shortcut: '=', description: 'Black Death & contagion tracker', color: '#8f4eb5' },
+  { id: 'colonization', label: 'Colonies', shortcut: 'q', description: 'Unclaimed frontiers & active colonies', color: '#53b89a' },
+  { id: 'institutions', label: 'Institutions', shortcut: 'w', description: 'Global spread of ideas & technology', color: '#6b86e0' },
+  { id: 'prosperity', label: 'Prosperity', shortcut: 'e', description: 'Booming towns vs war devastation', color: '#e8b648' },
+  { id: 'maritime', label: 'Maritime', shortcut: 'r', description: 'Sea lane control & naval projection', color: '#3b95c4' },
+  { id: 'great_powers', label: 'Great Powers', shortcut: 't', description: 'Top 8 global powers & hegemons', color: '#d65a72' },
+  { id: 'space', label: 'Space Layer', shortcut: 'y', description: 'Orbital & interstellar Solaris view', color: '#7c5be8' },
 ];
 
 // ----------------------------------------------------------------------------
@@ -599,6 +838,42 @@ export const UNIT_STATS: Record<
     speed: 0.8,
     foodPerMonth: 1.1,
   },
+  tank: {
+    name: 'Armor Division',
+    cost: 95,
+    maintenance: 2.1,
+    manpowerCost: 350,
+    attack: 26,
+    defense: 24,
+    morale: 4.5,
+    bombardment: 16,
+    speed: 1.55,
+    foodPerMonth: 1.6,
+  },
+  aircraft: {
+    name: 'Air Wing',
+    cost: 125,
+    maintenance: 2.6,
+    manpowerCost: 220,
+    attack: 30,
+    defense: 16,
+    morale: 4.8,
+    bombardment: 26,
+    speed: 2.2,
+    foodPerMonth: 1.5,
+  },
+  mech: {
+    name: 'Autonomous Mech',
+    cost: 210,
+    maintenance: 3.8,
+    manpowerCost: 120,
+    attack: 48,
+    defense: 44,
+    morale: 6.5,
+    bombardment: 34,
+    speed: 1.85,
+    foodPerMonth: 1.0,
+  },
 };
 
 export const SHIP_STATS: Record<
@@ -673,4 +948,96 @@ export const FEATURED_1337_COUNTRIES = [
   'hanseatic_league',
 ] as const;
 
+// ----------------------------------------------------------------------------
+// Solaris / Space Conquest & Singularity Constants
+// ----------------------------------------------------------------------------
+export const SPACE_SHIP_STATS = {
+  corvette: { name: 'Star Corvette', costDucats: 120, costMinerals: 30, strength: 18, speed: 1.4 },
+  cruiser: { name: 'Orbital Cruiser', costDucats: 260, costMinerals: 75, strength: 48, speed: 1.05 },
+  dreadnought: { name: 'Solar Dreadnought', costDucats: 520, costMinerals: 160, strength: 120, speed: 0.75 },
+  colony_ship: { name: 'Ark Colony Ship', costDucats: 300, costMinerals: 90, strength: 6, speed: 0.9 },
+} as const;
+
+export const SPACE_STRUCTURE_COSTS: Record<
+  SpaceStructureType,
+  { name: string; ducats: number; minerals: number; energyBonus: number; computeBonus: number; defenseBonus: number }
+> = {
+  dyson_ring: {
+    name: 'Dyson Collector Ring',
+    ducats: 900,
+    minerals: 260,
+    energyBonus: 80,
+    computeBonus: 20,
+    defenseBonus: 15,
+  },
+  orbital_shipyard: {
+    name: 'Orbital Shipyard',
+    ducats: 450,
+    minerals: 140,
+    energyBonus: 0,
+    computeBonus: 10,
+    defenseBonus: 25,
+  },
+  agi_sanctum: {
+    name: 'AGI Compute Sanctum',
+    ducats: 1200,
+    minerals: 320,
+    energyBonus: -15,
+    computeBonus: 140,
+    defenseBonus: 30,
+  },
+  defense_grid: {
+    name: 'Orbital Defense Grid',
+    ducats: 380,
+    minerals: 110,
+    energyBonus: -5,
+    computeBonus: 0,
+    defenseBonus: 75,
+  },
+};
+
+// ----------------------------------------------------------------------------
+// Achievements Catalog (24 Bronze / Silver / Gold / Cosmic Milestones)
+// ----------------------------------------------------------------------------
+export const ACHIEVEMENTS: AchievementDef[] = [
+  { id: 'first_blood', title: 'First Banner Raised', description: 'Mobilize your realm’s levies or recruit a standing regiment.', tier: 'bronze', points: 10, icon: 'sword', category: 'conquest' },
+  { id: 'first_conquest', title: 'Carving the Map', description: 'Annex at least one new location through a peace treaty.', tier: 'bronze', points: 15, icon: 'flag', category: 'conquest' },
+  { id: 'great_power', title: 'Seat at the High Table', description: 'Rank among the Top 8 Great Powers of Earth.', tier: 'silver', points: 25, icon: 'crown', category: 'conquest' },
+  { id: 'continental_hegemon', title: 'Continental Hegemon', description: 'Control 40 or more land locations across Earth.', tier: 'gold', points: 50, icon: 'trophy', category: 'conquest' },
+  { id: 'earth_unifier', title: 'One World, One Crown', description: 'Unify 65% or more of inhabited Earth under one banner.', tier: 'cosmic', points: 100, icon: 'globe', category: 'conquest' },
+
+  { id: 'first_market_route', title: 'Merchant of Dreams', description: 'Establish a profitable inter-market trade route.', tier: 'bronze', points: 10, icon: 'coins', category: 'economy' },
+  { id: 'golden_treasury', title: 'Cozy Vaults', description: 'Accumulate 2,500 ducats in your royal treasury.', tier: 'silver', points: 25, icon: 'gem', category: 'economy' },
+  { id: 'master_builder', title: 'Architect of Ages', description: 'Construct 10 buildings across your realm.', tier: 'silver', points: 25, icon: 'castle', category: 'economy' },
+  { id: 'high_control', title: 'Crown Authority', description: 'Reach 80% average Control across at least 10 locations.', tier: 'gold', points: 45, icon: 'shield', category: 'economy' },
+
+  { id: 'grand_alliance', title: 'Pact of Friendship', description: 'Maintain 3 simultaneous alliances.', tier: 'bronze', points: 15, icon: 'handshake', category: 'diplomacy' },
+  { id: 'master_spy', title: 'Whisper in the Court', description: 'Fabricate a Casus Belli using your spy network.', tier: 'bronze', points: 15, icon: 'eye', category: 'diplomacy' },
+  { id: 'vassal_overlord', title: 'Feudal Suzerain', description: 'Integrate or annex a subject nation into your realm.', tier: 'silver', points: 30, icon: 'scroll', category: 'diplomacy' },
+  { id: 'survive_black_death', title: 'Through the Shadow', description: 'Guide your realm past the Black Death with positive stability.', tier: 'silver', points: 30, icon: 'heart', category: 'diplomacy' },
+
+  { id: 'new_world_colony', title: 'Across the Horizon', description: 'Establish your first overseas colony.', tier: 'bronze', points: 15, icon: 'compass', category: 'exploration' },
+  { id: 'six_continents', title: 'Sun Never Sets', description: 'Hold locations on at least 4 different continents.', tier: 'gold', points: 50, icon: 'map', category: 'exploration' },
+  { id: 'enlightened_realm', title: 'Beacon of Knowledge', description: 'Embrace 4 or more Institutions.', tier: 'silver', points: 30, icon: 'book', category: 'exploration' },
+  { id: 'time_traveler', title: 'Master of Eras', description: 'Play a campaign starting from a bookmark after 1789.', tier: 'bronze', points: 10, icon: 'clock', category: 'exploration' },
+
+  { id: 'orbital_launch', title: 'Ad Astra!', description: 'Unlock the Space Layer and launch your first starfleet.', tier: 'silver', points: 35, icon: 'rocket', category: 'future' },
+  { id: 'mars_colony', title: 'Red Frontier', description: 'Colonize Mars or another planetary body in Sol.', tier: 'gold', points: 50, icon: 'planet', category: 'future' },
+  { id: 'dyson_architect', title: 'Starlight Harvester', description: 'Construct a Dyson Collector Ring in orbit.', tier: 'gold', points: 60, icon: 'sun', category: 'future' },
+  { id: 'interstellar_leap', title: 'Beyond Sol', description: 'Claim an exoplanet beyond our Solar System.', tier: 'cosmic', points: 75, icon: 'sparkles', category: 'future' },
+  { id: 'benevolent_singularity', title: 'Universal Singularity', description: 'Complete the AGI Singularity Ascension and win the cosmic endgame.', tier: 'cosmic', points: 150, icon: 'cpu', category: 'future' },
+
+  { id: 'multiplayer_host', title: 'Tabletop Gathering', description: 'Create or join a live Multiplayer Room.', tier: 'bronze', points: 15, icon: 'users', category: 'multiplayer' },
+  { id: 'cloud_chronicler', title: 'Keeper of the Cloud', description: 'Save a campaign to Google Cloud Storage.', tier: 'bronze', points: 15, icon: 'cloud', category: 'multiplayer' },
+];
+
+export const ACHIEVEMENTS_BY_ID: Record<string, AchievementDef> = ACHIEVEMENTS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<string, AchievementDef>
+);
+
 export const SAVE_STORAGE_KEY = 'eu5_cute_save_v1';
+export const ACHIEVEMENTS_STORAGE_KEY = 'rulers_and_ruin_achievements_v1';

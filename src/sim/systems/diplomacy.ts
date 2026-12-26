@@ -5,21 +5,30 @@
 import type {
   CasusBelliType,
   GameState,
+  GreatPowerRank,
   InternationalOrganization,
   PeaceTreatyEvaluation,
   PeaceTreatyProposal,
+  RebelFaction,
+  SubjectState,
   War,
 } from '../../shared/types';
-import type { DiplomacyActionType, SimCommand } from '../../shared/protocol';
+import type {
+  DiplomacyActionType,
+  EspionageActionType,
+  SimCommand,
+} from '../../shared/protocol';
 import {
   areAtWar,
   clamp,
   dateToMonthIndex,
+  getArmyStrength,
   getCountryModifierSum,
   getCountryWars,
   getOwnedLocations,
   isBorderingCountries,
   makeId,
+  nextRandom,
   pushNotification,
   type SoundHint,
   type SystemCommandResult,
@@ -272,47 +281,7 @@ export function performDiplomacyAction(
     }
 
     case 'fabricate_cb': {
-      const spy = actor.spyNetworks[targetId] ?? 0;
-      const cost = spy >= 25 ? 0 : 25;
-      if (cost > 0 && actor.treasury < cost) {
-        return {
-          ok: false,
-          message: 'Need 25 spy network or 25 ducats to fabricate a Casus Belli.',
-        };
-      }
-      // Find a bordering target location (or any target location if coastal/rival)
-      const targetLocs = getOwnedLocations(state, targetId);
-      if (targetLocs.length === 0) {
-        return { ok: false, message: `${target.name} holds no land to claim.` };
-      }
-      const borderingLoc = targetLocs.find((loc) =>
-        loc.adjacentIds.some((adj) => state.locations[adj]?.ownerId === actorId),
-      );
-      const claimLoc = borderingLoc ?? targetLocs[0]!;
-
-      actor.diplomats = Math.max(0, actor.diplomats - 1);
-      if (spy >= 25) {
-        actor.spyNetworks[targetId] = spy - 25;
-      } else {
-        actor.treasury -= cost;
-      }
-
-      actor.casusBellis.push({
-        id: makeId(state, 'cb'),
-        type: 'conquest',
-        targetCountryId: targetId,
-        targetLocationId: claimLoc.id,
-        label: `Conquest of ${claimLoc.name}`,
-        expiresYear: state.date.year + 15,
-        antagonismFactor: 0.75,
-      });
-      adjustBaseRelations(state, targetId, actorId, -15, false);
-
-      return {
-        ok: true,
-        message: `Fabricated Conquest claim on ${claimLoc.name} (${target.name}).`,
-        soundHint: 'click',
-      };
+      return fabricateCasusBelli(state, actorId, targetId, 'conquest');
     }
 
     case 'insult': {
@@ -346,6 +315,397 @@ export function performDiplomacyAction(
 }
 
 // ----------------------------------------------------------------------------
+// Unmistakable Casus Belli Fabrication, Espionage, Subjects & Rebels
+// ----------------------------------------------------------------------------
+
+export function fabricateCasusBelli(
+  state: GameState,
+  actorId: string,
+  targetId: string,
+  cbType: CasusBelliType = 'conquest',
+  warGoalLocationId?: string,
+): SystemCommandResult {
+  if (actorId === targetId) {
+    return { ok: false, message: 'Cannot fabricate a Casus Belli against yourself.' };
+  }
+  const actor = state.countries[actorId];
+  const target = state.countries[targetId];
+  if (!actor || !target) {
+    return { ok: false, message: 'Target nation not found.' };
+  }
+
+  const targetLocs = getOwnedLocations(state, targetId);
+  if (targetLocs.length === 0) {
+    return { ok: false, message: `${target.name} holds no land to claim.` };
+  }
+
+  const spy = actor.spyNetworks[targetId] ?? 0;
+  const cost = spy >= 20 ? 0 : 20;
+  if (cost > 0 && actor.treasury < cost) {
+    return {
+      ok: false,
+      message: `Need 20 spy network or ${cost} ducats to fabricate a Casus Belli on ${target.name}.`,
+    };
+  }
+
+  const explicitLoc =
+    warGoalLocationId && state.locations[warGoalLocationId]?.ownerId === targetId
+      ? state.locations[warGoalLocationId]
+      : undefined;
+  const borderingLoc = targetLocs.find((loc) =>
+    loc.adjacentIds.some((adj) => state.locations[adj]?.ownerId === actorId),
+  );
+  const claimLoc = explicitLoc ?? borderingLoc ?? targetLocs[0]!;
+
+  if (actor.diplomats >= 1) {
+    actor.diplomats -= 1;
+  }
+  if (spy >= 20) {
+    actor.spyNetworks[targetId] = spy - 20;
+  } else {
+    actor.treasury -= cost;
+  }
+
+  const aeMult =
+    cbType === 'reconquest'
+      ? 0.25
+      : cbType === 'holy_war' || cbType === 'liberation'
+        ? 0.65
+        : cbType === 'humiliate'
+          ? 0.5
+          : 0.75;
+  const wsMult = cbType === 'imperial' || cbType === 'colonial' ? 0.75 : 0.9;
+  const label =
+    cbType === 'conquest'
+      ? `Conquest of ${claimLoc.name}`
+      : cbType === 'border_clash'
+        ? `Border Clash over ${claimLoc.name}`
+        : cbType === 'humiliate'
+          ? `Humiliate ${target.name}`
+          : `${cbType.replace(/_/g, ' ')} against ${target.name}`;
+
+  actor.casusBellis.push({
+    id: makeId(state, 'cb'),
+    type: cbType,
+    targetCountryId: targetId,
+    targetId,
+    targetLocationId: claimLoc.id,
+    warGoalLocationId: claimLoc.id,
+    label,
+    expiresYear: state.date.year + 15,
+    antagonismFactor: aeMult,
+    antagonismMult: aeMult,
+    warScoreCostMult: wsMult,
+  });
+  adjustBaseRelations(state, targetId, actorId, -15, false);
+
+  if (actorId === state.playerCountryId) {
+    pushNotification(state, {
+      title: `Casus Belli Fabricated`,
+      body: `Forged "${label}" against ${target.name}. You may now Declare War without a stability penalty!`,
+      severity: 'good',
+      countryId: targetId,
+      locationId: claimLoc.id,
+    });
+  }
+
+  return {
+    ok: true,
+    message: `Fabricated ${label} against ${target.name}.`,
+    soundHint: 'click',
+  };
+}
+
+export function performEspionageAction(
+  state: GameState,
+  actorId: string,
+  targetId: string,
+  action: EspionageActionType,
+): SystemCommandResult {
+  if (actorId === targetId) return { ok: false, message: 'Cannot spy on your own realm.' };
+  const actor = state.countries[actorId];
+  const target = state.countries[targetId];
+  if (!actor || !target) return { ok: false, message: 'Target nation not found.' };
+
+  const spy = actor.spyNetworks[targetId] ?? 0;
+
+  switch (action) {
+    case 'build_spy_network': {
+      const cost = 15;
+      if (actor.treasury < cost) {
+        return { ok: false, message: `Need ${cost} ducats to fund agents in ${target.name}.` };
+      }
+      actor.treasury -= cost;
+      const next = clamp(spy + 25, 0, 100);
+      actor.spyNetworks[targetId] = next;
+      if (actorId === state.playerCountryId) {
+        pushNotification(state, {
+          title: 'Spy Network Expanded',
+          body: `Espionage network in ${target.name} grew to ${next}/100.`,
+          severity: 'info',
+          countryId: targetId,
+        });
+      }
+      return { ok: true, message: `Spy network in ${target.name}: ${next}/100.`, soundHint: 'click' };
+    }
+
+    case 'sabotage': {
+      if (spy < 30) {
+        return {
+          ok: false,
+          message: `Need 30 Spy Network in ${target.name} to Sabotage (currently ${Math.floor(spy)}).`,
+        };
+      }
+      actor.spyNetworks[targetId] = spy - 30;
+      target.stability = clamp(target.stability - 12, -100, 100);
+      target.modifiers.push({
+        id: makeId(state, 'sab'),
+        name: 'Sabotaged Administration',
+        source: `Espionage (${actor.name})`,
+        expiresYear: state.date.year + 3,
+        effects: { taxEfficiency: -0.15, morale: -0.08 },
+      });
+      adjustBaseRelations(state, targetId, actorId, -25, false);
+      if (actorId === state.playerCountryId) {
+        pushNotification(state, {
+          title: `Sabotage in ${target.name}`,
+          body: `Our agents disrupted ${target.name}'s treasury and garrisons (-12 Stability, -15% Tax for 3 years).`,
+          severity: 'good',
+          countryId: targetId,
+        });
+      }
+      return { ok: true, message: `Sabotaged ${target.name}!`, soundHint: 'event' };
+    }
+
+    case 'support_rebels': {
+      if (spy < 35) {
+        return {
+          ok: false,
+          message: `Need 35 Spy Network in ${target.name} to Support Rebels (currently ${Math.floor(spy)}).`,
+        };
+      }
+      if (actor.treasury < 40) {
+        return { ok: false, message: 'Need 40 ducats to arm dissidents.' };
+      }
+      actor.spyNetworks[targetId] = spy - 35;
+      actor.treasury -= 40;
+      if (!state.rebelFactions) state.rebelFactions = [];
+      const existing = state.rebelFactions.find((f) => f.countryId === targetId);
+      if (existing) {
+        existing.progress = clamp(existing.progress + 35, 0, 100);
+      } else {
+        const tLocs = getOwnedLocations(state, targetId);
+        state.rebelFactions.push({
+          id: makeId(state, 'reb'),
+          countryId: targetId,
+          name: `${target.adjective} Separatists`,
+          type: 'separatist',
+          progress: 45,
+          strength: Math.max(1500, tLocs.length * 450),
+          targetLocationIds: tLocs.slice(0, 3).map((l) => l.id),
+        });
+      }
+      adjustBaseRelations(state, targetId, actorId, -30, false);
+      return { ok: true, message: `Funded rebels inside ${target.name}!`, soundHint: 'event' };
+    }
+
+    case 'steal_maps': {
+      if (spy < 25) {
+        return {
+          ok: false,
+          message: `Need 25 Spy Network in ${target.name} to Steal Maps (currently ${Math.floor(spy)}).`,
+        };
+      }
+      actor.spyNetworks[targetId] = spy - 25;
+      for (const loc of Object.values(state.locations)) {
+        if (loc.ownerId === targetId || loc.isColonizable) {
+          loc.isTerraIncognita = false;
+        }
+      }
+      actor.researchProgress = clamp(actor.researchProgress + 10, 0, 99);
+      return {
+        ok: true,
+        message: `Stole nautical charts & maps from ${target.name} (+10% Research Progress)!`,
+        soundHint: 'advance',
+      };
+    }
+  }
+}
+
+export function ensureSubjectState(
+  state: GameState,
+  overlordId: string,
+  subjectId: string,
+): SubjectState | null {
+  const overlord = state.countries[overlordId];
+  const subject = state.countries[subjectId];
+  if (!overlord || !subject) return null;
+  if (!overlord.subjectStates) overlord.subjectStates = {};
+  if (!overlord.subjectStates[subjectId]) {
+    overlord.subjectStates[subjectId] = {
+      subjectCountryId: subjectId,
+      overlordCountryId: overlordId,
+      type: 'vassal',
+      libertyDesire: 20,
+      annexProgress: 0,
+      isAnnexing: false,
+    };
+  }
+  return overlord.subjectStates[subjectId]!;
+}
+
+export function annexSubject(
+  state: GameState,
+  overlordId: string,
+  subjectCountryId: string,
+  cancel = false,
+): SystemCommandResult {
+  const overlord = state.countries[overlordId];
+  const subject = state.countries[subjectCountryId];
+  if (!overlord || !subject) return { ok: false, message: 'Subject nation not found.' };
+  if (!overlord.subjects.includes(subjectCountryId) && subject.overlordId !== overlordId) {
+    return { ok: false, message: `${subject.name} is not your subject.` };
+  }
+
+  const subState = ensureSubjectState(state, overlordId, subjectCountryId)!;
+  if (cancel) {
+    subState.isAnnexing = false;
+    return { ok: true, message: `Halted diplomatic annexation of ${subject.name}.`, soundHint: 'click' };
+  }
+
+  if (subState.libertyDesire >= 50) {
+    return {
+      ok: false,
+      message: `${subject.name} is too rebellious to annex (Liberty Desire ${Math.round(subState.libertyDesire)}% >= 50%).`,
+    };
+  }
+
+  subState.isAnnexing = true;
+  if (overlordId === state.playerCountryId) {
+    pushNotification(state, {
+      title: `Annexation Begun: ${subject.name}`,
+      body: `Diplomats are integrating ${subject.name} into ${overlord.name} (+8%/month while Liberty Desire < 50%).`,
+      severity: 'info',
+      countryId: subjectCountryId,
+    });
+  }
+  return { ok: true, message: `Began integrating ${subject.name}!`, soundHint: 'click' };
+}
+
+export function suppressRebels(
+  state: GameState,
+  countryId: string,
+  factionId: string,
+  method: 'harsh' | 'concede',
+): SystemCommandResult {
+  const country = state.countries[countryId];
+  if (!country || !state.rebelFactions) {
+    return { ok: false, message: 'Rebel faction not found.' };
+  }
+  const idx = state.rebelFactions.findIndex(
+    (f) => f.id === factionId && f.countryId === countryId,
+  );
+  if (idx === -1) return { ok: false, message: 'Rebel faction not found.' };
+  const faction = state.rebelFactions[idx]!;
+
+  if (method === 'harsh') {
+    if (country.treasury < 35) {
+      return { ok: false, message: 'Need 35 ducats for Harsh Treatment.' };
+    }
+    country.treasury -= 35;
+    country.manpower = Math.max(0, country.manpower - 350);
+    faction.progress = Math.max(0, faction.progress - 45);
+    if (faction.progress <= 0) {
+      state.rebelFactions.splice(idx, 1);
+      return { ok: true, message: `Crushed ${faction.name}!`, soundHint: 'battle' };
+    }
+    return {
+      ok: true,
+      message: `Suppressed ${faction.name} (Progress reduced to ${Math.round(faction.progress)}%).`,
+      soundHint: 'click',
+    };
+  }
+
+  // Concede demands
+  country.prestige = clamp(country.prestige - 8, -100, 100);
+  country.crownPower = clamp(country.crownPower - 5, 0, 100);
+  for (const locId of faction.targetLocationIds) {
+    const loc = state.locations[locId];
+    if (loc && loc.ownerId === countryId) {
+      loc.control = Math.max(15, loc.control - 12);
+    }
+  }
+  state.rebelFactions.splice(idx, 1);
+  return {
+    ok: true,
+    message: `Conceded local autonomy to appease ${faction.name}.`,
+    soundHint: 'peace',
+  };
+}
+
+export function recalculateGreatPowerRanks(state: GameState): void {
+  const ownedCounts: Record<string, number> = {};
+  for (const loc of Object.values(state.locations)) {
+    if (!loc.isSea && loc.ownerId) {
+      ownedCounts[loc.ownerId] = (ownedCounts[loc.ownerId] ?? 0) + 1;
+    }
+  }
+  const spaceCounts: Record<string, number> = {};
+  if (state.spaceBodies) {
+    for (const body of Object.values(state.spaceBodies)) {
+      if (body.ownerId) {
+        spaceCounts[body.ownerId] = (spaceCounts[body.ownerId] ?? 0) + 1;
+      }
+    }
+  }
+  const fieldStr: Record<string, number> = {};
+  for (const army of Object.values(state.armies)) {
+    fieldStr[army.ownerId] = (fieldStr[army.ownerId] ?? 0) + getArmyStrength(army);
+  }
+
+  const scored: Array<{ countryId: string; score: number }> = [];
+  for (const country of Object.values(state.countries)) {
+    const locs = ownedCounts[country.id] ?? 0;
+    const sp = spaceCounts[country.id] ?? 0;
+    if (locs === 0 && sp === 0) {
+      country.greatPowerScore = 0;
+      country.greatPowerRank = undefined;
+      continue;
+    }
+    const score = Math.round(
+      locs * 14 +
+        country.totalPopulation / 4500 +
+        Math.max(0, country.treasury) / 80 +
+        (fieldStr[country.id] ?? 0) / 400 +
+        country.researchedAdvanceIds.length * 14 +
+        country.embracedInstitutionIds.length * 28 +
+        country.subjects.length * 25 +
+        sp * 140 +
+        Math.max(0, country.prestige) * 0.6,
+    );
+    country.greatPowerScore = score;
+    country.greatPowerRank = undefined;
+    scored.push({ countryId: country.id, score });
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  const top8: GreatPowerRank[] = scored.slice(0, 8).map((entry, idx) => {
+    const rank = idx + 1;
+    const isHegemon =
+      rank === 1 && scored.length > 1 && entry.score >= (scored[1]?.score ?? 0) * 1.4;
+    const c = state.countries[entry.countryId];
+    if (c) c.greatPowerRank = rank;
+    return {
+      rank,
+      countryId: entry.countryId,
+      score: entry.score,
+      isHegemon,
+    };
+  });
+  state.greatPowerRanks = top8;
+}
+
+// ----------------------------------------------------------------------------
 // War Declaration & Ally Call-to-Arms
 // ----------------------------------------------------------------------------
 
@@ -356,6 +716,7 @@ export function declareWar(
   cbType: CasusBelliType,
   warGoalLocationId?: string,
   callAllies = true,
+  cbId?: string,
 ): SystemCommandResult {
   const attacker = state.countries[attackerId];
   const defender = state.countries[targetId];
@@ -364,8 +725,19 @@ export function declareWar(
   if (areAtWar(state, attackerId, targetId)) {
     return { ok: false, message: `Already at war with ${defender.name}.` };
   }
+  if (attacker.allies.includes(targetId)) {
+    return {
+      ok: false,
+      message: `Cannot declare war on ally ${defender.name} — Break Alliance first.`,
+    };
+  }
   if (hasActiveTruce(state, attackerId, targetId)) {
-    return { ok: false, message: `Active truce prevents declaring war on ${defender.name}.` };
+    const expiryMonth = attacker.truces[targetId] ?? 0;
+    const expiryYear = Math.floor(expiryMonth / 12);
+    return {
+      ok: false,
+      message: `Active truce prevents declaring war on ${defender.name} until ${expiryYear}.`,
+    };
   }
   if (attacker.overlordId === targetId) {
     // Allow independence war by clearing overlord
@@ -373,12 +745,20 @@ export function declareWar(
     defender.subjects = defender.subjects.filter((id) => id !== attackerId);
   }
 
-  // Check if attacker actually holds a matching CB
-  const matchingCb = attacker.casusBellis.find(
-    (cb) => cb.targetCountryId === targetId && cb.type === cbType,
-  );
-  if (!matchingCb) {
-    // No-CB war penalty (EU5 authentic!)
+  // Check if attacker holds a matching CB (preferring explicit cbId)
+  const matchingCb =
+    (cbId
+      ? attacker.casusBellis.find(
+          (cb) => cb.id === cbId && (cb.targetCountryId === targetId || cb.targetId === targetId),
+        )
+      : undefined) ??
+    attacker.casusBellis.find(
+      (cb) => (cb.targetCountryId === targetId || cb.targetId === targetId) && cb.type === cbType,
+    );
+
+  const isNoCb = !matchingCb;
+  if (isNoCb) {
+    // No-CB war penalty (EU5 authentic, explicit!)
     attacker.stability = clamp(attacker.stability - 18, -100, 100);
     addAntagonismPulse(state, attackerId, targetId, 14);
   }
@@ -387,6 +767,7 @@ export function declareWar(
   const defenderLocs = getOwnedLocations(state, targetId);
   const goalLocId =
     warGoalLocationId ??
+    matchingCb?.warGoalLocationId ??
     matchingCb?.targetLocationId ??
     defenderLocs.find((l) => l.adjacentIds.some((a) => state.locations[a]?.ownerId === attackerId))?.id ??
     defender.capitalLocationId;
@@ -492,7 +873,7 @@ export function declareWar(
   if (attackers.has(state.playerCountryId) || defenders.has(state.playerCountryId)) {
     pushNotification(state, {
       title: `War Declared: ${war.name}`,
-      body: `${attacker.name} declared war on ${defender.name} (${cbType.replace('_', ' ')}).`,
+      body: `${attacker.name} declared war on ${defender.name} (${matchingCb ? matchingCb.label : `No-CB ${cbType.replace(/_/g, ' ')}, -18 Stability`}).`,
       severity: 'danger',
       countryId: targetId,
       locationId: goalLocId,
@@ -948,6 +1329,142 @@ export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
     }
   }
 
+  // 3. Subject Liberty Desire & Diplomatic Annexation Progress
+  for (const overlord of Object.values(state.countries)) {
+    if (overlord.subjects.length === 0) continue;
+    const overlordLocs = Math.max(1, getOwnedLocations(state, overlord.id).length);
+
+    for (const subId of [...overlord.subjects]) {
+      const sub = state.countries[subId];
+      if (!sub || sub.overlordId !== overlord.id) {
+        overlord.subjects = overlord.subjects.filter((id) => id !== subId);
+        continue;
+      }
+      const st = ensureSubjectState(state, overlord.id, subId)!;
+      const subLocs = getOwnedLocations(state, subId).length;
+      const opinion = calculateOpinion(state, subId, overlord.id);
+      const targetLD = clamp(
+        25 + (subLocs / overlordLocs) * 45 - opinion * 0.2 - Math.max(0, overlord.prestige) * 0.1,
+        0,
+        100,
+      );
+      st.libertyDesire = clamp(st.libertyDesire + (targetLD - st.libertyDesire) * 0.15, 0, 100);
+
+      if (st.isAnnexing && st.libertyDesire < 50) {
+        st.annexProgress = clamp(st.annexProgress + 8, 0, 100);
+        if (st.annexProgress >= 100) {
+          // Complete annexation!
+          for (const loc of Object.values(state.locations)) {
+            if (loc.ownerId === subId) {
+              loc.ownerId = overlord.id;
+              loc.controllerId = overlord.id;
+              loc.isCapital = false;
+              if (!loc.coreIds.includes(overlord.id)) loc.coreIds.push(overlord.id);
+            }
+          }
+          for (const army of Object.values(state.armies)) {
+            if (army.ownerId === subId) army.ownerId = overlord.id;
+          }
+          for (const navy of Object.values(state.navies)) {
+            if (navy.ownerId === subId) navy.ownerId = overlord.id;
+          }
+          sub.overlordId = null;
+          overlord.subjects = overlord.subjects.filter((id) => id !== subId);
+          if (overlord.subjectStates) delete overlord.subjectStates[subId];
+          overlord.prestige = clamp(overlord.prestige + 12, -100, 100);
+
+          if (overlord.id === state.playerCountryId) {
+            pushNotification(state, {
+              title: `Subject Integrated: ${sub.name}!`,
+              body: `${sub.name} has been peacefully annexed into ${overlord.name}.`,
+              severity: 'good',
+              countryId: overlord.id,
+            });
+          }
+        }
+      }
+    }
+  }
+
+  // 4. Rebel Factions & Uprisings
+  if (!state.rebelFactions) state.rebelFactions = [];
+  for (const country of Object.values(state.countries)) {
+    const hasUnrest =
+      country.stability < -18 ||
+      country.warExhaustion > 9 ||
+      Object.values(country.estates).some((e) => e.id !== 'crown' && e.satisfaction < 25);
+
+    if (hasUnrest && nextRandom(state) < 0.08) {
+      const existing = state.rebelFactions.find((f) => f.countryId === country.id);
+      if (!existing) {
+        const owned = getOwnedLocations(state, country.id);
+        if (owned.length > 0) {
+          const unhappyEstate = Object.values(country.estates).find(
+            (e) => e.id !== 'crown' && e.satisfaction < 25,
+          );
+          const type: RebelFaction['type'] =
+            unhappyEstate?.id === 'nobles'
+              ? 'noble'
+              : unhappyEstate?.id === 'clergy'
+                ? 'religious'
+                : country.warExhaustion > 9
+                  ? 'peasant'
+                  : 'separatist';
+          state.rebelFactions.push({
+            id: makeId(state, 'reb'),
+            countryId: country.id,
+            name: `${country.adjective} ${type.charAt(0).toUpperCase() + type.slice(1)} Rebels`,
+            type,
+            progress: 20,
+            strength: Math.max(1200, Math.round(country.totalPopulation * 0.015)),
+            targetLocationIds: owned.slice(0, 3).map((l) => l.id),
+          });
+        }
+      }
+    }
+  }
+
+  const survivingRebels: RebelFaction[] = [];
+  for (const faction of state.rebelFactions) {
+    const c = state.countries[faction.countryId];
+    if (!c) continue;
+    const growth =
+      faction.type === 'rogue_ai'
+        ? 12
+        : c.stability < 0 || c.warExhaustion > 6
+          ? 7
+          : -3;
+    faction.progress = clamp(faction.progress + growth, 0, 100);
+    if (faction.progress <= 0) continue;
+
+    if (faction.progress >= 100) {
+      // Uprising! Devastates target tiles and hurts stability/control
+      c.stability = clamp(c.stability - 8, -100, 100);
+      for (const locId of faction.targetLocationIds) {
+        const loc = state.locations[locId];
+        if (loc && loc.ownerId === c.id) {
+          loc.devastation = clamp(loc.devastation + 18, 0, 100);
+          loc.control = Math.max(10, loc.control - 20);
+        }
+      }
+      faction.progress = 20;
+      if (c.id === state.playerCountryId) {
+        pushNotification(state, {
+          title: `Rebel Uprising: ${faction.name}!`,
+          body: `${faction.name} revolted across your provinces! Use Suppress Rebels or stabilize the realm.`,
+          severity: 'danger',
+          countryId: c.id,
+          locationId: faction.targetLocationIds[0],
+        });
+      }
+    }
+    survivingRebels.push(faction);
+  }
+  state.rebelFactions = survivingRebels;
+
+  // 5. Recalculate Global Great Power Ranks
+  recalculateGreatPowerRanks(state);
+
   return undefined;
 }
 
@@ -959,6 +1476,14 @@ export function handleDiplomacyCommand(
   switch (cmd.type) {
     case 'DIPLOMACY_ACTION':
       return performDiplomacyAction(state, countryId, cmd.targetCountryId, cmd.action);
+    case 'FABRICATE_CB':
+      return fabricateCasusBelli(
+        state,
+        countryId,
+        cmd.targetCountryId,
+        cmd.cbType ?? 'conquest',
+        cmd.warGoalLocationId,
+      );
     case 'DECLARE_WAR':
       return declareWar(
         state,
@@ -967,9 +1492,16 @@ export function handleDiplomacyCommand(
         cmd.cbType,
         cmd.warGoalLocationId,
         cmd.callAllies ?? true,
+        cmd.cbId,
       );
     case 'PROPOSE_PEACE':
       return proposePeace(state, countryId, cmd.proposal);
+    case 'ESPIONAGE_ACTION':
+      return performEspionageAction(state, countryId, cmd.targetCountryId, cmd.action);
+    case 'ANNEX_SUBJECT':
+      return annexSubject(state, countryId, cmd.subjectCountryId, cmd.cancel ?? false);
+    case 'SUPPRESS_REBELS':
+      return suppressRebels(state, countryId, cmd.factionId, cmd.method);
     default:
       return null;
   }

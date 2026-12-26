@@ -1,5 +1,5 @@
 // ============================================================================
-// EU5 Simulation Web Worker Host
+// Rulers & Ruin Simulation Web Worker Host
 // Runs SimulationEngine off the main UI/WebGPU thread with speed-scaled ticks.
 // ============================================================================
 
@@ -63,7 +63,28 @@ self.onmessage = (event: MessageEvent<MainToWorkerMessage>) => {
 
     if (!engine) {
       if (cmd.type === 'INIT_NEW_GAME') {
-        engine = new SimulationEngine(cmd.seed ?? 1337, cmd.playerCountryId ?? 'france');
+        engine = new SimulationEngine(
+          cmd.seed ?? 1337,
+          cmd.playerCountryId,
+          cmd.bookmarkId ?? '1337',
+          cmd.multiplayerCountryIds,
+        );
+        post({
+          type: 'WORLD_READY',
+          worldStatic: engine.getWorldStatic(),
+          snapshot: engine.getSnapshot(),
+          renderFrame: engine.getRenderFrame(),
+        });
+        scheduleNextTick();
+        return;
+      }
+      if (cmd.type === 'START_NEW_GAME') {
+        engine = new SimulationEngine(
+          cmd.seed ?? 1337,
+          cmd.playerCountryId,
+          cmd.bookmarkId,
+          cmd.multiplayerCountryIds,
+        );
         post({
           type: 'WORLD_READY',
           worldStatic: engine.getWorldStatic(),
@@ -74,7 +95,7 @@ self.onmessage = (event: MessageEvent<MainToWorkerMessage>) => {
         return;
       }
       if (cmd.type === 'LOAD_SAVE') {
-        engine = new SimulationEngine(1337, 'france');
+        engine = new SimulationEngine(1337, 'france', '1337');
         engine.loadSavePayload(cmd.payload);
         post({
           type: 'WORLD_READY',
@@ -85,7 +106,7 @@ self.onmessage = (event: MessageEvent<MainToWorkerMessage>) => {
         scheduleNextTick();
         return;
       }
-      engine = new SimulationEngine(1337, 'france');
+      engine = new SimulationEngine(1337, 'france', '1337');
     }
 
     const outcome = engine.dispatch(cmd);

@@ -1,23 +1,24 @@
 // ============================================================================
-// Europa Universalis V (1337–1837) — Data Hub & Deterministic World Initializer
+// Rulers & Ruin (1337–2500+) — Global Data Hub & Multi-Bookmark World Builder
 // ============================================================================
 
 import {
   getSeasonForMonth,
   POP_CLASSES,
-  START_DATE,
+  START_BOOKMARKS_BY_ID,
   TERRAIN_COMBAT_MODIFIERS,
 } from '../shared/constants';
-import type { BuildingInstance, GameState, Location } from '../shared/types';
+import type {
+  BuildingInstance,
+  GameDate,
+  GameState,
+  GreatPowerRank,
+  Location,
+  StartDateId,
+} from '../shared/types';
 import { ADVANCES, ADVANCES_LIST, INSTITUTIONS, INSTITUTIONS_LIST } from './advancesAndInstitutions';
-import {
-  COUNTRY_SEEDS,
-  createInitialCountriesAndForces,
-  HISTORICAL_ALLIANCES,
-  HISTORICAL_CBS,
-  HISTORICAL_RIVALRIES,
-  HISTORICAL_SUBJECTS,
-} from './countries1337';
+import { buildBookmarkWorld } from './bookmarks';
+import { GLOBAL_COUNTRY_DEFS, GLOBAL_COUNTRY_LIST, instantiateCountry } from './countriesGlobal';
 import {
   createInitialIOs,
   createInitialSituations,
@@ -37,10 +38,18 @@ import {
 } from './goodsAndBuildings';
 import { CULTURES, CULTURES_LIST, populateWorldPops, RELIGIONS, RELIGIONS_LIST } from './pops1337';
 import {
+  createInitialSingularityState,
+  createInitialSpaceBattles,
+  createInitialSpaceBodies,
+  createInitialSpaceFleets,
+  SPACE_BODY_SEEDS,
+} from './spaceGalaxy';
+import {
   ALL_LOCATION_SEEDS,
   AREAS,
   generateWorldMap,
   LAND_SEEDS,
+  lookupModernCountryIso,
   projectGeo,
   REGIONS,
   RIVERS,
@@ -56,24 +65,28 @@ export {
   AREAS,
   BUILDINGS,
   BUILDINGS_LIST,
-  COUNTRY_SEEDS,
+  buildBookmarkWorld,
+  createInitialSingularityState,
+  createInitialSpaceBattles,
+  createInitialSpaceBodies,
+  createInitialSpaceFleets,
   CULTURES,
   CULTURES_LIST,
   ESTATE_PRIVILEGES,
   ESTATE_PRIVILEGES_LIST,
   EVENTS_LIST,
   generateWorldMap,
+  GLOBAL_COUNTRY_DEFS,
+  GLOBAL_COUNTRY_LIST,
   GOODS,
   GOODS_LIST,
-  HISTORICAL_ALLIANCES,
-  HISTORICAL_CBS,
-  HISTORICAL_RIVALRIES,
-  HISTORICAL_SUBJECTS,
   INITIAL_TRADE_ROUTES,
   INSTITUTIONS,
   INSTITUTIONS_LIST,
+  instantiateCountry,
   LAND_SEEDS,
   LAW_CATEGORIES,
+  lookupModernCountryIso,
   MARKET_SEEDS,
   populateWorldPops,
   projectGeo,
@@ -83,6 +96,7 @@ export {
   RIVERS,
   SEA_LANE_LINKS,
   SEA_SEEDS,
+  SPACE_BODY_SEEDS,
   STRAIT_CROSSINGS,
 };
 
@@ -97,7 +111,7 @@ function addBuilding(loc: Location, buildingId: string, level = 1): void {
     buildingId,
     level,
     staffing: 0.92,
-    profitability: 1.2,
+    profitability: 1.4,
     active: true,
   };
   loc.buildings.push(inst);
@@ -105,27 +119,18 @@ function addBuilding(loc: Location, buildingId: string, level = 1): void {
 
 const HISTORIC_CATHEDRALS = new Set([
   'rome', 'paris', 'london', 'cologne', 'constantinople', 'cairo', 'prague',
-  'krakow', 'venice', 'florence', 'toledo', 'sevilla', 'vienna', 'reims',
-  'chartres', 'santiago', 'novgorod', 'moskva', 'damascus', 'jerusalem', 'fez',
+  'krakow', 'venice', 'florence', 'toledo', 'sevilla', 'vienna', 'novgorod',
+  'moskva', 'damascus', 'jerusalem', 'fez', 'timbuktu', 'delhi', 'beijing', 'kyoto', 'cusco', 'tenochtitlan',
 ]);
 
 const HISTORIC_UNIVERSITIES = new Set([
-  'paris', 'oxford', 'bologna', 'salamanca', 'montpellier', 'cairo', 'fez',
-  'padua', 'naples', 'prague', 'coimbra', 'constantinople', 'baghdad',
+  'paris', 'oxford', 'rome', 'cairo', 'fez', 'timbuktu', 'prague', 'constantinople',
+  'baghdad', 'beijing', 'nanjing', 'delhi', 'boston', 'san_francisco', 'tokyo',
 ]);
 
-const HISTORIC_TEXTILE_HUBS = new Set([
-  'bruges', 'ghent', 'antwerp', 'florence', 'milan', 'lyon', 'london',
-  'barcelona', 'valencia', 'bursa', 'damietta', 'thessaloniki',
-]);
-
-const HISTORIC_METAL_HUBS = new Set([
-  'milan', 'toledo', 'nuremberg', 'stockholm', 'uppsala', 'damascus', 'liege', 'dresden',
-]);
-
-function seedInitialBuildings(locations: Record<string, Location>): void {
+function seedInitialBuildings(locations: Record<string, Location>, year: number): void {
   for (const loc of Object.values(locations)) {
-    if (loc.isSea) continue;
+    if (loc.isSea || !loc.ownerId) continue;
 
     if (loc.fortLevel > 0) {
       addBuilding(loc, 'castle', Math.min(2, loc.fortLevel));
@@ -134,36 +139,30 @@ function seedInitialBuildings(locations: Record<string, Location>): void {
       addBuilding(loc, 'marketplace', loc.isMarketCenter ? 2 : 1);
       addBuilding(loc, 'guild_hall', 1);
       addBuilding(loc, 'bailiff_office', 1);
-    } else if (loc.development >= 28) {
+    } else if (loc.development >= 30) {
       addBuilding(loc, 'marketplace', 1);
     }
 
     if (loc.terrain === 'farmlands' || loc.rgoGoodId === 'wheat') {
       addBuilding(loc, 'granary', 1);
     }
-    if (loc.isCoastal && loc.naturalHarbor >= 74) {
+    if (loc.isCoastal && loc.naturalHarbor >= 76) {
       addBuilding(loc, 'wharf', 1);
-      if (loc.naturalHarbor >= 88) {
-        addBuilding(loc, 'dockyard', 1);
-      }
+      if (loc.naturalHarbor >= 90) addBuilding(loc, 'dockyard', 1);
     }
-    if (HISTORIC_CATHEDRALS.has(loc.id)) {
-      addBuilding(loc, 'cathedral', 1);
+    if (HISTORIC_CATHEDRALS.has(loc.id)) addBuilding(loc, 'cathedral', 1);
+    if (HISTORIC_UNIVERSITIES.has(loc.id)) addBuilding(loc, 'university', 1);
+    if (loc.isCapital && loc.development >= 34) addBuilding(loc, 'barracks', 1);
+
+    // Era-appropriate modern infrastructure for 1914 & 2026 starts
+    if (year >= 1914 && (loc.isCapital || loc.development >= 34)) {
+      addBuilding(loc, 'factory', 1);
+      addBuilding(loc, 'power_plant', 1);
     }
-    if (HISTORIC_UNIVERSITIES.has(loc.id)) {
-      addBuilding(loc, 'university', 1);
-    }
-    if (HISTORIC_TEXTILE_HUBS.has(loc.id)) {
-      addBuilding(loc, 'weaver_workshop', 1);
-    }
-    if (HISTORIC_METAL_HUBS.has(loc.id)) {
-      addBuilding(loc, 'smithy', 1);
-    }
-    if (loc.rgoGoodId === 'timber' && loc.development >= 22) {
-      addBuilding(loc, 'sawmill', 1);
-    }
-    if (loc.isCapital && loc.development >= 34) {
-      addBuilding(loc, 'barracks', 1);
+    if (year >= 2026 && (loc.isCapital || loc.isMarketCenter)) {
+      addBuilding(loc, 'airport', 1);
+      addBuilding(loc, 'research_lab', 1);
+      addBuilding(loc, 'data_center', 1);
     }
   }
 }
@@ -177,7 +176,6 @@ function computeInitialProximityAndControl(
     const cap = locations[capId];
     if (!cap) continue;
 
-    // Dijkstra outward from capital across owned locations (and short coastal hops)
     const distMap = new Map<string, number>();
     const visited = new Set<string>();
     distMap.set(capId, 0);
@@ -196,7 +194,6 @@ function computeInitialProximityAndControl(
       for (const nextId of neighbors) {
         const nextLoc = locations[nextId];
         if (!nextLoc) continue;
-        // Allow traversing own land or adjacent sea zones
         if (!nextLoc.isSea && nextLoc.ownerId !== country.id) continue;
 
         const baseCost = TERRAIN_COMBAT_MODIFIERS[nextLoc.terrain]?.proximityCost ?? 10;
@@ -214,7 +211,7 @@ function computeInitialProximityAndControl(
     for (const loc of Object.values(locations)) {
       if (loc.isSea || loc.ownerId !== country.id) continue;
       const d = distMap.get(loc.id);
-      const prox = d !== undefined ? Math.max(8, Math.min(100, Math.round(100 - d))) : 15;
+      const prox = d !== undefined ? Math.max(10, Math.min(100, Math.round(100 - d))) : 18;
       loc.proximity = prox;
 
       let ctrlBonus = 0;
@@ -222,7 +219,7 @@ function computeInitialProximityAndControl(
         const def = BUILDINGS[b.buildingId];
         if (def?.modifiers.controlTarget) ctrlBonus += def.modifiers.controlTarget * b.level;
       }
-      const ctrl = Math.max(15, Math.min(100, Math.round(prox * 0.85 + 15 + ctrlBonus)));
+      const ctrl = Math.max(18, Math.min(100, Math.round(prox * 0.85 + 15 + ctrlBonus)));
       loc.control = loc.isCapital ? 100 : ctrl;
       loc.targetControl = loc.control;
     }
@@ -230,16 +227,27 @@ function computeInitialProximityAndControl(
 }
 
 // ============================================================================
-// Master Deterministic Initial 1337 World State Factory
+// Master Deterministic Global World State Factory (All 7 Start Bookmarks!)
 // ============================================================================
 export function createInitialWorldState(
   seed = 1337,
-  playerCountryId = 'france'
+  playerCountryId = 'france',
+  bookmarkId: StartDateId = '1337'
 ): GameState {
-  const { locations, provinces, areas, regions, rivers } = generateWorldMap();
-  const { countries, armies, navies } = createInitialCountriesAndForces();
+  const bm = START_BOOKMARKS_BY_ID[bookmarkId] ?? START_BOOKMARKS_BY_ID['1337'];
+  const startDate: GameDate = { year: bm.year, month: bm.month, day: bm.day };
 
-  const resolvedPlayerId = countries[playerCountryId] ? playerCountryId : 'france';
+  const { locations, provinces, areas, regions, rivers, modernIsoByLoc } = generateWorldMap();
+  const { countries, armies, navies, spawnedInstitutionIds } = buildBookmarkWorld(
+    bm.id,
+    locations,
+    modernIsoByLoc
+  );
+
+  // Resolve valid player country for this bookmark
+  const fallbackId = bm.featuredCountryIds.find((id) => Boolean(countries[id])) ?? Object.keys(countries)[0] ?? 'france';
+  const resolvedPlayerId = countries[playerCountryId] ? playerCountryId : fallbackId;
+
   for (const country of Object.values(countries)) {
     country.isAI = country.id !== resolvedPlayerId;
     const cap = locations[country.capitalLocationId];
@@ -247,12 +255,14 @@ export function createInitialWorldState(
       cap.isCapital = true;
       cap.ownerId = country.id;
       cap.controllerId = country.id;
+      cap.isColonizable = false;
+      cap.colonizationProgress = 100;
       if (!cap.coreIds.includes(country.id)) cap.coreIds.push(country.id);
       if (!cap.integratedBy.includes(country.id)) cap.integratedBy.push(country.id);
     }
   }
 
-  // Markets & nearest-market assignment
+  // Assign nearest global Market across all 6 continents
   const markets = createInitialMarkets();
   for (const mkt of Object.values(markets)) {
     const center = locations[mkt.centerLocationId];
@@ -274,26 +284,33 @@ export function createInitialWorldState(
     for (const mkt of Object.values(markets)) {
       const center = locations[mkt.centerLocationId];
       if (!center) continue;
-      const dist = Math.hypot(
-        loc.centroid[0] - center.centroid[0],
-        loc.centroid[1] - center.centroid[1]
-      );
+      const dx = Math.min(Math.abs(loc.centroid[0] - center.centroid[0]), 360 - Math.abs(loc.centroid[0] - center.centroid[0]));
+      const dz = loc.centroid[1] - center.centroid[1];
+      const dist = Math.hypot(dx, dz);
       if (dist < bestDist) {
         bestDist = dist;
         bestMktId = mkt.id;
       }
     }
     loc.marketId = bestMktId;
-    loc.marketAccess = Math.max(35, Math.min(100, Math.round(100 - bestDist * 1.45)));
+    loc.marketAccess = Math.max(35, Math.min(100, Math.round(100 - bestDist * 1.15)));
     markets[bestMktId].locationIds.push(loc.id);
   }
 
-  // Buildings, Pops, Proximity & Control
-  seedInitialBuildings(locations);
-  populateWorldPops(locations, countries);
+  // Seed Buildings, Era-Scaled Pops, and Dijkstra Proximity/Control
+  seedInitialBuildings(locations, bm.year);
+  populateWorldPops(locations, countries, bm.year);
   computeInitialProximityAndControl(locations, countries);
 
-  // Initial Food Production / Consumption & Market Supply/Demand baseline
+  // Sync location institutions with bookmark spawned institutions
+  for (const loc of Object.values(locations)) {
+    if (loc.isSea) continue;
+    for (const instId of spawnedInstitutionIds) {
+      loc.institutions[instId] = loc.ownerId ? 100 : 35;
+    }
+  }
+
+  // Compute initial Food & Market baselines
   for (const prov of Object.values(provinces)) {
     prov.foodStockpile = 0;
     prov.foodCapacity = 0;
@@ -306,13 +323,7 @@ export function createInitialWorldState(
     const good = GOODS[loc.rgoGoodId];
     const foodGoodBonus = good && good.foodValue > 0 ? good.foodValue * loc.rgoLevel * 1.4 : 0;
     const terrainFood =
-      loc.terrain === 'farmlands'
-        ? 12
-        : loc.terrain === 'plains' || loc.terrain === 'grasslands'
-          ? 8
-          : loc.terrain === 'desert' || loc.terrain === 'tundra'
-            ? 2
-            : 5;
+      loc.terrain === 'farmlands' ? 12 : loc.terrain === 'plains' || loc.terrain === 'grasslands' ? 8 : loc.terrain === 'desert' || loc.terrain === 'tundra' ? 2 : 5;
     let bldgFood = 0;
     let bldgCap = 0;
     for (const b of loc.buildings) {
@@ -321,7 +332,7 @@ export function createInitialWorldState(
       if (def?.modifiers.foodCapacity) bldgCap += def.modifiers.foodCapacity * b.level;
     }
     const foodCons = loc.pops.reduce(
-      (sum, p) => sum + (p.size / 1000) * (POP_CLASSES[p.popClass]?.foodNeed ?? 1.0) * 0.28,
+      (sum, p) => sum + (p.size / 1000) * (POP_CLASSES[p.popClass]?.foodNeed ?? 1.0) * 0.25,
       0
     );
     loc.foodProduction = Number((terrainFood + foodGoodBonus + bldgFood).toFixed(2));
@@ -350,7 +361,7 @@ export function createInitialWorldState(
     }
   }
 
-  // Country summaries & initial monthly balance preview
+  // Country summaries, initial budget preview & Great Power Ranks
   for (const country of Object.values(countries)) {
     const owned = Object.values(locations).filter((l) => !l.isSea && l.ownerId === country.id);
     let popSum = 0;
@@ -369,25 +380,25 @@ export function createInitialWorldState(
 
     country.totalPopulation = popSum;
     country.averageControl = owned.length > 0 ? Number((ctrlSum / owned.length).toFixed(1)) : 0;
-    country.averageLiteracy = popSum > 0 ? Number((litWeighted / popSum).toFixed(1)) : 12;
-    country.availableLevies = Math.max(500, Math.round(levyPool * 0.4));
-    country.maxManpower = Math.max(3000, Math.round(popSum * 0.015 + owned.length * 400));
+    country.averageLiteracy = popSum > 0 ? Number((litWeighted / popSum).toFixed(1)) : 14;
+    country.availableLevies = Math.max(600, Math.round(levyPool * 0.4));
+    country.maxManpower = Math.max(3500, Math.round(popSum * 0.014 + owned.length * 420));
     country.manpower = Math.round(country.maxManpower * 0.75);
-    country.maxSailors = Math.max(800, owned.filter((l) => l.isCoastal).length * 600 + 400);
+    country.maxSailors = Math.max(900, owned.filter((l) => l.isCoastal).length * 600 + 450);
     country.sailors = Math.round(country.maxSailors * 0.75);
     country.greatPowerScore = Math.round(
-      popSum / 12000 + owned.length * 4 + country.prestige * 0.5 + country.treasury * 0.08
+      popSum / 14000 + owned.length * 5 + country.prestige * 0.6 + country.treasury * 0.08
     );
 
-    const estTax = Number(((popSum / 10000) * (country.averageControl / 100) * 1.4).toFixed(2));
-    const estTrade = Number((owned.length * 0.55 + (country.countryType === 'extraterritorial' ? 8 : 0)).toFixed(2));
+    const estTax = Number(((popSum / 12000) * (country.averageControl / 100) * 1.4).toFixed(2));
+    const estTrade = Number((owned.length * 0.6 + (country.countryType === 'extraterritorial' ? 8 : 0)).toFixed(2));
     const estCrown = Number((estTax * (country.crownPower / 100) * 0.5).toFixed(2));
     const estArmyMaint = Object.values(armies)
       .filter((a) => a.ownerId === country.id)
       .reduce((s, a) => s + a.regiments.length * 0.55, 0);
     const estFortMaint = owned.reduce((s, l) => s + l.fortLevel * 0.85, 0);
-    const totalIncome = Number((estTax + estTrade + estCrown).toFixed(2));
-    const totalExpense = Number((estArmyMaint + estFortMaint + 1.2).toFixed(2));
+    const totalIncome = Number((estTax + estTrade + estCrown + 0.4).toFixed(2));
+    const totalExpense = Number((estArmyMaint + estFortMaint + 2.2).toFixed(2));
 
     country.monthlyBalance = {
       taxIncome: estTax,
@@ -399,37 +410,71 @@ export function createInitialWorldState(
       armyMaintenance: Number(estArmyMaint.toFixed(2)),
       navyMaintenance: 0.4,
       fortMaintenance: Number(estFortMaint.toFixed(2)),
-      buildingMaintenance: 0.8,
-      courtMaintenance: 0.6,
+      buildingMaintenance: 0.9,
+      courtMaintenance: 0.9,
       interestExpense: 0,
       diplomaticExpense: 0,
-      totalIncome: Number((totalIncome + 0.4).toFixed(2)),
-      totalExpense: Number((totalExpense + 1.0).toFixed(2)),
-      netBalance: Number((totalIncome + 0.4 - (totalExpense + 1.0)).toFixed(2)),
+      totalIncome,
+      totalExpense,
+      netBalance: Number((totalIncome - totalExpense).toFixed(2)),
     };
   }
 
-  // International Organizations & member tags
+  const sortedGPs = Object.values(countries)
+    .sort((a, b) => b.greatPowerScore - a.greatPowerScore)
+    .slice(0, 8);
+  const greatPowerRanks: GreatPowerRank[] = sortedGPs.map((c, idx) => {
+    c.greatPowerRank = idx + 1;
+    return {
+      rank: idx + 1,
+      countryId: c.id,
+      score: c.greatPowerScore,
+      isHegemon: idx === 0,
+    };
+  });
+
+  // Filter IOs to only countries present in this bookmark
   const ios = createInitialIOs();
   for (const io of Object.values(ios)) {
+    io.memberIds = io.memberIds.filter((id) => Boolean(countries[id]));
+    if (io.electorIds) io.electorIds = io.electorIds.filter((id) => Boolean(countries[id]));
+    if (io.leaderId && !countries[io.leaderId]) io.leaderId = io.memberIds[0] ?? null;
     for (const memberId of io.memberIds) {
       const c = countries[memberId];
-      if (c && !c.ioIds.includes(io.id)) {
-        c.ioIds.push(io.id);
-      }
+      if (c && !c.ioIds.includes(io.id)) c.ioIds.push(io.id);
     }
   }
 
+  // Situations adapted to bookmark year
   const situations = createInitialSituations();
-  const tradeRoutes = INITIAL_TRADE_ROUTES.map((r) => ({ ...r }));
+  for (const sit of Object.values(situations)) {
+    if (bm.year > sit.startYear + 130) {
+      sit.active = false;
+      sit.resolved = true;
+      sit.intensity = 0;
+    } else if (bm.year >= sit.startYear && bm.year <= sit.startYear + 80) {
+      sit.active = sit.id !== 'black_death' || bm.year <= 1356;
+    }
+  }
+
+  // Filter trade routes to active countries
+  const tradeRoutes = INITIAL_TRADE_ROUTES
+    .filter((r) => Boolean(countries[r.ownerCountryId]))
+    .map((r) => ({ ...r }));
+
+  // Earth Unification % & Solaris Space Layer
+  const landTiles = Object.values(locations).filter((l) => !l.isSea);
+  const playerOwnedCount = landTiles.filter((l) => l.ownerId === resolvedPlayerId).length;
+  const earthUnificationPct = Number(((playerOwnedCount / Math.max(1, landTiles.length)) * 100).toFixed(1));
 
   return {
     seed,
     rngState: seed >>> 0 || 1337,
-    date: { ...START_DATE },
+    bookmarkId: bm.id,
+    date: startDate,
     dayCount: 0,
-    season: getSeasonForMonth(START_DATE.month),
-    currentAge: 'traditions',
+    season: getSeasonForMonth(startDate.month),
+    currentAge: bm.ageId,
     paused: true,
     speed: 3,
     playerCountryId: resolvedPlayerId,
@@ -448,23 +493,33 @@ export function createInitialWorldState(
     battles: {},
     sieges: {},
     wars: {},
+    rebelFactions: [],
+    greatPowerRanks,
+
+    spaceBodies: createInitialSpaceBodies(resolvedPlayerId),
+    spaceFleets: createInitialSpaceFleets(resolvedPlayerId),
+    spaceBattles: createInitialSpaceBattles(),
+    earthUnificationPct,
+    spaceUnlocked: false,
+    singularity: createInitialSingularityState(bm.id === '2026' ? 60 : 12),
 
     ios,
     situations,
-    spawnedInstitutionIds: ['feudalism', 'legalism', 'meritocracy', 'banking'],
+    spawnedInstitutionIds,
     firedEventIds: [],
     activeEvents: [],
     notifications: [
       {
-        id: 'notif_welcome_1337',
-        date: { ...START_DATE },
-        title: 'April 1337 — A New Chronicle Begins!',
-        body: `You guide the ${countries[resolvedPlayerId]?.name ?? 'Realm'} into the Age of Traditions. Expand Control, grow Markets, and navigate the coming Black Death!`,
+        id: `notif_welcome_${bm.id}`,
+        date: { ...startDate },
+        title: `${bm.year} — ${bm.title}`,
+        body: `You guide ${countries[resolvedPlayerId]?.name ?? 'your Realm'} across six continents! Expand Control, master global trade, and reach for the Solaris Singularity!`,
         severity: 'good',
         countryId: resolvedPlayerId,
         locationId: countries[resolvedPlayerId]?.capitalLocationId,
       },
     ],
+    recentAchievementIds: [],
 
     goods: GOODS,
     buildings: BUILDINGS,

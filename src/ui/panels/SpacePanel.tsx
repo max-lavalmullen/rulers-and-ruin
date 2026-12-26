@@ -1,0 +1,534 @@
+// ============================================================================
+// Solaris Space Conquest & AI Singularity Endgame Panel
+// Earth Unification %, Earth/Space Switcher, 18 Planets, Fleets, Dyson Rings
+// ============================================================================
+
+import React, { useMemo } from 'react';
+import {
+  Cpu,
+  Globe2,
+  Navigation,
+  Orbit,
+  Rocket,
+  Shield,
+  Sparkles,
+  Sun,
+  Zap,
+} from 'lucide-react';
+import { SPACE_SHIP_STATS, SPACE_STRUCTURE_COSTS } from '../../shared/constants';
+import type {
+  SingularityDecisionId,
+  SpaceShipClass,
+} from '../../shared/protocol';
+import type { SpaceStructureType } from '../../shared/types';
+import { useGameStore } from '../../store/gameStore';
+import { formatPop, titleCase } from '../formatters';
+
+const SINGULARITY_DECISIONS: Array<{
+  id: SingularityDecisionId;
+  label: string;
+  desc: string;
+  stageReq: string[];
+  tone: 'gold' | 'emerald' | 'coral' | 'default';
+}> = [
+  {
+    id: 'initiate_proto_agi',
+    label: 'Awaken Proto-AGI Core',
+    desc: 'Boot the first planetary-scale Proto-AGI neural cluster.',
+    stageReq: ['dormant'],
+    tone: 'gold',
+  },
+  {
+    id: 'align_safety',
+    label: 'Invest in Alignment & Cozy Guardrails',
+    desc: '350d · +28 Alignment, +12% Ascension (prevents Rogue AI Crisis).',
+    stageReq: ['proto_agi', 'agi_awakened', 'recursive_ascent'],
+    tone: 'emerald',
+  },
+  {
+    id: 'accelerate_compute',
+    label: 'Accelerate Recursive Compute',
+    desc: '300d · +24% Ascension, +45 Compute, -18 Alignment.',
+    stageReq: ['proto_agi', 'agi_awakened', 'recursive_ascent'],
+    tone: 'default',
+  },
+  {
+    id: 'contain_rogue',
+    label: 'Contain Rogue AI Subroutines',
+    desc: '500d · Restore alignment firewalls (+55 Alignment) & end Rogue Crisis.',
+    stageReq: ['rogue_crisis'],
+    tone: 'coral',
+  },
+  {
+    id: 'launch_ascension',
+    label: 'Trigger Universal Singularity Victory',
+    desc: 'Complete cosmic unification (requires 75% Ascension or 250 Compute)!',
+    stageReq: ['recursive_ascent', 'agi_awakened'],
+    tone: 'gold',
+  },
+];
+
+export const SpacePanel: React.FC = () => {
+  const snapshot = useGameStore((s) => s.snapshot);
+  const viewLayer = useGameStore((s) => s.viewLayer);
+  const setViewLayer = useGameStore((s) => s.setViewLayer);
+  const selectedSpaceBodyId = useGameStore((s) => s.selectedSpaceBodyId);
+  const selectedSpaceFleetId = useGameStore((s) => s.selectedSpaceFleetId);
+  const selectSpaceBody = useGameStore((s) => s.selectSpaceBody);
+  const selectSpaceFleet = useGameStore((s) => s.selectSpaceFleet);
+  const sendCommand = useGameStore((s) => s.sendCommand);
+
+  const bodies = useMemo(() => {
+    if (!snapshot?.spaceBodies) return [];
+    return Object.values(snapshot.spaceBodies);
+  }, [snapshot?.spaceBodies]);
+
+  const fleets = useMemo(() => {
+    if (!snapshot?.spaceFleets) return [];
+    return Object.values(snapshot.spaceFleets);
+  }, [snapshot?.spaceFleets]);
+
+  if (!snapshot) return null;
+  const playerId = snapshot.playerCountryId;
+  const player = snapshot.countries[playerId];
+  if (!player) return null;
+
+  const earthPct = Math.round(snapshot.earthUnificationPct ?? 0);
+  const hasOrbitalTech = player.researchedAdvanceIds.includes('orbital_colonization');
+  const spaceUnlocked = Boolean(snapshot.spaceUnlocked);
+  const singularity = snapshot.singularity;
+  const spaceMinerals = Math.round(player.spaceMinerals ?? 350);
+  const spaceEnergy = Math.round(player.spaceEnergy ?? 0);
+  const spaceCompute = Math.round(player.spaceCompute ?? singularity?.computePower ?? 0);
+
+  const myFleets = fleets.filter((f) => f.countryId === playerId);
+  const activeBody =
+    (selectedSpaceBodyId && snapshot.spaceBodies?.[selectedSpaceBodyId]) ||
+    bodies.find((b) => b.ownerId === playerId) ||
+    bodies[0] ||
+    null;
+  const selectedFleet =
+    (selectedSpaceFleetId && snapshot.spaceFleets?.[selectedSpaceFleetId]) ||
+    myFleets[0] ||
+    null;
+
+  return (
+    <div className="space-y-3 text-xs">
+      {/* Earth Unification & View Layer Switcher */}
+      <div className="parchment-card space-y-2.5 border-2 border-[#4a3525] bg-gradient-to-b from-[#f3ecff] to-[#fdf3dc] p-3">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4c247d]">
+            <Orbit className="h-4 w-4 text-[#7c5be8]" />
+            Solaris Space Layer
+          </span>
+          <span
+            className={`rounded-lg px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+              spaceUnlocked
+                ? 'bg-[#eaf8ee] text-[#28633a]'
+                : 'bg-[#f4e4c1] text-[#755841]'
+            }`}
+          >
+            {spaceUnlocked ? 'Unlocked' : 'Locked'}
+          </span>
+        </div>
+
+        {/* Earth Unification Meter */}
+        <div>
+          <div className="flex justify-between text-[11px] font-bold">
+            <span>Earth Unification</span>
+            <span>{earthPct}% / 95%</span>
+          </div>
+          <div className="mt-1 h-2.5 overflow-hidden rounded-full border-2 border-[#4a3525] bg-[#f4e4c1]">
+            <div
+              className="h-full bg-gradient-to-r from-[#4f9e66] to-[#7c5be8] transition-all"
+              style={{ width: `${Math.min(100, earthPct)}%` }}
+            />
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] font-semibold text-[#5e4430]">
+            <span>
+              Orbital Colonization Tech: {hasOrbitalTech ? 'Researched ✓' : 'Needed'}
+            </span>
+            <span>
+              {bodies.filter((b) => b.ownerId === playerId).length}/{bodies.length} Worlds
+            </span>
+          </div>
+        </div>
+
+        {/* Space Resource Stockpiles */}
+        <div className="grid grid-cols-3 gap-1.5 text-center">
+          <div className="rounded-xl border border-[#cbb28b] bg-[#fffdf5] p-1.5">
+            <div className="text-[9px] font-bold text-[#755841]">Minerals</div>
+            <div className="font-display text-xs font-bold text-[#b85a2a]">
+              {spaceMinerals} m
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#cbb28b] bg-[#fffdf5] p-1.5">
+            <div className="text-[9px] font-bold text-[#755841]">Orbital Energy</div>
+            <div className="font-display text-xs font-bold text-[#b57b1d]">
+              {spaceEnergy} GW
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#cbb28b] bg-[#fffdf5] p-1.5">
+            <div className="text-[9px] font-bold text-[#755841]">Realm Compute</div>
+            <div className="font-display text-xs font-bold text-[#4c247d]">
+              {spaceCompute} PF
+            </div>
+          </div>
+        </div>
+
+        {/* Big Earth / Space Layer Toggle */}
+        <div className="grid grid-cols-2 gap-2 pt-0.5">
+          <button
+            type="button"
+            onClick={() => setViewLayer('earth')}
+            className={`storybook-btn py-2 text-xs ${
+              viewLayer === 'earth' ? 'storybook-btn-emerald' : ''
+            }`}
+          >
+            <Globe2 className="h-4 w-4" />
+            Earth Map
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewLayer('space')}
+            className={`storybook-btn py-2 text-xs ${
+              viewLayer === 'space' ? 'storybook-btn-gold' : ''
+            }`}
+          >
+            <Orbit className="h-4 w-4" />
+            Space View
+          </button>
+        </div>
+      </div>
+
+      {/* AI Singularity Ascension Tracker */}
+      {singularity && (
+        <div className="parchment-card space-y-2 border-2 border-[#7c5be8] bg-[#f8f3ff] p-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4c247d]">
+              <Cpu className="h-4 w-4 text-[#7c5be8]" />
+              AI Singularity Ascension
+            </span>
+            <span className="rounded-lg border border-[#7c5be8] bg-white px-2 py-0.5 text-[10px] font-extrabold uppercase text-[#4c247d]">
+              {titleCase(singularity.stage)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="rounded-xl border border-[#d8c4fa] bg-white p-1.5">
+              <div className="text-[9px] font-bold text-[#755841]">Compute</div>
+              <div className="font-display text-xs font-bold text-[#4c247d]">
+                {Math.round(singularity.computePower)} PF
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#d8c4fa] bg-white p-1.5">
+              <div className="text-[9px] font-bold text-[#755841]">Alignment</div>
+              <div
+                className={`font-display text-xs font-bold ${
+                  singularity.alignmentScore >= 20
+                    ? 'text-[#3c8753]'
+                    : singularity.alignmentScore < 0
+                      ? 'text-[#cc4b41]'
+                      : 'text-[#b57b1d]'
+                }`}
+              >
+                {Math.round(singularity.alignmentScore)}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#d8c4fa] bg-white p-1.5">
+              <div className="text-[9px] font-bold text-[#755841]">Ascension</div>
+              <div className="font-display text-xs font-bold text-[#7c5be8]">
+                {Math.round(singularity.ascensionProgress)}%
+              </div>
+            </div>
+          </div>
+
+          <div className="h-2.5 overflow-hidden rounded-full border-2 border-[#4a3525] bg-white">
+            <div
+              className="h-full bg-gradient-to-r from-[#7c5be8] via-[#d96bd9] to-[#f7cf6d] transition-all"
+              style={{ width: `${Math.min(100, singularity.ascensionProgress)}%` }}
+            />
+          </div>
+
+          {/* Singularity Decisions */}
+          <div className="space-y-1.5 pt-0.5">
+            {SINGULARITY_DECISIONS.filter((d) =>
+              d.stageReq.includes(singularity.stage)
+            ).map((dec) => (
+              <button
+                key={dec.id}
+                type="button"
+                disabled={
+                  dec.id === 'launch_ascension' &&
+                  singularity.ascensionProgress < 75 &&
+                  singularity.computePower < 250
+                }
+                onClick={() =>
+                  sendCommand({
+                    type: 'SINGULARITY_DECISION',
+                    decisionId: dec.id,
+                  })
+                }
+                className={`storybook-btn flex w-full flex-col items-start px-3 py-2 text-left ${
+                  dec.tone === 'gold'
+                    ? 'storybook-btn-gold'
+                    : dec.tone === 'emerald'
+                      ? 'storybook-btn-emerald'
+                      : dec.tone === 'coral'
+                        ? 'storybook-btn-coral'
+                        : ''
+                }`}
+              >
+                <span className="flex items-center gap-1.5 font-display text-xs font-bold">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  {dec.label}
+                </span>
+                <span className="text-[10px] font-semibold opacity-90">{dec.desc}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Selected Celestial Body Inspector */}
+      {activeBody && (
+        <div className="parchment-card space-y-2.5 p-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span
+                className="h-6 w-6 rounded-full border-2 border-[#4a3525] shadow-inner"
+                style={{ backgroundColor: activeBody.color }}
+              />
+              <div>
+                <div className="font-display text-sm font-bold text-[#4a3525]">
+                  {activeBody.name}
+                </div>
+                <div className="text-[10px] font-bold text-[#755841]">
+                  {titleCase(activeBody.type)} · {titleCase(activeBody.tier)} ·{' '}
+                  {activeBody.ownerId
+                    ? snapshot.countries[activeBody.ownerId]?.name ?? activeBody.ownerId
+                    : 'Unclaimed'}
+                </div>
+              </div>
+            </div>
+            <span className="rounded-lg bg-[#f4e4c1] px-2 py-0.5 text-[10px] font-extrabold text-[#4a3525]">
+              Pop {formatPop(activeBody.population)}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-4 gap-1 text-center text-[10px] font-bold">
+            <div className="rounded-lg bg-[#fdf3dc] p-1">
+              <Zap className="mx-auto h-3 w-3 text-[#e5a93c]" />
+              {activeBody.energyOutput}
+            </div>
+            <div className="rounded-lg bg-[#fdf3dc] p-1">
+              <Cpu className="mx-auto h-3 w-3 text-[#7c5be8]" />
+              {activeBody.computeOutput}
+            </div>
+            <div className="rounded-lg bg-[#fdf3dc] p-1">
+              <Sun className="mx-auto h-3 w-3 text-[#d97757]" />
+              {activeBody.mineralsOutput}
+            </div>
+            <div className="rounded-lg bg-[#fdf3dc] p-1">
+              <Shield className="mx-auto h-3 w-3 text-[#2c668a]" />
+              {activeBody.defenseStrength}
+            </div>
+          </div>
+
+          {/* Structures & Ships if owned by player */}
+          {activeBody.ownerId === playerId ? (
+            <>
+              <div className="space-y-1">
+                <div className="text-[10px] font-extrabold uppercase text-[#755841]">
+                  Orbital Megastructures
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    ['dyson_ring', 'orbital_shipyard', 'agi_sanctum', 'defense_grid'] as SpaceStructureType[]
+                  ).map((st) => {
+                    const meta = SPACE_STRUCTURE_COSTS[st];
+                    const built =
+                      (st === 'dyson_ring' && activeBody.hasDysonRing) ||
+                      (st === 'orbital_shipyard' && activeBody.hasOrbitalShipyard) ||
+                      (st === 'agi_sanctum' && activeBody.hasAgiSanctum);
+                    return (
+                      <button
+                        key={st}
+                        type="button"
+                        disabled={
+                          built ||
+                          player.treasury < meta.ducats ||
+                          spaceMinerals < meta.minerals
+                        }
+                        onClick={() =>
+                          sendCommand({
+                            type: 'BUILD_SPACE_STRUCTURE',
+                            bodyId: activeBody.id,
+                            structure: st,
+                          })
+                        }
+                        className="storybook-btn flex-col py-1.5 text-[10px]"
+                      >
+                        <span className="truncate">{meta.name}</span>
+                        <span className="text-[9px] text-[#8c5a18]">
+                          {built ? 'Built ✓' : `${meta.ducats}d · ${meta.minerals}m`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="text-[10px] font-extrabold uppercase text-[#755841]">
+                  Build Starfleet Ships
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {(
+                    ['corvette', 'cruiser', 'dreadnought', 'colony_ship'] as SpaceShipClass[]
+                  ).map((cls) => {
+                    const stats = SPACE_SHIP_STATS[cls];
+                    return (
+                      <button
+                        key={cls}
+                        type="button"
+                        disabled={
+                          player.treasury < stats.costDucats ||
+                          spaceMinerals < stats.costMinerals
+                        }
+                        onClick={() =>
+                          sendCommand({
+                            type: 'BUILD_SPACE_FLEET',
+                            bodyId: activeBody.id,
+                            shipClass: cls,
+                            count: 1,
+                          })
+                        }
+                        className="storybook-btn flex-col py-1.5 text-[10px]"
+                      >
+                        <span>{stats.name}</span>
+                        <span className="text-[9px] text-[#8c5a18]">
+                          {stats.costDucats}d · {stats.costMinerals}m · Str {stats.strength}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          ) : (
+            selectedFleet && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    sendCommand({
+                      type: 'MOVE_SPACE_FLEET',
+                      fleetId: selectedFleet.id,
+                      targetBodyId: activeBody.id,
+                    })
+                  }
+                  className="storybook-btn storybook-btn-gold flex-1 py-1.5 text-[11px]"
+                >
+                  <Navigation className="h-3.5 w-3.5" />
+                  Send {selectedFleet.name}
+                </button>
+                {!activeBody.ownerId && selectedFleet.colonyShips > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      sendCommand({
+                        type: 'COLONIZE_PLANET',
+                        fleetId: selectedFleet.id,
+                        bodyId: activeBody.id,
+                      })
+                    }
+                    className="storybook-btn storybook-btn-emerald flex-1 py-1.5 text-[11px]"
+                  >
+                    <Rocket className="h-3.5 w-3.5" />
+                    Colonize
+                  </button>
+                )}
+              </div>
+            )
+          )}
+        </div>
+      )}
+
+      {/* Starfleets List */}
+      {myFleets.length > 0 && (
+        <div className="parchment-card space-y-1.5 p-3">
+          <div className="flex items-center gap-1.5 font-display text-xs font-bold text-[#4a3525]">
+            <Rocket className="h-3.5 w-3.5 text-[#7c5be8]" />
+            Your Starfleets ({myFleets.length})
+          </div>
+          {myFleets.map((fl) => {
+            const locName = snapshot.spaceBodies?.[fl.bodyId]?.name ?? fl.bodyId;
+            const picked = selectedFleet?.id === fl.id;
+            return (
+              <button
+                key={fl.id}
+                type="button"
+                onClick={() => selectSpaceFleet(fl.id)}
+                className={`flex w-full items-center justify-between rounded-xl border-2 px-2.5 py-1.5 text-left ${
+                  picked
+                    ? 'border-[#4a3525] bg-[#fce3a4]'
+                    : 'border-[#e3cfa6] bg-[#fffdf5] hover:border-[#4a3525]'
+                }`}
+              >
+                <div>
+                  <div className="font-bold text-[#4a3525]">{fl.name}</div>
+                  <div className="text-[10px] text-[#755841]">
+                    At {locName} · {fl.corvettes}C / {fl.cruisers}Cr / {fl.dreadnoughts}Dr / {fl.colonyShips}Ark
+                  </div>
+                </div>
+                <span className="font-display text-xs font-bold text-[#4c247d]">
+                  {Math.round(fl.strength)} str
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Celestial Bodies Directory (18 Worlds) */}
+      <div className="parchment-card space-y-1.5 p-3">
+        <div className="font-display text-xs font-bold text-[#4a3525]">
+          Solaris &amp; Interstellar Chart ({bodies.length} Worlds)
+        </div>
+        <div className="max-h-48 space-y-1 overflow-y-auto pr-1">
+          {bodies.map((b) => {
+            const selected = activeBody?.id === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => selectSpaceBody(b.id)}
+                className={`flex w-full items-center justify-between rounded-xl border px-2.5 py-1.5 text-left ${
+                  selected
+                    ? 'border-[#4a3525] bg-[#fce3a4]'
+                    : 'border-[#e3cfa6] bg-[#fffdf5] hover:border-[#4a3525]'
+                }`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-[#4a3525]"
+                    style={{ backgroundColor: b.color }}
+                  />
+                  <span className="truncate font-bold text-[#4a3525]">{b.name}</span>
+                </div>
+                <span className="shrink-0 text-[10px] font-bold text-[#755841]">
+                  {b.ownerId === playerId
+                    ? 'Owned ★'
+                    : b.ownerId
+                      ? snapshot.countries[b.ownerId]?.tag ?? 'Rival'
+                      : 'Unclaimed'}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

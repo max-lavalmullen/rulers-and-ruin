@@ -97,7 +97,7 @@ function assertNoNaNOrInfinity(state: GameState, context: string): void {
 }
 
 describe('EU5 Cute — Headless Simulation Verification Suite', () => {
-  it('1. World Integrity: 300+ locations, valid polygons, connected land/sea adjacency, 45+ countries, capitals, markets & pops', () => {
+  it('1. World Integrity: 6-continent global map, valid polygons, strict island separation, sea connectivity, 45+ countries, capitals, markets & pops', () => {
     const engine = new SimulationEngine(1337, 'france');
     const state = engine.state;
 
@@ -105,11 +105,12 @@ describe('EU5 Cute — Headless Simulation Verification Suite', () => {
     const landLocs = allLocs.filter((l) => !l.isSea);
     const seaLocs = allLocs.filter((l) => l.isSea);
 
-    expect(allLocs.length).toBeGreaterThanOrEqual(300);
-    expect(landLocs.length).toBeGreaterThanOrEqual(250);
-    expect(seaLocs.length).toBeGreaterThanOrEqual(30);
+    expect(allLocs.length).toBeGreaterThanOrEqual(550);
+    expect(landLocs.length).toBeGreaterThanOrEqual(450);
+    expect(seaLocs.length).toBeGreaterThanOrEqual(80);
 
-    // Valid polygon vertices within MAP_BOUNDS and symmetric adjacency
+    // Valid polygon vertices within MAP_BOUNDS and valid symmetric adjacency
+    const continentCounts: Record<string, number> = {};
     for (const loc of allLocs) {
       expect(loc.polygon.length, `loc ${loc.id} polygon vertices`).toBeGreaterThanOrEqual(3);
       for (const [vx, vz] of loc.polygon) {
@@ -123,6 +124,10 @@ describe('EU5 Cute — Headless Simulation Verification Suite', () => {
       assertFiniteNumber(loc.centroid[0], `loc[${loc.id}].centroid.x`);
       assertFiniteNumber(loc.centroid[1], `loc[${loc.id}].centroid.z`);
 
+      if (!loc.isSea && loc.continent) {
+        continentCounts[loc.continent] = (continentCounts[loc.continent] ?? 0) + 1;
+      }
+
       // Adjacency references valid locations
       for (const adjId of loc.adjacentIds) {
         expect(state.locations[adjId], `loc ${loc.id} invalid adj ${adjId}`).toBeDefined();
@@ -132,7 +137,23 @@ describe('EU5 Cute — Headless Simulation Verification Suite', () => {
       }
     }
 
-    // Check land connectivity: at least 85% of land locations belong to the main connected component (with straits)
+    // All 6 inhabited continents must be populated with real locations
+    for (const continent of [
+      'europe',
+      'asia',
+      'africa',
+      'north_america',
+      'south_america',
+      'oceania',
+    ]) {
+      expect(
+        continentCounts[continent] ?? 0,
+        `Continent ${continent} should have substantial land locations`,
+      ).toBeGreaterThanOrEqual(20);
+    }
+
+    // Afro-Eurasia is the largest single connected landmass (~50-75% of global land),
+    // strictly < 80% because Americas, Oceania, Britain, Ireland, Japan, Madagascar are separate!
     const visitedLand = new Set<string>();
     const startLand = state.locations[state.countries['france'].capitalLocationId] ?? landLocs[0];
     const queue = [startLand.id];
@@ -147,9 +168,28 @@ describe('EU5 Cute — Headless Simulation Verification Suite', () => {
         }
       }
     }
-    expect(visitedLand.size / landLocs.length).toBeGreaterThan(0.85);
+    const afroEurasiaShare = visitedLand.size / landLocs.length;
+    expect(afroEurasiaShare).toBeGreaterThan(0.5);
+    expect(afroEurasiaShare).toBeLessThan(0.8);
 
-    // Check sea connectivity: inspect all sea connected components
+    // Strict island separation: ZERO walkable land paths across channels/oceans
+    const forbiddenCrossWaterPairs: Array<[string, string]> = [
+      ['paris', 'london'],
+      ['london', 'dublin'],
+      ['naples', 'palermo'],
+      ['kyoto', 'seoul'],
+      ['sofala', 'antananarivo'],
+      ['paris', 'new_york'],
+      ['bangkok', 'darwin'],
+    ];
+    for (const [a, b] of forbiddenCrossWaterPairs) {
+      expect(
+        findLandPath(state, a, b, 'france', true),
+        `Strict island integrity violated: walkable land path found between ${a} and ${b}`,
+      ).toEqual([]);
+    }
+
+    // Check sea connectivity: inspect all sea connected components (main world ocean > 85%)
     const seaVisited = new Set<string>();
     const seaComponents: string[][] = [];
     for (const s of seaLocs) {
@@ -174,7 +214,7 @@ describe('EU5 Cute — Headless Simulation Verification Suite', () => {
     expect(
       seaComponents[0].length / seaLocs.length,
       `Sea components fragmented: ${JSON.stringify(seaComponents.map((c) => ({ len: c.length, sample: c.slice(0, 4) })))}`,
-    ).toBeGreaterThan(0.7);
+    ).toBeGreaterThan(0.85);
 
     // 45+ 1337 countries with valid capitals owned by that country
     const countries = Object.values(state.countries);

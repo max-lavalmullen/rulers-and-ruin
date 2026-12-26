@@ -10,10 +10,12 @@ import type {
   Battle,
   CabinetMissionType,
   CasusBelliType,
+  CelestialBody,
   Country,
   EstateId,
   GameDate,
   GameState,
+  GreatPowerRank,
   InternationalOrganization,
   Location,
   Market,
@@ -22,13 +24,19 @@ import type {
   NotificationItem,
   PeaceTreatyProposal,
   Province,
+  RebelFaction,
   SaveGamePayload,
   Season,
   ShipType,
   Siege,
   SimSpeed,
+  SingularityState,
   SituationId,
   SituationState,
+  SpaceBattle,
+  SpaceFleet,
+  SpaceStructureType,
+  StartDateId,
   TradeRoute,
   UnitType,
   War,
@@ -59,10 +67,27 @@ export type IOActionType =
   | 'league_join'
   | 'league_leave';
 
+export type EspionageActionType =
+  | 'build_spy_network'
+  | 'sabotage'
+  | 'support_rebels'
+  | 'steal_maps';
+
+export type SpaceShipClass = 'corvette' | 'cruiser' | 'dreadnought' | 'colony_ship';
+
+export type SingularityDecisionId =
+  | 'initiate_proto_agi'
+  | 'align_safety'
+  | 'accelerate_compute'
+  | 'contain_rogue'
+  | 'launch_ascension';
+
 export type SimCommand =
   // Lifecycle & Clock
-  | { type: 'INIT_NEW_GAME'; seed?: number; playerCountryId?: string }
+  | { type: 'INIT_NEW_GAME'; seed?: number; playerCountryId?: string; bookmarkId?: StartDateId; multiplayerCountryIds?: string[] }
+  | { type: 'START_NEW_GAME'; bookmarkId: StartDateId; seed?: number; playerCountryId?: string; multiplayerCountryIds?: string[] }
   | { type: 'SELECT_PLAYER_COUNTRY'; countryId: string; startPlaying?: boolean }
+  | { type: 'SET_PLAYER_COUNTRY'; countryId: string }
   | { type: 'SET_PAUSED'; paused: boolean }
   | { type: 'TOGGLE_PAUSE' }
   | { type: 'SET_SPEED'; speed: SimSpeed }
@@ -98,10 +123,21 @@ export type SimCommand =
   | { type: 'SPLIT_ARMY'; armyId: string }
   | { type: 'MOVE_NAVY'; navyId: string; targetLocationId: string }
   | { type: 'SET_NAVY_MISSION'; navyId: string; mission: NavalMission }
-  // Diplomacy & Wars
+  // Diplomacy, Espionage, Subjects, Rebels & Wars
   | { type: 'DIPLOMACY_ACTION'; targetCountryId: string; action: DiplomacyActionType }
-  | { type: 'DECLARE_WAR'; targetCountryId: string; cbType: CasusBelliType; warGoalLocationId?: string; callAllies?: boolean }
+  | { type: 'FABRICATE_CB'; targetCountryId: string; cbType?: CasusBelliType; warGoalLocationId?: string }
+  | { type: 'DECLARE_WAR'; targetCountryId: string; cbType: CasusBelliType; cbId?: string; warGoalLocationId?: string; callAllies?: boolean }
   | { type: 'PROPOSE_PEACE'; proposal: PeaceTreatyProposal }
+  | { type: 'COLONIZE_LOCATION'; locationId: string }
+  | { type: 'ESPIONAGE_ACTION'; targetCountryId: string; action: EspionageActionType }
+  | { type: 'ANNEX_SUBJECT'; subjectCountryId: string; cancel?: boolean }
+  | { type: 'SUPPRESS_REBELS'; factionId: string; method: 'harsh' | 'concede' }
+  // Solaris / Space Conquest & Singularity
+  | { type: 'BUILD_SPACE_FLEET'; bodyId: string; shipClass: SpaceShipClass; count?: number }
+  | { type: 'MOVE_SPACE_FLEET'; fleetId: string; targetBodyId: string }
+  | { type: 'COLONIZE_PLANET'; fleetId: string; bodyId: string }
+  | { type: 'BUILD_SPACE_STRUCTURE'; bodyId: string; structure: SpaceStructureType }
+  | { type: 'SINGULARITY_DECISION'; decisionId: SingularityDecisionId }
   // International Organizations
   | { type: 'IO_ACTION'; ioId: string; action: IOActionType; targetId?: string }
   // Advances & Institutions
@@ -111,6 +147,8 @@ export type SimCommand =
   // Situations & Events
   | { type: 'SITUATION_ACTION'; situationId: SituationId; actionId: string }
   | { type: 'RESOLVE_EVENT'; instanceId: string; choiceId: string }
+  // Multiplayer Host Command Batch
+  | { type: 'APPLY_MULTIPLAYER_COMMANDS'; commands: Array<{ countryId: string; command: SimCommand }> }
   // Save / Load
   | { type: 'REQUEST_SAVE' }
   | { type: 'LOAD_SAVE'; payload: SaveGamePayload };
@@ -144,6 +182,11 @@ export interface RenderLocationState {
   isCapital: boolean;
   isMarketCenter: boolean;
   underSiege: boolean;
+  isColonizable?: boolean;
+  isTerraIncognita?: boolean;
+  colonizationProgress?: number;
+  colonizerCountryId?: string | null;
+  institutionPct?: number;
 }
 
 export interface RenderArmyState {
@@ -215,6 +258,14 @@ export interface RenderFrameState {
   tradeArcs: RenderTradeArc[];
   countryColors: Record<string, string>;
   countryNames: Record<string, string>;
+  // Space & Global overlays
+  spaceBodies?: Record<string, CelestialBody>;
+  spaceFleets?: Record<string, SpaceFleet>;
+  spaceBattles?: SpaceBattle[];
+  earthUnificationPct?: number;
+  spaceUnlocked?: boolean;
+  singularity?: SingularityState;
+  greatPowerRanks?: GreatPowerRank[];
 }
 
 // ----------------------------------------------------------------------------
@@ -226,6 +277,7 @@ export type DynamicLocation = Omit<
 >;
 
 export interface SimSnapshot {
+  bookmarkId?: StartDateId;
   date: GameDate;
   dayCount: number;
   season: Season;
@@ -245,12 +297,23 @@ export interface SimSnapshot {
   battles: Record<string, Battle>;
   sieges: Record<string, Siege>;
   wars: Record<string, War>;
+  rebelFactions?: RebelFaction[];
+  greatPowerRanks?: GreatPowerRank[];
+
+  // Space & Singularity Endgame
+  spaceBodies?: Record<string, CelestialBody>;
+  spaceFleets?: Record<string, SpaceFleet>;
+  spaceBattles?: SpaceBattle[];
+  earthUnificationPct?: number;
+  spaceUnlocked?: boolean;
+  singularity?: SingularityState;
 
   ios: Record<string, InternationalOrganization>;
   situations: Record<SituationId, SituationState>;
   spawnedInstitutionIds: string[];
   activeEvents: ActiveEvent[];
   notifications: NotificationItem[];
+  recentAchievementIds?: string[];
 }
 
 // ----------------------------------------------------------------------------

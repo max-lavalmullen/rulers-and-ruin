@@ -25,12 +25,12 @@ export const DiplomacyPanel: React.FC = () => {
   const snapshot = useGameStore((s) => s.snapshot);
   const sendCommand = useGameStore((s) => s.sendCommand);
   const openPeaceModal = useGameStore((s) => s.openPeaceModal);
+  const openDeclareWarModal = useGameStore((s) => s.openDeclareWarModal);
   const focusLocation = useGameStore((s) => s.focusLocation);
 
   const [subTab, setSubTab] = useState<DipSubTab>('nations');
   const [search, setSearch] = useState('');
   const [selectedTargetId, setSelectedTargetId] = useState<string | null>(null);
-  const [selectedCb, setSelectedCb] = useState<CasusBelliType>('conquest');
 
   const otherCountries = useMemo(() => {
     if (!snapshot) return [];
@@ -231,9 +231,9 @@ export const DiplomacyPanel: React.FC = () => {
                 <button
                   onClick={() =>
                     sendCommand({
-                      type: 'DIPLOMACY_ACTION',
+                      type: 'FABRICATE_CB',
                       targetCountryId: target.id,
-                      action: 'fabricate_cb',
+                      cbType: 'conquest',
                     })
                   }
                   className="storybook-btn py-1.5 text-[11px]"
@@ -266,33 +266,69 @@ export const DiplomacyPanel: React.FC = () => {
                 </button>
               </div>
 
-              {/* Declare War Strip */}
+              {/* Covert Espionage & Subject Integration */}
+              <div className="grid grid-cols-3 gap-1 border-t border-[#e3cfa6] pt-2">
+                <button
+                  onClick={() =>
+                    sendCommand({
+                      type: 'ESPIONAGE_ACTION',
+                      targetCountryId: target.id,
+                      action: 'build_spy_network',
+                    })
+                  }
+                  className="storybook-btn py-1 text-[10px]"
+                >
+                  Spy Network
+                </button>
+                <button
+                  onClick={() =>
+                    sendCommand({
+                      type: 'ESPIONAGE_ACTION',
+                      targetCountryId: target.id,
+                      action: 'sabotage',
+                    })
+                  }
+                  className="storybook-btn py-1 text-[10px]"
+                >
+                  Sabotage
+                </button>
+                <button
+                  onClick={() =>
+                    sendCommand({
+                      type: 'ESPIONAGE_ACTION',
+                      targetCountryId: target.id,
+                      action: 'support_rebels',
+                    })
+                  }
+                  className="storybook-btn py-1 text-[10px]"
+                >
+                  Fund Rebels
+                </button>
+              </div>
+
+              {player.subjects.includes(target.id) && (
+                <button
+                  onClick={() =>
+                    sendCommand({
+                      type: 'ANNEX_SUBJECT',
+                      subjectCountryId: target.id,
+                    })
+                  }
+                  className="storybook-btn storybook-btn-gold w-full py-1.5 text-xs"
+                >
+                  Integrate / Annex Subject
+                </button>
+              )}
+
+              {/* Declare War Strip -> Opens Clear DeclareWarModal */}
               {!isAtWarWithTarget && (
-                <div className="flex items-center gap-1.5 border-t border-[#e3cfa6] pt-2">
-                  <select
-                    value={selectedCb}
-                    onChange={(e) => setSelectedCb(e.target.value as CasusBelliType)}
-                    className="flex-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffdf5] px-2 py-1.5 text-[11px] font-bold"
-                  >
-                    <option value="conquest">CB: Conquest</option>
-                    <option value="reconquest">CB: Reconquest</option>
-                    <option value="trade_conflict">CB: Trade Conflict</option>
-                    <option value="humiliate">CB: Humiliate Rival</option>
-                    <option value="holy_war">CB: Holy War</option>
-                  </select>
+                <div className="border-t border-[#e3cfa6] pt-2">
                   <button
-                    onClick={() =>
-                      sendCommand({
-                        type: 'DECLARE_WAR',
-                        targetCountryId: target.id,
-                        cbType: selectedCb,
-                        callAllies: true,
-                      })
-                    }
-                    className="storybook-btn storybook-btn-coral px-3 py-1.5 text-xs"
+                    onClick={() => openDeclareWarModal(target.id)}
+                    className="storybook-btn storybook-btn-coral w-full py-2 text-xs"
                   >
                     <Swords className="h-3.5 w-3.5" />
-                    Declare War
+                    Declare War on {target.name} ({targetCbs.length} CB)
                   </button>
                 </div>
               )}

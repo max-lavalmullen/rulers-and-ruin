@@ -160,7 +160,7 @@ export function autoOptimizeTradeForCountry(
     for (const toMarket of markets) {
       if (toMarket.id === fromMarket.id) continue;
       const dist = getMarketCenterDistance(state, fromMarket, toMarket);
-      if (dist > 68) continue; // Reachable trade range
+      if (dist > 125) continue; // Reachable global trade range
 
       // Skip embargoed market centers
       const toCenterOwner = state.locations[toMarket.centerLocationId]?.ownerId;
@@ -170,7 +170,7 @@ export function autoOptimizeTradeForCountry(
         const fromPrice = fromMarket.goodsPrices[goodId] ?? state.goods[goodId].basePrice;
         const toPrice = toMarket.goodsPrices[goodId] ?? state.goods[goodId].basePrice;
         const fromSupply = fromMarket.goodsSupply[goodId] ?? 0;
-        const transportCost = 0.15 + dist * 0.01;
+        const transportCost = 0.15 + dist * 0.006;
         const spread = (toPrice - fromPrice - transportCost) * tradeProfitMult;
 
         if (spread > 0.25 && fromSupply > 0.8) {
@@ -191,7 +191,7 @@ export function autoOptimizeTradeForCountry(
     for (const cand of candidates) {
       if (remainingCap < 1.2 || routesHere >= 3) break;
       const vol = clamp(Math.min(cand.maxVol, remainingCap * 0.6), 1, 14);
-      const capCost = vol * (0.85 + cand.distance * 0.008);
+      const capCost = vol * (0.85 + cand.distance * 0.005);
       if (capCost > remainingCap) continue;
 
       const route: TradeRoute = {
@@ -602,7 +602,7 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     const fromPrice = fromMarket.goodsPrices[good.id] ?? good.basePrice;
     const toPrice = toMarket.goodsPrices[good.id] ?? good.basePrice;
     const dist = getMarketCenterDistance(state, fromMarket, toMarket);
-    const transportCost = 0.15 + dist * 0.01;
+    const transportCost = 0.15 + dist * 0.006;
     const spread = (toPrice - fromPrice - transportCost) * Math.max(0.4, 1 + mods.tradeProfit);
     const profit = spread * route.volume;
 
@@ -965,7 +965,7 @@ export function handleEconomyCommand(
 
       const dist = getMarketCenterDistance(state, fromMarket, toMarket);
       const vol = clamp(command.volume, 0.5, 25);
-      const capCost = vol * (0.85 + dist * 0.008);
+      const capCost = vol * (0.85 + dist * 0.005);
 
       const usedCap = state.tradeRoutes
         .filter((r) => r.ownerCountryId === player.id && r.fromMarketId === fromMarket.id)
@@ -976,7 +976,7 @@ export function handleEconomyCommand(
       const fromPrice = fromMarket.goodsPrices[good.id] ?? good.basePrice;
       const toPrice = toMarket.goodsPrices[good.id] ?? good.basePrice;
       const mods = computeCountryModifiers(state, player);
-      const spread = (toPrice - fromPrice - (0.15 + dist * 0.01)) * Math.max(0.4, 1 + mods.tradeProfit);
+      const spread = (toPrice - fromPrice - (0.15 + dist * 0.006)) * Math.max(0.4, 1 + mods.tradeProfit);
 
       const route: TradeRoute = {
         id: `tr_man_${state.dayCount}_${player.id}_${state.tradeRoutes.length}`,

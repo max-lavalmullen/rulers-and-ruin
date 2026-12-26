@@ -23,6 +23,7 @@ import {
 } from 'firebase/auth';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import type { CloudUserProfile, LinkedProviderId } from '../shared/types';
+import { loadUserAchievements } from './achievementsService';
 import { getFirebaseRuntime, requireFirebaseAuth } from './firebase';
 import {
   mapFirebaseError,
@@ -121,7 +122,8 @@ async function syncUserProfileToFirestore(
         },
         { merge: true },
       );
-      return profile;
+      const unlockedAchievements = await loadUserAchievements(user.uid).catch(() => undefined);
+      return unlockedAchievements ? { ...profile, unlockedAchievements } : profile;
     } catch {
       // Do not block auth if Firestore profile sync encounters a transient error
       return toCloudUserProfile(user, existingDoc, overrides);

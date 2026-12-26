@@ -1,11 +1,11 @@
 // ============================================================================
-// Europa Universalis V (1337–1837) — Goods, Buildings & Starting Markets
+// Rulers & Ruin (1337–2500+) — 31 Goods, 33 Buildings & 26 Global Markets
 // ============================================================================
 
 import type { BuildingDef, GoodDef, Market, TradeRoute } from '../shared/types';
 
 // ----------------------------------------------------------------------------
-// 24 Authentic EU5 Trade Goods
+// 31 Trade Goods (24 Classic EU5 + 7 Modern/Future Industrial & Cosmic Goods)
 // ----------------------------------------------------------------------------
 export const GOODS_LIST: GoodDef[] = [
   // Food (6)
@@ -19,7 +19,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 6.0,
     color: '#e5c158',
     icon: 'wheat',
-    description: 'Golden grain harvests that feed bustling medieval shires and towns.',
+    description: 'Golden grain harvests that feed bustling shires, plains, and megacities.',
   },
   {
     id: 'livestock',
@@ -31,7 +31,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 4.5,
     color: '#c98b5b',
     icon: 'beef',
-    description: 'Plump cattle, sheep, and swine providing meat, hides, and tallow.',
+    description: 'Plump cattle, sheep, and herds providing meat, hides, and tallow.',
   },
   {
     id: 'fish',
@@ -43,7 +43,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 5.0,
     color: '#5fa8c9',
     icon: 'fish',
-    description: 'Salted herring, cod, and coastal catches prized across Christendom.',
+    description: 'Salted herring, cod, and coastal catches prized across every sea.',
   },
   {
     id: 'salt',
@@ -55,7 +55,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 1.5,
     color: '#e8edf2',
     icon: 'sparkles',
-    description: 'Essential white gold for preserving winter stores and armies on campaign.',
+    description: 'Essential white gold for preserving winter stores and Sahara caravans.',
   },
   {
     id: 'wine',
@@ -67,7 +67,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 1.2,
     color: '#9e3e58',
     icon: 'wine',
-    description: 'Sun-ripened vintages from Bordeaux, Burgundy, Tuscany, and the Rhine.',
+    description: 'Sun-ripened vintages from Bordeaux, Tuscany, Chile, and the Cape.',
   },
   {
     id: 'olives',
@@ -82,7 +82,7 @@ export const GOODS_LIST: GoodDef[] = [
     description: 'Mediterranean grove harvests for cooking, lamp oil, and fine soap.',
   },
 
-  // Raw Materials (7)
+  // Raw Materials (10: 7 Classic + Coal, Oil, Uranium)
   {
     id: 'wool',
     name: 'Wool',
@@ -93,7 +93,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#f2ece1',
     icon: 'cloud',
-    description: 'Soft fleeces from English downs and Castilian mesta flocks.',
+    description: 'Soft fleeces from English downs, Castilian mesta, and Australian ranches.',
   },
   {
     id: 'timber',
@@ -105,7 +105,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#8c603e',
     icon: 'trees',
-    description: 'Sturdy Baltic pine and oak beams for castles, workshops, and hulls.',
+    description: 'Sturdy pine, oak, and cedar beams for castles, workshops, and hulls.',
   },
   {
     id: 'iron',
@@ -117,7 +117,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#737d8c',
     icon: 'pickaxe',
-    description: 'Smelted ore fueling smithies, plowshares, and steel-clad knights.',
+    description: 'Smelted ore fueling smithies, railways, and steel-clad armies.',
   },
   {
     id: 'stone',
@@ -129,7 +129,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#a8a299',
     icon: 'mountain',
-    description: 'Quarried limestone and marble for cathedrals, bridges, and keeps.',
+    description: 'Quarried limestone, granite, and marble for cathedrals and bridges.',
   },
   {
     id: 'fur',
@@ -141,7 +141,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#9c7154',
     icon: 'paw-print',
-    description: 'Cozy sable, ermine, and beaver pelts traded down from Novgorod.',
+    description: 'Cozy sable, ermine, and beaver pelts from Novgorod, Siberia, and Canada.',
   },
   {
     id: 'horses',
@@ -153,7 +153,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#b06d42',
     icon: 'shield',
-    description: 'Swift steppe coursers and armored warhorses for noble cavalry.',
+    description: 'Swift steppe coursers and warhorses for noble and nomadic cavalry.',
   },
   {
     id: 'silk',
@@ -165,10 +165,46 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#d978a6',
     icon: 'ribbon',
-    description: 'Lustrous eastern threads woven in Bursa, Persia, and Italian cities.',
+    description: 'Lustrous eastern threads woven from Suzhou to Bursa and Lyon.',
+  },
+  {
+    id: 'coal',
+    name: 'Coal',
+    category: 'raw',
+    basePrice: 4.2,
+    minPrice: 1.8,
+    maxPrice: 12.0,
+    foodValue: 0,
+    color: '#464a52',
+    icon: 'flame',
+    description: 'Dense black seams powering steam locomotives, blast furnaces, and mills.',
+  },
+  {
+    id: 'oil',
+    name: 'Petroleum',
+    category: 'raw',
+    basePrice: 6.8,
+    minPrice: 3.0,
+    maxPrice: 18.0,
+    foodValue: 0,
+    color: '#2c3038',
+    icon: 'droplet',
+    description: 'Liquid black gold fueling armor divisions, air wings, and global shipping.',
+  },
+  {
+    id: 'uranium',
+    name: 'Uranium',
+    category: 'raw',
+    basePrice: 11.5,
+    minPrice: 5.5,
+    maxPrice: 28.0,
+    foodValue: 0,
+    color: '#78e65c',
+    icon: 'zap',
+    description: 'Glowing heavy isotopes powering atomic reactors and deep-space probes.',
   },
 
-  // Manufactured (5)
+  // Manufactured (7: 5 Classic + Steel, Electronics)
   {
     id: 'cloth',
     name: 'Cloth',
@@ -179,7 +215,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#5c8fc9',
     icon: 'shirt',
-    description: 'Everyday woven woolens from bustling Flemish and Lombard looms.',
+    description: 'Everyday woven woolens and cottons from bustling guild and factory looms.',
   },
   {
     id: 'fine_cloth',
@@ -191,7 +227,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#8f5cb8',
     icon: 'crown',
-    description: 'Velvet, brocade, and dyed scarlet garments worn by royal courts.',
+    description: 'Velvet, brocade, and dyed scarlet garments prized by grand courts.',
   },
   {
     id: 'tools',
@@ -203,7 +239,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#8c96a6',
     icon: 'hammer',
-    description: 'Forged axes, saws, and plows multiplying workshop and farm output.',
+    description: 'Forged axes, saws, plows, and precision machine parts.',
   },
   {
     id: 'paper',
@@ -215,7 +251,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#f5ecd9',
     icon: 'scroll-text',
-    description: 'Crisp rag-paper sheets essential for ledgers, charters, and scholars.',
+    description: 'Crisp sheets essential for ledgers, charters, and scholarly codices.',
   },
   {
     id: 'glass',
@@ -227,10 +263,34 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#7ed4d9',
     icon: 'gem',
-    description: 'Murano crystal, stained cathedral panes, and delicate lenses.',
+    description: 'Murano crystal, cathedral panes, lenses, and optical fibers.',
+  },
+  {
+    id: 'steel',
+    name: 'Steel',
+    category: 'manufactured',
+    basePrice: 7.4,
+    minPrice: 3.5,
+    maxPrice: 19.0,
+    foodValue: 0,
+    color: '#91a4b8',
+    icon: 'shield',
+    description: 'Refined Bessemer alloy forming dreadnought hulls, skyscrapers, and gantries.',
+  },
+  {
+    id: 'electronics',
+    name: 'Electronics',
+    category: 'manufactured',
+    basePrice: 10.5,
+    minPrice: 4.8,
+    maxPrice: 26.0,
+    foodValue: 0,
+    color: '#4ea3f0',
+    icon: 'cpu',
+    description: 'Silicon microchips, sensors, and neural accelerators powering modern states.',
   },
 
-  // Luxury (2)
+  // Luxury (4: 2 Classic + Fusion Fuel, Quantum Cores)
   {
     id: 'spices',
     name: 'Spices',
@@ -241,7 +301,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#d9693b',
     icon: 'flame',
-    description: 'Pepper, cinnamon, and cloves carried by caravan to Alexandria and Cairo.',
+    description: 'Pepper, cinnamon, and cloves carried from Spice Islands and India.',
   },
   {
     id: 'books',
@@ -255,6 +315,30 @@ export const GOODS_LIST: GoodDef[] = [
     icon: 'book-open',
     description: 'Illuminated manuscripts and printed tomes spreading literacy and ideas.',
   },
+  {
+    id: 'fusion_fuel',
+    name: 'Fusion Fuel',
+    category: 'luxury',
+    basePrice: 14.5,
+    minPrice: 7.0,
+    maxPrice: 36.0,
+    foodValue: 0,
+    color: '#5ce6e6',
+    icon: 'sun',
+    description: 'Helium-3 and deuterium plasma canisters lighting orbital thrusters.',
+  },
+  {
+    id: 'quantum_cores',
+    name: 'Quantum Cores',
+    category: 'luxury',
+    basePrice: 19.0,
+    minPrice: 9.5,
+    maxPrice: 48.0,
+    foodValue: 0,
+    color: '#b078ff',
+    icon: 'sparkles',
+    description: 'Crystalline photonic processors unlocking AGI and Dyson-scale compute.',
+  },
 
   // Military (2)
   {
@@ -267,7 +351,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#c4524c',
     icon: 'swords',
-    description: 'Swords, halberds, plate armor, and early bronze bombards.',
+    description: 'Swords, bombards, rifles, and orbital defense munitions.',
   },
   {
     id: 'naval_supplies',
@@ -279,7 +363,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#4f7ea8',
     icon: 'anchor',
-    description: 'Tar, hemp rigging, canvas sails, and seasoned masts for proud fleets.',
+    description: 'Tar, rigging, canvas sails, and composite hull plates for grand fleets.',
   },
 
   // Currency (2)
@@ -293,7 +377,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#f2bf38',
     icon: 'coins',
-    description: 'Gleaming nuggets and florins minted directly into the royal treasury.',
+    description: 'Gleaming nuggets and bullion minted from Mali to Peru directly into vaults.',
   },
   {
     id: 'silver',
@@ -305,7 +389,7 @@ export const GOODS_LIST: GoodDef[] = [
     foodValue: 0,
     color: '#cfd6e0',
     icon: 'circle-dollar-sign',
-    description: 'Bohemian and Tyrolean silver veins powering trade coinage across Europe.',
+    description: 'Bohemian, Mexican, and Potosí silver powering coinage worldwide.',
   },
 ];
 
@@ -314,7 +398,7 @@ export const GOODS: Record<string, GoodDef> = Object.fromEntries(
 );
 
 // ----------------------------------------------------------------------------
-// 24 Authentic EU5 Buildings with Pop Employment & Input->Output Recipes
+// 33 Buildings (25 Classic EU5 + 8 Industrial / Modern / Space / Singularity)
 // ----------------------------------------------------------------------------
 export const BUILDINGS_LIST: BuildingDef[] = [
   // Economy
@@ -389,7 +473,7 @@ export const BUILDINGS_LIST: BuildingDef[] = [
     description: 'Florin vaults financing continental trade routes and noble credit.',
   },
 
-  // Production
+  // Production (Classic)
   {
     id: 'granary',
     name: 'Granary',
@@ -741,7 +825,7 @@ export const BUILDINGS_LIST: BuildingDef[] = [
     modifiers: { diseaseResistance: 0.25, prosperityGrowth: 0.12 },
     icon: 'heart-pulse',
     dioramaProp: 'town',
-    description: 'Herbalists and infirmaries shield townsfolk from Black Death waves.',
+    description: 'Herbalists and infirmaries shield townsfolk from plague and pandemic waves.',
   },
 
   // Infrastructure
@@ -761,6 +845,152 @@ export const BUILDINGS_LIST: BuildingDef[] = [
     icon: 'route',
     description: 'Waystations and cobbled roads speeding couriers, proximity, and wagons.',
   },
+
+  // ==================== MODERN, SPACE & SINGULARITY BUILDINGS (8) ====================
+  {
+    id: 'factory',
+    name: 'Industrial Factory',
+    category: 'production',
+    cost: 220,
+    buildDays: 210,
+    maintenance: 1.2,
+    maxLevel: 4,
+    requiredAdvanceId: 'bessemer_steel',
+    employmentClass: 'laborers',
+    employmentSize: 650,
+    inputs: { iron: 2.0, coal: 1.8 },
+    outputs: { steel: 2.8, tools: 1.2 },
+    modifiers: { rgoOutput: 0.22, localTax: 0.2, prosperityGrowth: 0.25 },
+    icon: 'factory',
+    dioramaProp: 'town',
+    description: 'Puffing smokestacks and assembly lines turning coal and iron into steel.',
+  },
+  {
+    id: 'power_plant',
+    name: 'Power Plant',
+    category: 'infrastructure',
+    cost: 260,
+    buildDays: 240,
+    maintenance: 1.4,
+    maxLevel: 3,
+    requiredAdvanceId: 'national_power_grids',
+    employmentClass: 'laborers',
+    employmentSize: 420,
+    inputs: { coal: 1.2, oil: 0.8 },
+    outputs: { electronics: 0.8 },
+    modifiers: { rgoOutput: 0.25, prosperityGrowth: 0.3, controlTarget: 10 },
+    icon: 'zap',
+    dioramaProp: 'windmill',
+    description: 'Humming turbines electrify entire provinces, supercharging factories and cities.',
+  },
+  {
+    id: 'airport',
+    name: 'International Airport',
+    category: 'infrastructure',
+    cost: 310,
+    buildDays: 250,
+    maintenance: 1.8,
+    maxLevel: 3,
+    requiredAdvanceId: 'jet_aviation',
+    employmentClass: 'burghers',
+    employmentSize: 480,
+    inputs: { oil: 1.5, steel: 0.8 },
+    outputs: {},
+    modifiers: { tradeCapacity: 14, proximityCostReduction: 0.35, controlTarget: 12 },
+    icon: 'plane',
+    dioramaProp: 'port',
+    description: 'Gleaming runways connect distant continents in hours, erasing distance penalties.',
+  },
+  {
+    id: 'research_lab',
+    name: 'National Research Lab',
+    category: 'culture',
+    cost: 340,
+    buildDays: 260,
+    maintenance: 2.1,
+    maxLevel: 3,
+    requiredAdvanceId: 'semiconductor_fabs',
+    employmentClass: 'burghers',
+    employmentSize: 450,
+    inputs: { electronics: 1.4, glass: 0.8 },
+    outputs: { quantum_cores: 0.4 },
+    modifiers: { researchSpeed: 0.28, literacyGrowth: 0.9, prosperityGrowth: 0.25 },
+    icon: 'flask-conical',
+    dioramaProp: 'cathedral',
+    description: 'Clean-room scientists unlock nuclear fusion, photonic chips, and orbital drives.',
+  },
+  {
+    id: 'launchpad',
+    name: 'Orbital Launchpad',
+    category: 'naval',
+    cost: 480,
+    buildDays: 320,
+    maintenance: 2.8,
+    maxLevel: 2,
+    requiredAdvanceId: 'orbital_colonization',
+    employmentClass: 'burghers',
+    employmentSize: 600,
+    inputs: { steel: 2.0, oil: 1.6, electronics: 1.2 },
+    outputs: { fusion_fuel: 1.0 },
+    modifiers: { tradeCapacity: 16, researchSpeed: 0.18, maritimePresence: 30 },
+    icon: 'rocket',
+    dioramaProp: 'castle',
+    description: 'Reusable rocket gantries lifting starship hulls and colonists into Solaris orbit.',
+  },
+  {
+    id: 'data_center',
+    name: 'Hyperscale Data Center',
+    category: 'economy',
+    cost: 420,
+    buildDays: 260,
+    maintenance: 2.5,
+    maxLevel: 3,
+    requiredAdvanceId: 'global_fiber_net',
+    employmentClass: 'burghers',
+    employmentSize: 420,
+    inputs: { electronics: 2.2 },
+    outputs: { quantum_cores: 0.9 },
+    modifiers: { localTax: 0.3, tradeCapacity: 18, researchSpeed: 0.25, controlTarget: 16 },
+    icon: 'cpu',
+    dioramaProp: 'town',
+    description: 'Humming server halls multiplying realm Compute, trade optimization, and AI speed.',
+  },
+  {
+    id: 'orbital_elevator',
+    name: 'Orbital Space Elevator',
+    category: 'infrastructure',
+    cost: 760,
+    buildDays: 380,
+    maintenance: 3.5,
+    maxLevel: 1,
+    requiredAdvanceId: 'dyson_swarms',
+    employmentClass: 'burghers',
+    employmentSize: 800,
+    inputs: { steel: 2.5, quantum_cores: 0.8 },
+    outputs: { fusion_fuel: 2.2 },
+    modifiers: { tradeCapacity: 32, proximityCostReduction: 0.5, controlTarget: 24, prosperityGrowth: 0.5 },
+    icon: 'arrow-up-circle',
+    dioramaProp: 'cathedral',
+    description: 'A carbon-nanotube skyhook anchoring planetary trade directly to Solaris stations.',
+  },
+  {
+    id: 'agi_sanctum',
+    name: 'AGI Compute Sanctum',
+    category: 'government',
+    cost: 950,
+    buildDays: 400,
+    maintenance: 4.5,
+    maxLevel: 1,
+    requiredAdvanceId: 'artificial_general_intelligence',
+    employmentClass: 'burghers',
+    employmentSize: 600,
+    inputs: { quantum_cores: 1.8, fusion_fuel: 1.4 },
+    outputs: {},
+    modifiers: { researchSpeed: 0.65, controlTarget: 35, localTax: 0.45, prosperityGrowth: 0.65 },
+    icon: 'sparkles',
+    dioramaProp: 'cathedral',
+    description: 'Luminous crystalline mind-vault guiding the realm toward the Universal Singularity.',
+  },
 ];
 
 export const BUILDINGS: Record<string, BuildingDef> = Object.fromEntries(
@@ -768,7 +998,7 @@ export const BUILDINGS: Record<string, BuildingDef> = Object.fromEntries(
 );
 
 // ----------------------------------------------------------------------------
-// 14 Starting 1337 Markets
+// 26 Global Markets Across All 6 Continents
 // ----------------------------------------------------------------------------
 export interface MarketSeedDef {
   id: string;
@@ -778,6 +1008,7 @@ export interface MarketSeedDef {
 }
 
 export const MARKET_SEEDS: MarketSeedDef[] = [
+  // Europe (10)
   { id: 'mkt_london', name: 'London Market', centerLocationId: 'london', color: '#e66c6c' },
   { id: 'mkt_paris', name: 'Paris Market', centerLocationId: 'paris', color: '#5c8ce6' },
   { id: 'mkt_bruges', name: 'Bruges Market', centerLocationId: 'bruges', color: '#e6b24c' },
@@ -787,11 +1018,27 @@ export const MARKET_SEEDS: MarketSeedDef[] = [
   { id: 'mkt_lubeck', name: 'Lübeck Market', centerLocationId: 'lubeck', color: '#78b863' },
   { id: 'mkt_prague', name: 'Prague Market', centerLocationId: 'prague', color: '#c4965a' },
   { id: 'mkt_krakow', name: 'Kraków Market', centerLocationId: 'krakow', color: '#d95f76' },
-  { id: 'mkt_constantinople', name: 'Constantinople Market', centerLocationId: 'constantinople', color: '#a86bd4' },
-  { id: 'mkt_alexandria', name: 'Alexandria Market', centerLocationId: 'alexandria', color: '#d4b84c' },
-  { id: 'mkt_tunis', name: 'Tunis Market', centerLocationId: 'tunis', color: '#c4834b' },
   { id: 'mkt_novgorod', name: 'Novgorod Market', centerLocationId: 'novgorod', color: '#6b9ed4' },
+  // Near East & Steppe (4)
+  { id: 'mkt_constantinople', name: 'Constantinople Market', centerLocationId: 'constantinople', color: '#a86bd4' },
   { id: 'mkt_sarai', name: 'Sarai Market', centerLocationId: 'sarai', color: '#b8945e' },
+  { id: 'mkt_baghdad', name: 'Baghdad Market', centerLocationId: 'baghdad', color: '#5cb894' },
+  { id: 'mkt_alexandria', name: 'Alexandria Market', centerLocationId: 'alexandria', color: '#d4b84c' },
+  // Africa (4)
+  { id: 'mkt_tunis', name: 'Tunis Market', centerLocationId: 'tunis', color: '#c4834b' },
+  { id: 'mkt_timbuktu', name: 'Timbuktu Market', centerLocationId: 'timbuktu', color: '#e6a83b' },
+  { id: 'mkt_kilwa', name: 'Kilwa Market', centerLocationId: 'kilwa', color: '#4ca6a8' },
+  { id: 'mkt_cape', name: 'Cape Market', centerLocationId: 'cape_town', color: '#78b878' },
+  // Asia (4)
+  { id: 'mkt_delhi', name: 'Delhi Market', centerLocationId: 'delhi', color: '#d97852' },
+  { id: 'mkt_beijing', name: 'Beijing Market', centerLocationId: 'beijing', color: '#e65c5c' },
+  { id: 'mkt_kyoto', name: 'Kyoto Market', centerLocationId: 'kyoto', color: '#e08ca8' },
+  { id: 'mkt_malacca', name: 'Malacca Market', centerLocationId: 'malacca', color: '#4cb888' },
+  // Americas & Oceania (4)
+  { id: 'mkt_new_york', name: 'Atlantic Americas Market', centerLocationId: 'new_york', color: '#528cd9' },
+  { id: 'mkt_mexico', name: 'Tenochtitlan Market', centerLocationId: 'tenochtitlan', color: '#63b86c' },
+  { id: 'mkt_cusco', name: 'Andes Market', centerLocationId: 'cusco', color: '#d9b04c' },
+  { id: 'mkt_sydney', name: 'Pacific Oceania Market', centerLocationId: 'sydney', color: '#4eb8d9' },
 ];
 
 export function createInitialMarkets(): Record<string, Market> {
@@ -832,158 +1079,16 @@ export function createInitialMarkets(): Record<string, Market> {
 }
 
 export const INITIAL_TRADE_ROUTES: TradeRoute[] = [
-  {
-    id: 'tr_eng_bruges_wool',
-    ownerCountryId: 'england',
-    fromMarketId: 'mkt_london',
-    toMarketId: 'mkt_bruges',
-    goodId: 'wool',
-    volume: 6,
-    capacityUsed: 3,
-    profitPerMonth: 4.8,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_flanders_paris_cloth',
-    ownerCountryId: 'flanders',
-    fromMarketId: 'mkt_bruges',
-    toMarketId: 'mkt_paris',
-    goodId: 'cloth',
-    volume: 5,
-    capacityUsed: 2.5,
-    profitPerMonth: 5.2,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_france_london_wine',
-    ownerCountryId: 'france',
-    fromMarketId: 'mkt_paris',
-    toMarketId: 'mkt_london',
-    goodId: 'wine',
-    volume: 5,
-    capacityUsed: 2.5,
-    profitPerMonth: 4.4,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_venice_alexandria_spices',
-    ownerCountryId: 'venice',
-    fromMarketId: 'mkt_alexandria',
-    toMarketId: 'mkt_venice',
-    goodId: 'spices',
-    volume: 7,
-    capacityUsed: 4,
-    profitPerMonth: 9.5,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_venice_prague_glass',
-    ownerCountryId: 'venice',
-    fromMarketId: 'mkt_venice',
-    toMarketId: 'mkt_prague',
-    goodId: 'glass',
-    volume: 4,
-    capacityUsed: 2,
-    profitPerMonth: 4.6,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_genoa_const_silk',
-    ownerCountryId: 'genoa',
-    fromMarketId: 'mkt_constantinople',
-    toMarketId: 'mkt_genoa',
-    goodId: 'silk',
-    volume: 6,
-    capacityUsed: 3.5,
-    profitPerMonth: 8.2,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_hansa_novgorod_fur',
-    ownerCountryId: 'hanseatic_league',
-    fromMarketId: 'mkt_novgorod',
-    toMarketId: 'mkt_lubeck',
-    goodId: 'fur',
-    volume: 6,
-    capacityUsed: 3.5,
-    profitPerMonth: 6.8,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_hansa_bruges_timber',
-    ownerCountryId: 'hanseatic_league',
-    fromMarketId: 'mkt_lubeck',
-    toMarketId: 'mkt_bruges',
-    goodId: 'timber',
-    volume: 5,
-    capacityUsed: 2.5,
-    profitPerMonth: 3.9,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_castile_genoa_wool',
-    ownerCountryId: 'castile',
-    fromMarketId: 'mkt_sevilla',
-    toMarketId: 'mkt_genoa',
-    goodId: 'wool',
-    volume: 5,
-    capacityUsed: 2.5,
-    profitPerMonth: 4.2,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_bohemia_venice_silver',
-    ownerCountryId: 'bohemia',
-    fromMarketId: 'mkt_prague',
-    toMarketId: 'mkt_venice',
-    goodId: 'silver',
-    volume: 4,
-    capacityUsed: 2,
-    profitPerMonth: 6.4,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_poland_lubeck_wheat',
-    ownerCountryId: 'poland',
-    fromMarketId: 'mkt_krakow',
-    toMarketId: 'mkt_lubeck',
-    goodId: 'wheat',
-    volume: 6,
-    capacityUsed: 3,
-    profitPerMonth: 3.5,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_mamluks_const_spices',
-    ownerCountryId: 'mamluks',
-    fromMarketId: 'mkt_alexandria',
-    toMarketId: 'mkt_constantinople',
-    goodId: 'spices',
-    volume: 6,
-    capacityUsed: 3,
-    profitPerMonth: 7.4,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_tunis_genoa_olives',
-    ownerCountryId: 'tunis',
-    fromMarketId: 'mkt_tunis',
-    toMarketId: 'mkt_genoa',
-    goodId: 'olives',
-    volume: 5,
-    capacityUsed: 2.5,
-    profitPerMonth: 3.6,
-    isAutomated: true,
-  },
-  {
-    id: 'tr_horde_const_horses',
-    ownerCountryId: 'golden_horde',
-    fromMarketId: 'mkt_sarai',
-    toMarketId: 'mkt_constantinople',
-    goodId: 'horses',
-    volume: 4,
-    capacityUsed: 2.5,
-    profitPerMonth: 4.5,
-    isAutomated: true,
-  },
+  { id: 'tr_eng_bruges_wool', ownerCountryId: 'england', fromMarketId: 'mkt_london', toMarketId: 'mkt_bruges', goodId: 'wool', volume: 6, capacityUsed: 3, profitPerMonth: 4.8, isAutomated: true },
+  { id: 'tr_france_london_wine', ownerCountryId: 'france', fromMarketId: 'mkt_paris', toMarketId: 'mkt_london', goodId: 'wine', volume: 5, capacityUsed: 2.5, profitPerMonth: 4.4, isAutomated: true },
+  { id: 'tr_venice_alexandria_spices', ownerCountryId: 'venice', fromMarketId: 'mkt_alexandria', toMarketId: 'mkt_venice', goodId: 'spices', volume: 7, capacityUsed: 4, profitPerMonth: 9.5, isAutomated: true },
+  { id: 'tr_genoa_const_silk', ownerCountryId: 'genoa', fromMarketId: 'mkt_constantinople', toMarketId: 'mkt_genoa', goodId: 'silk', volume: 6, capacityUsed: 3.5, profitPerMonth: 8.2, isAutomated: true },
+  { id: 'tr_hansa_novgorod_fur', ownerCountryId: 'hanseatic_league', fromMarketId: 'mkt_novgorod', toMarketId: 'mkt_lubeck', goodId: 'fur', volume: 6, capacityUsed: 3.5, profitPerMonth: 6.8, isAutomated: true },
+  { id: 'tr_castile_genoa_wool', ownerCountryId: 'castile', fromMarketId: 'mkt_sevilla', toMarketId: 'mkt_genoa', goodId: 'wool', volume: 5, capacityUsed: 2.5, profitPerMonth: 4.2, isAutomated: true },
+  { id: 'tr_mamluks_const_spices', ownerCountryId: 'mamluks', fromMarketId: 'mkt_alexandria', toMarketId: 'mkt_constantinople', goodId: 'spices', volume: 6, capacityUsed: 3, profitPerMonth: 7.4, isAutomated: true },
+  { id: 'tr_mali_tunis_gold', ownerCountryId: 'mali', fromMarketId: 'mkt_timbuktu', toMarketId: 'mkt_tunis', goodId: 'gold', volume: 5, capacityUsed: 3, profitPerMonth: 9.2, isAutomated: true },
+  { id: 'tr_delhi_baghdad_spices', ownerCountryId: 'delhi', fromMarketId: 'mkt_delhi', toMarketId: 'mkt_baghdad', goodId: 'spices', volume: 6, capacityUsed: 3, profitPerMonth: 7.6, isAutomated: true },
+  { id: 'tr_yuan_malacca_silk', ownerCountryId: 'yuan', fromMarketId: 'mkt_beijing', toMarketId: 'mkt_malacca', goodId: 'silk', volume: 7, capacityUsed: 3.5, profitPerMonth: 8.9, isAutomated: true },
+  { id: 'tr_japan_beijing_silver', ownerCountryId: 'japan', fromMarketId: 'mkt_kyoto', toMarketId: 'mkt_beijing', goodId: 'silver', volume: 4, capacityUsed: 2, profitPerMonth: 6.1, isAutomated: true },
+  { id: 'tr_kilwa_delhi_gold', ownerCountryId: 'kilwa', fromMarketId: 'mkt_kilwa', toMarketId: 'mkt_delhi', goodId: 'gold', volume: 4, capacityUsed: 2.5, profitPerMonth: 7.2, isAutomated: true },
 ];

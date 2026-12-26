@@ -1,10 +1,11 @@
 // ============================================================================
-// CameraController — Smooth Critically-Damped Diorama + Grand Strategy Camera
-// Bird's-eye parchment view zoomed out -> Cozy tabletop diorama tilt zoomed in!
+// CameraController — Smooth Critically-Damped Global Earth + Space Camera
+// Supports full 360x160 Earth (all 6 continents!) AND Solaris Space View!
 // ============================================================================
 
 import * as THREE from 'three';
 import { MAP_BOUNDS } from '../shared/constants';
+import type { ViewLayer } from '../shared/types';
 
 export interface CameraState {
   targetX: number;
@@ -17,17 +18,23 @@ export class CameraController {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly domElement: HTMLElement;
 
-  // Desired vs current smoothed state
-  private desiredTarget = new THREE.Vector3(-4, 0, -4); // Centered over Europe
-  private currentTarget = new THREE.Vector3(-4, 0, -4);
-  private desiredDistance = 74;
-  private currentDistance = 74;
+  private viewLayer: ViewLayer = 'earth';
+
+  // Default Earth view centered nicely over Europe/Med/North Africa (x=lon, z=-lat)
+  private desiredTarget = new THREE.Vector3(10, 0, -40);
+  private currentTarget = new THREE.Vector3(10, 0, -40);
+  private desiredDistance = 88;
+  private currentDistance = 88;
   private desiredYaw = 0;
   private currentYaw = 0;
 
-  // Limits
-  private readonly minDistance = 16;
-  private readonly maxDistance = 128;
+  // Saved camera states when switching between Earth <-> Space
+  private savedEarthState: CameraState = { targetX: 10, targetZ: -40, distance: 88, yaw: 0 };
+  private savedSpaceState: CameraState = { targetX: 0, targetZ: 0, distance: 120, yaw: 0 };
+
+  // Dynamic zoom limits per view layer
+  private minDistance = 14;
+  private maxDistance = 285;
 
   // Drag & input tracking
   private isDragging = false;
@@ -59,14 +66,56 @@ export class CameraController {
     this.bindEvents();
   }
 
+  public setViewLayer(layer: ViewLayer): void {
+    if (this.viewLayer === layer) return;
+
+    // Save outgoing view state
+    if (this.viewLayer === 'earth') {
+      this.savedEarthState = {
+        targetX: this.desiredTarget.x,
+        targetZ: this.desiredTarget.z,
+        distance: this.desiredDistance,
+        yaw: this.desiredYaw,
+      };
+    } else {
+      this.savedSpaceState = {
+        targetX: this.desiredTarget.x,
+        targetZ: this.desiredTarget.z,
+        distance: this.desiredDistance,
+        yaw: this.desiredYaw,
+      };
+    }
+
+    this.viewLayer = layer;
+
+    if (layer === 'space') {
+      this.minDistance = 26;
+      this.maxDistance = 240;
+      this.desiredTarget.set(this.savedSpaceState.targetX, 0, this.savedSpaceState.targetZ);
+      this.desiredDistance = this.savedSpaceState.distance;
+      this.desiredYaw = this.savedSpaceState.yaw;
+      // Snap halfway for crisp transition without disorienting long travel from Earth coords
+      this.currentTarget.lerp(this.desiredTarget, 0.85);
+      this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, this.desiredDistance, 0.85);
+    } else {
+      this.minDistance = 14;
+      this.maxDistance = 285;
+      this.desiredTarget.set(this.savedEarthState.targetX, 0, this.savedEarthState.targetZ);
+      this.desiredDistance = this.savedEarthState.distance;
+      this.desiredYaw = this.savedEarthState.yaw;
+      this.currentTarget.lerp(this.desiredTarget, 0.85);
+      this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, this.desiredDistance, 0.85);
+    }
+    this.applyCameraTransform();
+  }
+
   public getDistance(): number {
     return this.currentDistance;
   }
 
   public getZoomFraction(): number {
-    // 0 = closest diorama zoom, 1 = farthest grand strategy zoom
     return THREE.MathUtils.clamp(
-      (this.currentDistance - this.minDistance) / (this.maxDistance - this.minDistance),
+      (this.currentDistance - this.minDistance) / Math.max(1, this.maxDistance - this.minDistance),
       0,
       1
     );
@@ -77,17 +126,28 @@ export class CameraController {
   }
 
   public focusOn(x: number, z: number, distance?: number): void {
-    this.desiredTarget.x = THREE.MathUtils.clamp(x, MAP_BOUNDS.minX + 6, MAP_BOUNDS.maxX - 6);
-    this.desiredTarget.z = THREE.MathUtils.clamp(z, MAP_BOUNDS.minZ + 6, MAP_BOUNDS.maxZ - 6);
+    if (this.viewLayer === 'space') {
+      this.desiredTarget.x = THREE.MathUtils.clamp(x, -160, 160);
+      this.desiredTarget.z = THREE.MathUtils.clamp(z, -120, 120);
+    } else {
+      this.desiredTarget.x = THREE.MathUtils.clamp(x, MAP_BOUNDS.minX + 6, MAP_BOUNDS.maxX - 6);
+      this.desiredTarget.z = THREE.MathUtils.clamp(z, MAP_BOUNDS.minZ + 6, MAP_BOUNDS.maxZ - 6);
+    }
     if (distance !== undefined) {
       this.desiredDistance = THREE.MathUtils.clamp(distance, this.minDistance, this.maxDistance);
     }
   }
 
   public reset(): void {
-    this.desiredTarget.set(-4, 0, -4);
-    this.desiredDistance = 76;
-    this.desiredYaw = 0;
+    if (this.viewLayer === 'space') {
+      this.desiredTarget.set(0, 0, 0);
+      this.desiredDistance = 120;
+      this.desiredYaw = 0;
+    } else {
+      this.desiredTarget.set(10, 0, -28);
+      this.desiredDistance = 155;
+      this.desiredYaw = 0;
+    }
   }
 
   public setEdgeScrollEnabled(enabled: boolean): void {
@@ -97,19 +157,15 @@ export class CameraController {
   public update(dt: number): void {
     const clampedDt = Math.min(dt, 0.05);
 
-    // 1. WASD / Arrow keyboard panning & Q/E subtle diorama rotation
     let moveX = 0;
     let moveZ = 0;
     if (this.keysDown.has('KeyW') || this.keysDown.has('ArrowUp')) moveZ -= 1;
     if (this.keysDown.has('KeyS') || this.keysDown.has('ArrowDown')) moveZ += 1;
     if (this.keysDown.has('KeyA') || this.keysDown.has('ArrowLeft')) moveX -= 1;
     if (this.keysDown.has('KeyD') || this.keysDown.has('ArrowRight')) moveX += 1;
-    if (this.keysDown.has('KeyQ')) this.desiredYaw -= clampedDt * 1.15;
-    if (this.keysDown.has('KeyE')) this.desiredYaw += clampedDt * 1.15;
 
-    // 2. Subtle edge-scroll (only when mouse is actively inside the canvas near borders)
     if (this.edgeScrollEnabled && this.pointerInside && !this.isDragging) {
-      const margin = 0.94;
+      const margin = 0.95;
       if (this.pointerNdcX < -margin) moveX -= (-this.pointerNdcX - margin) / (1 - margin);
       if (this.pointerNdcX > margin) moveX += (this.pointerNdcX - margin) / (1 - margin);
       if (this.pointerNdcY > margin) moveZ -= (this.pointerNdcY - margin) / (1 - margin);
@@ -122,7 +178,7 @@ export class CameraController {
       const nx = (moveX / len) * scale;
       const nz = (moveZ / len) * scale;
 
-      const panSpeed = (22 + this.currentDistance * 0.72) * clampedDt;
+      const panSpeed = (24 + this.currentDistance * 0.78) * clampedDt;
       const cosY = Math.cos(this.currentYaw);
       const sinY = Math.sin(this.currentYaw);
 
@@ -130,24 +186,26 @@ export class CameraController {
       this.desiredTarget.z += (nx * sinY + nz * cosY) * panSpeed;
     }
 
-    // Clamp yaw gently so the map always remains readable north-up-ish
-    this.desiredYaw = THREE.MathUtils.clamp(this.desiredYaw, -0.58, 0.58);
+    this.desiredYaw = THREE.MathUtils.clamp(this.desiredYaw, -0.62, 0.62);
 
-    // Clamp target within MAP_BOUNDS with dynamic padding
-    const padX = Math.max(4, 18 - this.currentDistance * 0.1);
-    const padZ = Math.max(4, 12 - this.currentDistance * 0.08);
-    this.desiredTarget.x = THREE.MathUtils.clamp(
-      this.desiredTarget.x,
-      MAP_BOUNDS.minX + padX,
-      MAP_BOUNDS.maxX - padX
-    );
-    this.desiredTarget.z = THREE.MathUtils.clamp(
-      this.desiredTarget.z,
-      MAP_BOUNDS.minZ + padZ,
-      MAP_BOUNDS.maxZ - padZ
-    );
+    if (this.viewLayer === 'space') {
+      this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -170, 170);
+      this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -130, 130);
+    } else {
+      const padX = Math.max(4, 18 - this.currentDistance * 0.05);
+      const padZ = Math.max(4, 12 - this.currentDistance * 0.04);
+      this.desiredTarget.x = THREE.MathUtils.clamp(
+        this.desiredTarget.x,
+        MAP_BOUNDS.minX + padX,
+        MAP_BOUNDS.maxX - padX
+      );
+      this.desiredTarget.z = THREE.MathUtils.clamp(
+        this.desiredTarget.z,
+        MAP_BOUNDS.minZ + padZ,
+        MAP_BOUNDS.maxZ - padZ
+      );
+    }
 
-    // Exponential damping for buttery 60fps feel
     const smooth = 1 - Math.exp(-11 * clampedDt);
     this.currentTarget.lerp(this.desiredTarget, smooth);
     this.currentDistance = THREE.MathUtils.lerp(this.currentDistance, this.desiredDistance, smooth);
@@ -157,12 +215,12 @@ export class CameraController {
   }
 
   private applyCameraTransform(): void {
-    // Zoom-dependent tilt:
-    // Close diorama zoom (zoomFrac = 0) -> cozy 42° pitch
-    // Far grand-strategy zoom (zoomFrac = 1) -> crisp 73° near-bird's-eye map
     const zoomFrac = this.getZoomFraction();
     const eased = zoomFrac * zoomFrac * (3 - 2 * zoomFrac);
-    const pitchDeg = THREE.MathUtils.lerp(42, 73, eased);
+    const pitchDeg =
+      this.viewLayer === 'space'
+        ? THREE.MathUtils.lerp(36, 62, eased)
+        : THREE.MathUtils.lerp(42, 76, eased);
     const pitchRad = THREE.MathUtils.degToRad(pitchDeg);
 
     const horizDist = Math.cos(pitchRad) * this.currentDistance;
@@ -190,7 +248,6 @@ export class CameraController {
   }
 
   private onPointerDown = (e: PointerEvent): void => {
-    // Left button (0) or Middle button (1) pans; right button (2) reserved for move orders
     if (e.button !== 0 && e.button !== 1) return;
     this.isDragging = true;
     this.dragButton = e.button;
@@ -220,10 +277,8 @@ export class CameraController {
       const dy = e.clientY - this.lastPointerY;
 
       if (this.dragButton === 1 && e.shiftKey) {
-        // Shift + Middle drag rotates gently
         this.desiredYaw -= dx * 0.005;
       } else {
-        // Pan proportional to camera height so cursor sticks cleanly to the map
         const panFactor = this.currentDistance * 0.00145;
         const cosY = Math.cos(this.currentYaw);
         const sinY = Math.sin(this.currentYaw);
@@ -268,7 +323,6 @@ export class CameraController {
       this.maxDistance
     );
 
-    // Zoom smoothly toward cursor point on the map
     if (before && Math.abs(this.desiredDistance - prevDist) > 0.05) {
       const pull = (1 - this.desiredDistance / prevDist) * 0.42;
       this.desiredTarget.x += (before.x - this.desiredTarget.x) * pull;

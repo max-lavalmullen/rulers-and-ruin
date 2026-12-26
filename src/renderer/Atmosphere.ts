@@ -1,11 +1,11 @@
 // ============================================================================
-// Atmosphere — Storybook Golden-Hour Lighting, Drifting Fluffy Low-Poly Clouds
-// & Seasonal Weather Particles (Spring Blossoms, Autumn Leaves, Winter Snow)
+// Atmosphere — Global Storybook Golden-Hour Lighting, Drifting Fluffy Clouds,
+// Seasonal Weather Particles & Earth <-> Cosmic Space Backdrop Switching
 // ============================================================================
 
 import * as THREE from 'three';
 import { MAP_BOUNDS } from '../shared/constants';
-import type { Season } from '../shared/types';
+import type { Season, ViewLayer } from '../shared/types';
 import { createCuteToonMaterial, createRng } from './ToonMaterials';
 
 interface CloudActor {
@@ -33,37 +33,38 @@ export class Atmosphere {
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly fillLight: THREE.DirectionalLight;
 
+  private readonly earthAtmosphereGroup = new THREE.Group();
   private readonly clouds: CloudActor[] = [];
   private readonly cloudMaterial: THREE.MeshToonMaterial;
 
-  // Seasonal particles (instanced tiny floating petals / leaves / snowflakes / sun motes)
   private readonly particleMesh: THREE.InstancedMesh;
   private readonly particleMaterial: THREE.MeshBasicMaterial;
   private readonly particles: WeatherParticle[] = [];
   private readonly dummy = new THREE.Object3D();
 
   private currentSeason: Season = 'spring';
+  private viewLayer: ViewLayer = 'earth';
   private readonly targetSunColor = new THREE.Color('#fff5dc');
-  private readonly targetSkyColor = new THREE.Color('#c8ecff');
+  private readonly targetSkyColor = new THREE.Color('#b8e4f7');
+  private readonly spaceBgColor = new THREE.Color('#090b1f');
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'Atmosphere';
 
-    // Warm sunlit sky background & subtle atmospheric horizon tint
     scene.background = new THREE.Color('#b8e4f7');
-    scene.fog = new THREE.Fog('#c8ebfa', 120, 260);
+    scene.fog = new THREE.Fog('#c8ebfa', 260, 620);
 
-    // 1. Golden-hour Storybook Key Sun Light with soft shadows
+    // 1. Golden-hour Storybook Key Sun Light covering full 360x160 Earth
     this.sunLight = new THREE.DirectionalLight('#fff5dc', 1.85);
-    this.sunLight.position.set(54, 78, 42);
+    this.sunLight.position.set(95, 130, 72);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
-    this.sunLight.shadow.camera.near = 15;
-    this.sunLight.shadow.camera.far = 210;
-    this.sunLight.shadow.camera.left = -92;
-    this.sunLight.shadow.camera.right = 92;
-    this.sunLight.shadow.camera.top = 64;
-    this.sunLight.shadow.camera.bottom = -64;
+    this.sunLight.shadow.camera.near = 20;
+    this.sunLight.shadow.camera.far = 380;
+    this.sunLight.shadow.camera.left = -195;
+    this.sunLight.shadow.camera.right = 195;
+    this.sunLight.shadow.camera.top = 100;
+    this.sunLight.shadow.camera.bottom = -100;
     this.sunLight.shadow.bias = -0.0005;
     this.group.add(this.sunLight);
 
@@ -71,28 +72,28 @@ export class Atmosphere {
     this.hemiLight = new THREE.HemisphereLight('#d6f1ff', '#f7dfb8', 1.08);
     this.group.add(this.hemiLight);
 
-    // 3. Soft Cool-Lavender Rim Fill Light so shadow sides stay pastel & cheerful
+    // 3. Soft Cool-Lavender Rim Fill Light so shadow sides stay cheerful & pastel
     this.fillLight = new THREE.DirectionalLight('#d8e6ff', 0.48);
-    this.fillLight.position.set(-55, 36, -42);
+    this.fillLight.position.set(-95, 60, -72);
     this.group.add(this.fillLight);
 
-    // 4. Drifting Fluffy Low-Poly Clouds casting gentle shadows on the diorama
+    // 4. Drifting Fluffy Low-Poly Clouds across all 6 continents
     this.cloudMaterial = createCuteToonMaterial('#ffffff', {
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.88,
       depthWrite: false,
     });
     this.buildFluffyClouds();
 
-    // 5. Seasonal Ambient Particles (120 gentle floating motes/petals/leaves/snowflakes)
-    const particleGeo = new THREE.IcosahedronGeometry(0.16, 0);
+    // 5. Seasonal Ambient Particles (200 petals / leaves / snowflakes / sun motes)
+    const particleGeo = new THREE.IcosahedronGeometry(0.18, 0);
     this.particleMaterial = new THREE.MeshBasicMaterial({
       color: '#ffd4e2',
       transparent: true,
       opacity: 0.78,
       depthWrite: false,
     });
-    const particleCount = 120;
+    const particleCount = 200;
     this.particleMesh = new THREE.InstancedMesh(particleGeo, this.particleMaterial, particleCount);
     this.particleMesh.frustumCulled = false;
 
@@ -100,16 +101,17 @@ export class Atmosphere {
     for (let i = 0; i < particleCount; i++) {
       this.particles.push({
         x: MAP_BOUNDS.minX + rng() * MAP_BOUNDS.width,
-        y: 1.8 + rng() * 14,
+        y: 2.0 + rng() * 16,
         z: MAP_BOUNDS.minZ + rng() * MAP_BOUNDS.height,
-        vx: 0.7 + rng() * 0.9,
+        vx: 0.85 + rng() * 1.1,
         vy: -(0.35 + rng() * 0.55),
         vz: (rng() - 0.5) * 0.5,
         phase: rng() * Math.PI * 2,
         scale: 0.65 + rng() * 0.75,
       });
     }
-    this.group.add(this.particleMesh);
+    this.earthAtmosphereGroup.add(this.particleMesh);
+    this.group.add(this.earthAtmosphereGroup);
     scene.add(this.group);
   }
 
@@ -117,44 +119,70 @@ export class Atmosphere {
     const rng = createRng(771337);
     const puffGeo = new THREE.IcosahedronGeometry(1, 1);
 
-    const cloudCount = 20;
+    const cloudCount = 30;
     for (let i = 0; i < cloudCount; i++) {
       const cloud = new THREE.Group();
       const puffCount = 4 + Math.floor(rng() * 3);
 
       for (let p = 0; p < puffCount; p++) {
         const mesh = new THREE.Mesh(puffGeo, this.cloudMaterial);
-        const radius = p === 0 ? 1.85 + rng() * 0.7 : 1.05 + rng() * 0.85;
-        const spread = p === 0 ? 0 : 1.5 + rng() * 1.6;
+        const radius = p === 0 ? 2.1 + rng() * 0.85 : 1.2 + rng() * 0.95;
+        const spread = p === 0 ? 0 : 1.7 + rng() * 1.9;
         const angle = (p / puffCount) * Math.PI * 2 + rng() * 0.5;
         mesh.position.set(
           Math.cos(angle) * spread,
-          (rng() - 0.35) * 0.55,
+          (rng() - 0.35) * 0.6,
           Math.sin(angle) * spread * 0.65
         );
-        mesh.scale.set(radius * 1.25, radius * 0.68, radius * 0.95);
+        mesh.scale.set(radius * 1.28, radius * 0.68, radius * 0.95);
         mesh.castShadow = true;
         mesh.receiveShadow = false;
         cloud.add(mesh);
       }
 
-      const overallScale = 1.0 + rng() * 0.85;
+      const overallScale = 1.1 + rng() * 0.95;
       cloud.scale.setScalar(overallScale);
 
-      const baseY = 12.5 + rng() * 6.5;
+      const baseY = 15.5 + rng() * 8.5;
       cloud.position.set(
-        MAP_BOUNDS.minX - 10 + rng() * (MAP_BOUNDS.width + 20),
+        MAP_BOUNDS.minX - 15 + rng() * (MAP_BOUNDS.width + 30),
         baseY,
-        MAP_BOUNDS.minZ + 6 + rng() * (MAP_BOUNDS.height - 12)
+        MAP_BOUNDS.minZ + 8 + rng() * (MAP_BOUNDS.height - 16)
       );
 
-      this.group.add(cloud);
+      this.earthAtmosphereGroup.add(cloud);
       this.clouds.push({
         group: cloud,
-        speed: 0.65 + rng() * 0.85,
+        speed: 0.85 + rng() * 1.15,
         baseY,
         phase: rng() * Math.PI * 2,
       });
+    }
+  }
+
+  public setViewLayer(layer: ViewLayer, scene: THREE.Scene): void {
+    if (this.viewLayer === layer) return;
+    this.viewLayer = layer;
+    this.earthAtmosphereGroup.visible = layer === 'earth';
+
+    if (layer === 'space') {
+      scene.background = this.spaceBgColor.clone();
+      scene.fog = new THREE.Fog('#0b0e28', 240, 680);
+      this.sunLight.intensity = 1.65;
+      this.hemiLight.color.set('#a8c8ff');
+      this.hemiLight.groundColor.set('#3d2c66');
+      this.hemiLight.intensity = 0.92;
+      this.fillLight.color.set('#d2b5ff');
+      this.fillLight.intensity = 0.65;
+    } else {
+      scene.background = this.targetSkyColor.clone();
+      scene.fog = new THREE.Fog(this.targetSkyColor.clone(), 260, 620);
+      this.sunLight.intensity = 1.85;
+      this.hemiLight.color.set('#d6f1ff');
+      this.hemiLight.groundColor.set('#f7dfb8');
+      this.hemiLight.intensity = 1.08;
+      this.fillLight.color.set('#d8e6ff');
+      this.fillLight.intensity = 0.48;
     }
   }
 
@@ -165,28 +193,31 @@ export class Atmosphere {
     if (season === 'spring') {
       this.targetSunColor.set('#fff5dc');
       this.targetSkyColor.set('#bfeaff');
-      this.particleMaterial.color.set('#ffc9dc'); // Cherry blossom petals!
+      this.particleMaterial.color.set('#ffc9dc');
       this.particleMaterial.opacity = 0.72;
     } else if (season === 'summer') {
       this.targetSunColor.set('#fff7d4');
       this.targetSkyColor.set('#a8e2ff');
-      this.particleMaterial.color.set('#fff2a6'); // Warm sunlit pollen/motes
+      this.particleMaterial.color.set('#fff2a6');
       this.particleMaterial.opacity = 0.45;
     } else if (season === 'autumn') {
       this.targetSunColor.set('#ffe2b8');
       this.targetSkyColor.set('#d4e8f5');
-      this.particleMaterial.color.set('#eb8846'); // Drifting autumn leaves
+      this.particleMaterial.color.set('#eb8846');
       this.particleMaterial.opacity = 0.76;
     } else {
       this.targetSunColor.set('#eef5ff');
       this.targetSkyColor.set('#d9ecf7');
-      this.particleMaterial.color.set('#ffffff'); // Soft winter snow!
+      this.particleMaterial.color.set('#ffffff');
       this.particleMaterial.opacity = 0.85;
     }
   }
 
   public update(elapsed: number, dt: number, zoomFraction: number, scene: THREE.Scene): void {
-    // Smooth seasonal lighting transition
+    if (this.viewLayer === 'space') {
+      return;
+    }
+
     const lerpRate = Math.min(1, dt * 2.2);
     this.sunLight.color.lerp(this.targetSunColor, lerpRate);
     if (scene.background instanceof THREE.Color) {
@@ -196,13 +227,15 @@ export class Atmosphere {
       scene.fog.color.lerp(this.targetSkyColor, lerpRate);
     }
 
-    // Fade clouds gently when zoomed very close so they never obstruct clicking cities
-    const cloudOpacity = THREE.MathUtils.clamp(THREE.MathUtils.mapLinear(zoomFraction, 0.05, 0.35, 0.22, 0.88), 0.18, 0.88);
+    const cloudOpacity = THREE.MathUtils.clamp(
+      THREE.MathUtils.mapLinear(zoomFraction, 0.04, 0.28, 0.2, 0.86),
+      0.16,
+      0.86
+    );
     this.cloudMaterial.opacity = cloudOpacity;
 
-    // Drift clouds serenely west -> east
-    const minX = MAP_BOUNDS.minX - 18;
-    const maxX = MAP_BOUNDS.maxX + 18;
+    const minX = MAP_BOUNDS.minX - 24;
+    const maxX = MAP_BOUNDS.maxX + 24;
     for (const c of this.clouds) {
       c.group.position.x += c.speed * dt;
       if (c.group.position.x > maxX) {
@@ -211,8 +244,7 @@ export class Atmosphere {
       c.group.position.y = c.baseY + Math.sin(elapsed * 0.55 + c.phase) * 0.45;
     }
 
-    // Update seasonal weather particles (more visible when zoomed in to diorama level)
-    const showParticles = zoomFraction < 0.75;
+    const showParticles = zoomFraction < 0.55;
     this.particleMesh.visible = showParticles;
     if (showParticles) {
       const speedMult = this.currentSeason === 'winter' ? 1.35 : this.currentSeason === 'summer' ? 0.45 : 0.9;
@@ -222,9 +254,7 @@ export class Atmosphere {
         p.y += p.vy * speedMult * dt;
         p.z += (p.vz + Math.cos(elapsed * 1.1 + p.phase) * 0.35) * dt;
 
-        if (p.y < 0.9) {
-          p.y = 14 + (i % 5);
-        }
+        if (p.y < 0.9) p.y = 16 + (i % 6);
         if (p.x > MAP_BOUNDS.maxX) p.x = MAP_BOUNDS.minX;
         if (p.z > MAP_BOUNDS.maxZ) p.z = MAP_BOUNDS.minZ;
         if (p.z < MAP_BOUNDS.minZ) p.z = MAP_BOUNDS.maxZ;

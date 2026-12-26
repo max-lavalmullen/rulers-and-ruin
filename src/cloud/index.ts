@@ -1,5 +1,5 @@
 // ============================================================================
-// Google Cloud / Firebase / Auth / Cloud Saves / Cybersecurity Public API
+// Google Cloud / Firebase / Auth / Cloud Saves / Achievements / Multiplayer API
 // ============================================================================
 
 export {
@@ -10,14 +10,19 @@ export {
 } from './firebase';
 
 export {
+  getAppEnv,
   getCloudSecurityStatus,
+  getDevAllowedEmails,
+  getDevRestrictionMessage,
   initCloudServices,
+  isUserAllowedInCurrentEnv,
   mapFirebaseError,
   sanitizeDisplayName,
   sanitizeSaveId,
   sanitizeSaveLabel,
   validateEmail,
   validatePassword,
+  type AppEnv,
 } from './security';
 
 export {
@@ -40,3 +45,25 @@ export {
   loadCampaignFromCloud,
   saveCampaignToCloud,
 } from './cloudSaveService';
+
+export {
+  loadUserAchievements,
+  syncAchievementsToCloud,
+  syncUserAchievements,
+  unlockUserAchievement,
+} from './achievementsService';
+
+export {
+  createMultiplayerRoom,
+  enqueueMultiplayerCommand,
+  joinMultiplayerRoom,
+  leaveMultiplayerRoom,
+  listPublicMultiplayerRooms,
+  publishMultiplayerSnapshot,
+  sendMultiplayerChat,
+  startMultiplayerRoom,
+  subscribeToMultiplayerChat,
+  subscribeToMultiplayerCommands,
+  subscribeToMultiplayerRoom,
+  updateMultiplayerPlayer,
+} from './multiplayerService';
