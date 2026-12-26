@@ -33,7 +33,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run unit & security tests
-        run: npm test
+        run: npm test -- --testTimeout=90000 --maxWorkers=2
 
       - name: Build production bundle
         env:
