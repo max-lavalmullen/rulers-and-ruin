@@ -80,6 +80,7 @@ export const CULTURES_LIST: CultureDef[] = [
   { id: 'armenian', name: 'Armenian', group: 'Caucasian', color: '#c988a8' },
   { id: 'persian', name: 'Persian', group: 'Iranian', color: '#5cb894' },
   { id: 'levantine_arabic', name: 'Arabian', group: 'Arabic', color: '#6ca3b8' },
+  { id: 'israeli', name: 'Israeli', group: 'Levantine', color: '#4c8cd9' },
   { id: 'egyptian_arabic', name: 'Egyptian', group: 'Arabic', color: '#e8c978' },
   { id: 'maghrebi_arabic', name: 'Maghrebi', group: 'Arabic', color: '#d96c52' },
   { id: 'hindustani', name: 'Hindustani', group: 'Indic', color: '#eb8c54' },
@@ -197,12 +198,21 @@ export function populateWorldPops(
     }
 
     const owner = loc.ownerId ? countries[loc.ownerId] : null;
-    const primaryCulture = CULTURES[loc.dominantCultureId]
-      ? loc.dominantCultureId
-      : (owner?.primaryCultureId ?? 'french');
-    const primaryReligion = RELIGIONS[loc.dominantReligionId]
-      ? loc.dominantReligionId
-      : (owner?.religionId ?? 'catholic');
+    const modernDemographicsOwners = new Set([
+      'usa', 'canada', 'mexico', 'brazil', 'argentina', 'colombia', 'peru', 'chile',
+      'australia', 'new_zealand', 'israel', 'cuba', 'taiwan',
+    ]);
+    const useOwnerModern = year >= 1914 && owner && modernDemographicsOwners.has(owner.id);
+    const primaryCulture = useOwnerModern
+      ? owner.primaryCultureId
+      : CULTURES[loc.dominantCultureId]
+        ? loc.dominantCultureId
+        : (owner?.primaryCultureId ?? 'french');
+    const primaryReligion = useOwnerModern
+      ? owner.religionId
+      : RELIGIONS[loc.dominantReligionId]
+        ? loc.dominantReligionId
+        : (owner?.religionId ?? 'catholic');
 
     const jitter = 0.88 + hashString(loc.id) * 0.26;
 

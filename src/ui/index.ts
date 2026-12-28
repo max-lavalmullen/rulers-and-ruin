@@ -12,6 +12,8 @@ export { Outliner } from './Outliner';
 export { MapModeBar } from './MapModeBar';
 export { EventModal } from './EventModal';
 export { DeclareWarModal } from './DeclareWarModal';
+export { NukeConfirmModal } from './NukeConfirmModal';
+export { MapHoverTooltip } from './MapHoverTooltip';
 export { PeaceTreatyModal } from './PeaceTreatyModal';
 export { AuthAndCloudModal } from './AuthAndCloudModal';
 export { AchievementsModal, AchievementToast } from './AchievementsModal';

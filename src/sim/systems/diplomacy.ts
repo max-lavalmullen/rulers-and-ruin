@@ -681,6 +681,8 @@ export function recalculateGreatPowerRanks(state: GameState): void {
         country.embracedInstitutionIds.length * 28 +
         country.subjects.length * 25 +
         sp * 140 +
+        Math.min(200, (country.nuclearStockpile ?? 0) * 0.25) +
+        (country.carrierCount ?? 0) * 18 +
         Math.max(0, country.prestige) * 0.6,
     );
     country.greatPowerScore = score;

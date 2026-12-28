@@ -247,9 +247,9 @@ export class MapEngine {
     if (!this.worldStatic) return;
     this.atmosphere.setSeason(this.latestRenderFrame.season);
     this.props.setSeason(this.latestRenderFrame.season);
-    this.terrain.syncFrameState(this.latestRenderFrame);
+    this.terrain.syncFrameState(this.latestRenderFrame, this.latestSnapshot);
     this.props.syncBuildings(this.latestRenderFrame);
-    this.units.syncFrameState(this.latestRenderFrame);
+    this.units.syncFrameState(this.latestRenderFrame, this.latestSnapshot);
     this.overlays.applyMapModeColors(this.terrain, this.latestRenderFrame, this.latestSnapshot);
   }
 
@@ -634,7 +634,7 @@ export class MapEngine {
     this.atmosphere.update(this.elapsedTime, dt, zoomFrac, this.scene);
 
     if (this.viewLayer === 'space') {
-      this.spaceScene.update(this.elapsedTime, dt);
+      this.spaceScene.update(this.elapsedTime, dt, zoomFrac);
     } else {
       this.terrain.update(this.elapsedTime, dt, zoomFrac);
       this.props.update(this.elapsedTime);

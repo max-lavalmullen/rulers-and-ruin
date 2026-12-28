@@ -9,11 +9,17 @@ import {
   Flame,
   GitFork,
   Layers,
+  Radiation,
   Shield,
   Swords,
   Users,
 } from 'lucide-react';
-import { SHIP_STATS, UNIT_STATS } from '../../shared/constants';
+import {
+  DEFCON_LABELS,
+  NUKE_WARHEAD_COST,
+  SHIP_STATS,
+  UNIT_STATS,
+} from '../../shared/constants';
 import type { NavalMission, ShipType, UnitType } from '../../shared/types';
 import { useGameStore } from '../../store/gameStore';
 import { ResourceIcon } from '../CuteIcons';
@@ -27,8 +33,11 @@ export const MilitaryPanel: React.FC = () => {
   const focusLocation = useGameStore((s) => s.focusLocation);
   const selectedArmyId = useGameStore((s) => s.selectedArmyId);
   const selectedNavyId = useGameStore((s) => s.selectedNavyId);
+  const openNukeModal = useGameStore((s) => s.openNukeModal);
+  const buildNuclearWarhead = useGameStore((s) => s.buildNuclearWarhead);
 
   const [recruitLocId, setRecruitLocId] = useState<string>('');
+  const [nukeTargetId, setNukeTargetId] = useState<string>('');
 
   const ownedLocations = useMemo(() => {
     if (!snapshot) return [];
@@ -62,8 +71,113 @@ export const MilitaryPanel: React.FC = () => {
   const shipLoc =
     (activeRecruitLoc?.isCoastal ? activeRecruitLoc : coastalLocations[0]) ?? null;
 
+  const myStockpile = Math.floor(player.nuclearStockpile ?? 0);
+  const hasNukeTech =
+    player.researchedAdvanceIds.includes(NUKE_WARHEAD_COST.requiredAdvanceId) ||
+    snapshot.date.year >= 1945 ||
+    myStockpile > 0;
+  const defconLevel = snapshot.defconLevel ?? player.defconLevel ?? 5;
+  const defconMeta = DEFCON_LABELS[defconLevel];
+  const carrierCount =
+    player.carrierCount ??
+    myNavies.reduce(
+      (acc, n) =>
+        acc + n.ships.filter((s) => s.type === 'carrier').reduce((c, s) => c + s.count, 0),
+      0
+    );
+
+  const enemyCountryIds = new Set<string>();
+  for (const w of Object.values(snapshot.wars)) {
+    if (w.attackers.includes(playerId)) {
+      for (const d of w.defenders) enemyCountryIds.add(d);
+    } else if (w.defenders.includes(playerId)) {
+      for (const a of w.attackers) enemyCountryIds.add(a);
+    }
+  }
+  const enemyTargetLocations = Object.values(snapshot.locations)
+    .filter((l) => !l.isSea && l.ownerId && enemyCountryIds.has(l.ownerId))
+    .sort((a, b) => Number(b.isCapital) - Number(a.isCapital) || b.totalPopulation - a.totalPopulation);
+  const activeNukeTarget =
+    enemyTargetLocations.find((l) => l.id === nukeTargetId) ?? enemyTargetLocations[0] ?? null;
+
+  const availableShipTypes: ShipType[] =
+    snapshot.date.year >= 1910
+      ? ['destroyer', 'submarine', 'carrier', 'transport']
+      : ['heavy', 'light', 'galley', 'transport'];
+
   return (
     <div className="space-y-3 text-xs">
+      {/* STRATEGIC NUCLEAR DETERRENCE & DEFCON (Modern / Cold War / 2026+) */}
+      {hasNukeTech && (
+        <div className="parchment-card space-y-2 border-2 border-[#9c3228] bg-gradient-to-b from-[#fdebe8] to-[#fdf3dc] p-3">
+          <div className="flex items-center justify-between">
+            <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#9c3228]">
+              <Radiation className="h-4 w-4" />
+              Strategic Nuclear Command
+            </span>
+            <span
+              className="rounded-lg border border-[#4a3525] px-2 py-0.5 font-display text-[10px] font-extrabold text-white"
+              style={{ backgroundColor: defconMeta.color }}
+              title={defconMeta.description}
+            >
+              {defconMeta.label}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-center">
+            <div className="rounded-xl border border-[#ec7c70] bg-white p-1.5">
+              <div className="text-[9px] font-bold text-[#755841]">Nuclear Warheads</div>
+              <div className="font-display text-sm font-bold text-[#9c3228]">
+                ☢ {myStockpile.toLocaleString()}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#cbb28b] bg-white p-1.5">
+              <div className="text-[9px] font-bold text-[#755841]">Carrier Strike Groups</div>
+              <div className="font-display text-sm font-bold text-[#1f4d6b]">
+                ⚓ {carrierCount} CVN
+              </div>
+            </div>
+          </div>
+
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              disabled={player.treasury < NUKE_WARHEAD_COST.ducats}
+              onClick={buildNuclearWarhead}
+              className="storybook-btn flex-1 py-1.5 text-[11px]"
+            >
+              <Radiation className="h-3.5 w-3.5 text-[#9c3228]" />
+              Build Warhead ({NUKE_WARHEAD_COST.ducats}d)
+            </button>
+          </div>
+
+          {enemyTargetLocations.length > 0 && myStockpile > 0 && activeNukeTarget && (
+            <div className="flex items-center gap-1.5 border-t border-[#ec7c70] pt-2">
+              <select
+                value={activeNukeTarget.id}
+                onChange={(e) => setNukeTargetId(e.target.value)}
+                className="flex-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffdf5] px-2 py-1 text-[11px] font-bold text-[#4a3525]"
+              >
+                {enemyTargetLocations.slice(0, 40).map((l) => (
+                  <option key={l.id} value={l.id}>
+                    {l.name} ({snapshot.countries[l.ownerId ?? '']?.tag ?? 'Enemy'})
+                    {l.isCapital ? ' ★' : ''}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => openNukeModal(activeNukeTarget.id)}
+                className="storybook-btn storybook-btn-coral shrink-0 px-2.5 py-1.5 text-[11px]"
+              >
+                <Radiation className="h-3.5 w-3.5" />
+                Nuclear Strike
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* HERO: Raise / Disband EU5 Levies */}
       <div className="parchment-card space-y-2 border-2 border-[#4a3525] bg-gradient-to-b from-[#fff8e7] to-[#f8e4bd] p-3">
         <div className="flex items-center justify-between">
@@ -173,8 +287,8 @@ export const MilitaryPanel: React.FC = () => {
                 </span>
                 <span>Sailors: {formatPop(player.sailors)}</span>
               </div>
-              <div className="grid grid-cols-4 gap-1">
-                {(['heavy', 'light', 'galley', 'transport'] as ShipType[]).map((st) => {
+              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                {availableShipTypes.map((st) => {
                   const stats = SHIP_STATS[st];
                   const canBuild =
                     player.treasury >= stats.cost && player.sailors >= stats.sailorCost;
@@ -190,8 +304,17 @@ export const MilitaryPanel: React.FC = () => {
                         })
                       }
                       className="storybook-btn flex-col px-1 py-1 text-[10px]"
+                      title={`${stats.name} · Firepower ${stats.firepower} · Transport ${stats.transportSlots}`}
                     >
-                      <span>{stats.name}</span>
+                      <span className="truncate max-w-full">
+                        {st === 'destroyer'
+                          ? 'Destroyer'
+                          : st === 'submarine'
+                            ? 'Submarine'
+                            : st === 'carrier'
+                              ? 'Carrier'
+                              : stats.name}
+                      </span>
                       <span className="text-[9px] text-[#8c5a18]">{stats.cost}d</span>
                     </button>
                   );

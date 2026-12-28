@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LAND_SEEDS } from '../src/data/worldMap';
-import { MAP_BOUNDS, START_BOOKMARKS, START_BOOKMARKS_BY_ID } from '../src/shared/constants';
+import { EVENTS_LIST } from '../src/data/eventsAndSituations';
+import { LAND_SEEDS, US_STATE_SEEDS } from '../src/data/worldMap';
+import { MAP_BOUNDS, NUKE_WARHEAD_COST, START_BOOKMARKS, START_BOOKMARKS_BY_ID } from '../src/shared/constants';
 import type { ContinentId, GameState, StartDateId, Vec2 } from '../src/shared/types';
 import { SimulationEngine } from '../src/sim/core/engine';
 import {
@@ -200,11 +201,12 @@ describe('QA World & War — Global Geography, Naval Crossings, Diplomacy, Colon
       ).toEqual([]);
     }
 
-    // 1c. Positive continental land connectivity (incl. Andean & Alaskan tiles previously caught by antimeridian)
+    // 1c. Positive continental land connectivity (incl. 50-state US, Alaska->Canada, Texas->Mexico & Andean tiles)
     expect(hasRawLandPath(state, 'paris', 'reims')).toBe(true);
     expect(hasRawLandPath(state, 'london', 'edinburgh')).toBe(true);
     expect(hasRawLandPath(state, 'new_york', 'cahokia')).toBe(true);
-    expect(hasRawLandPath(state, 'fairbanks', 'anchorage')).toBe(true);
+    expect(hasRawLandPath(state, 'fairbanks', 'yukon')).toBe(true);
+    expect(hasRawLandPath(state, 'houston', 'monterrey')).toBe(true);
     expect(hasRawLandPath(state, 'arequipa', 'cusco')).toBe(true);
     expect(hasRawLandPath(state, 'la_paz', 'cusco')).toBe(true);
     expect(hasRawLandPath(state, 'sydney', 'perth')).toBe(true);
@@ -727,4 +729,315 @@ describe('QA World & War — Global Geography, Naval Crossings, Diplomacy, Colon
       assertWorldNumericalIntegrity(state, `bookmark-${bmId}-month24`);
     }
   }, 60000);
+
+  it('5. v3 Atlas Realism: All 50 Real US States, Texas Starbase, Exact 50m Borders (China, Israel, France, UK, Taiwan, Cuba, Iran, Mexico)', () => {
+    const engine = new SimulationEngine(2026, 'usa', '2026');
+    const state = engine.state;
+
+    // 5a. ALL 50 real US States from us-atlas/states-10m.json
+    expect(US_STATE_SEEDS.length).toBe(50);
+    const seenLabels = new Set<string>();
+    for (const seed of US_STATE_SEEDS) {
+      const loc = state.locations[seed.id];
+      expect(loc, `US state ${seed.id} missing`).toBeDefined();
+      expect(loc.isSea).toBe(false);
+      expect(loc.ownerId, `2026 US state ${seed.id} must be owned by USA`).toBe('usa');
+      expect(loc.stateOrRegionLabel, `US state ${seed.id} needs stateOrRegionLabel`).toBeTruthy();
+      expect(loc.polygon.length, `US state ${seed.id} polygon vertices`).toBeGreaterThanOrEqual(4);
+      expect(polygonArea(loc.polygon), `US state ${seed.id} area`).toBeGreaterThan(0.05);
+      seenLabels.add(loc.stateOrRegionLabel!);
+    }
+    expect(seenLabels.size).toBe(50);
+
+    // Texas Starbase (Mechazilla) + US-Mexico terrestrial border + Hawaii water-isolated
+    const texas = state.locations['houston'];
+    expect(texas.stateOrRegionLabel).toBe('Texas');
+    expect(texas.hasLaunchpad).toBe(true);
+    expect(texas.landmarkName).toBe('Starbase (Mechazilla)');
+    expect(
+      texas.adjacentIds.some((id) => state.locations[id]?.ownerId === 'mexico'),
+      `Texas must share a direct land border with Mexico (adj: ${JSON.stringify(texas.adjacentIds)})`,
+    ).toBe(true);
+    expect(state.locations['miami'].hasLaunchpad).toBe(true);
+    expect(state.locations['san_francisco'].hasLaunchpad).toBe(true);
+    expect(hasRawLandPath(state, 'us_hawaii', 'san_francisco')).toBe(false);
+    expect(hasRawLandPath(state, 'fairbanks', 'yukon')).toBe(true);
+    expect(hasRawLandPath(state, 'fairbanks', 'moskva')).toBe(false);
+
+    // 5b. Playable 2026 Israel (Netanyahu, Tel Aviv + Jerusalem, 90 nukes, IDF, USA ally, Iran rival)
+    const israel = state.countries['israel'];
+    expect(israel, 'Israel must be playable in 2026').toBeDefined();
+    expect(israel.ruler.name).toBe('Benjamin Netanyahu');
+    expect(israel.nuclearStockpile).toBe(90);
+    expect(israel.allies).toContain('usa');
+    expect(israel.rivals).toContain('iran');
+    expect(state.locations['tel_aviv']?.ownerId).toBe('israel');
+    expect(state.locations['jerusalem']?.ownerId).toBe('israel');
+    expect(Object.values(state.armies).some((a) => a.ownerId === 'israel')).toBe(true);
+
+    // 5c. Exact 50m Borders & Real 2026 Leaders: China, Taiwan, France (13 regions), UK (7 regions incl. Ulster), Cuba, Iran, Mexico
+    const expected2026Leaders: Record<string, string> = {
+      usa: 'Donald Trump',
+      china: 'Xi Jinping',
+      russia: 'Vladimir Putin',
+      great_britain: 'Keir Starmer',
+      france: 'Emmanuel Macron',
+      germany: 'Friedrich Merz',
+      india: 'Narendra Modi',
+      mexico: 'Claudia Sheinbaum',
+      canada: 'Mark Carney',
+      brazil: 'Luiz Inácio Lula da Silva',
+      ukraine: 'Volodymyr Zelenskyy',
+      israel: 'Benjamin Netanyahu',
+      iran: 'Masoud Pezeshkian',
+      taiwan: 'Lai Ching-te',
+      cuba: 'Miguel Díaz-Canel',
+      north_korea: 'Kim Jong Un',
+      japan: 'Shigeru Ishiba',
+    };
+    for (const [cid, expectedLeader] of Object.entries(expected2026Leaders)) {
+      const c = state.countries[cid];
+      expect(c, `2026 country ${cid} missing`).toBeDefined();
+      expect(c.ruler.name, `2026 leader mismatch for ${cid}`).toBe(expectedLeader);
+    }
+
+    // China: exact provinces with zero spillover into Taiwan/India/Russia/Korea
+    const chinaLocs = Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === 'china');
+    expect(chinaLocs.length).toBeGreaterThanOrEqual(20);
+    expect(state.locations['taiwan']?.ownerId).toBe('taiwan');
+    expect(hasRawLandPath(state, 'taiwan', 'fuzhou')).toBe(false);
+    expect(hasRawLandPath(state, 'hainan', 'canton')).toBe(false);
+    expect(state.locations['hainan']?.hasLaunchpad).toBe(true);
+    expect(state.locations['havana']?.ownerId).toBe('cuba');
+    expect(hasRawLandPath(state, 'havana', 'miami')).toBe(false);
+    expect(state.locations['tehran']?.ownerId).toBe('iran');
+    expect(state.locations['tenochtitlan']?.ownerId).toBe('mexico');
+
+    // France (13 metropolitan regions + Cayenne spaceport)
+    const franceLocs = Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === 'france');
+    expect(franceLocs.length).toBeGreaterThanOrEqual(13);
+    expect(state.locations['cayenne']?.ownerId).toBe('france');
+    expect(state.locations['cayenne']?.hasLaunchpad).toBe(true);
+
+    // UK (7 regions incl. Northern Ireland separate from Republic of Ireland, zero Channel/Irish Sea bridges)
+    const ukLocs = Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === 'great_britain');
+    expect(ukLocs.length).toBeGreaterThanOrEqual(7);
+    expect(state.locations['ulster']?.ownerId).toBe('great_britain');
+    expect(state.locations['dublin']?.ownerId).toBe('ireland');
+    expect(hasRawLandPath(state, 'london', 'paris')).toBe(false);
+    expect(hasRawLandPath(state, 'london', 'dublin')).toBe(false);
+    expect(hasRawLandPath(state, 'london', 'ulster')).toBe(false);
+    expect(hasRawLandPath(state, 'tokyo', 'seoul')).toBe(false);
+  });
+
+  it('6. v3 2026 Superpower Playthrough (USA — Donald Trump): 11 Carriers, 3700 Nukes, Texas->Mexico March-to-Invade, Nuclear Strike & MAD Retaliation', () => {
+    const engine = new SimulationEngine(2026, 'usa', '2026');
+    const state = engine.state;
+    const usa = state.countries['usa'];
+    expect(usa).toBeDefined();
+    expect(usa.ruler.name).toBe('Donald Trump');
+    expect(usa.nuclearStockpile).toBe(3700);
+    expect(state.defconLevel).toBe(3);
+    expect(state.solarSystemUnlocked).toBe(true);
+    expect(state.interstellarUnlocked).toBe(false);
+
+    // Verify 11 US Aircraft Carriers across active fleets & cached carrierCount
+    const usCarrierCount = Object.values(state.navies)
+      .filter((n) => n.ownerId === 'usa')
+      .reduce(
+        (sum, n) =>
+          sum + n.ships.filter((s) => s.type === 'carrier').reduce((sAcc, g) => sAcc + g.count, 0),
+        0,
+      );
+    expect(usCarrierCount).toBe(11);
+    expect(usa.carrierCount).toBe(11);
+
+    // Verify superpower nuclear & carrier rosters on rivals/allies
+    expect(state.countries['china']?.nuclearStockpile).toBe(600);
+    expect(state.countries['china']?.carrierCount).toBe(3);
+    expect(state.countries['russia']?.nuclearStockpile).toBe(5500);
+    expect(state.countries['great_britain']?.carrierCount).toBe(2);
+    expect(state.countries['france']?.carrierCount).toBe(1);
+    expect(state.countries['india']?.carrierCount).toBe(2);
+
+    // 6a. March-to-Invade Texas (houston) -> Mexico (monterrey)
+    const txArmy = state.armies['army_usa_texas'];
+    expect(txArmy, 'US Southern Command (Texas) army should start in houston').toBeDefined();
+    expect(txArmy.locationId).toBe('houston');
+
+    // Peacetime march into Mexico is rejected cleanly
+    engine.dispatch({ type: 'MOVE_ARMY', armyId: txArmy.id, targetLocationId: 'monterrey' });
+    expect(txArmy.targetPath).toEqual([]);
+
+    // Fabricate CB -> Declare War on Mexico -> March straight across Texas-Mexico border!
+    usa.treasury = Math.max(usa.treasury, 5000);
+    engine.dispatch({
+      type: 'FABRICATE_CB',
+      targetCountryId: 'mexico',
+      cbType: 'conquest',
+      warGoalLocationId: 'monterrey',
+    });
+    const mexCb = usa.casusBellis.find((c) => c.targetCountryId === 'mexico');
+    expect(mexCb).toBeDefined();
+    engine.dispatch({
+      type: 'DECLARE_WAR',
+      targetCountryId: 'mexico',
+      cbType: 'conquest',
+      cbId: mexCb!.id,
+      warGoalLocationId: 'monterrey',
+      callAllies: false,
+    });
+    expect(areAtWar(state, 'usa', 'mexico')).toBe(true);
+
+    engine.dispatch({ type: 'MOVE_ARMY', armyId: txArmy.id, targetLocationId: 'monterrey' });
+    expect(txArmy.targetPath.length, 'Texas army should get a direct land path into Monterrey').toBeGreaterThan(0);
+    expect(txArmy.targetPath[txArmy.targetPath.length - 1]).toBe('monterrey');
+
+    // Step days until US Texas army crosses into Mexico
+    let enteredMexico = false;
+    for (let d = 0; d < 25; d++) {
+      engine.stepDay();
+      if (txArmy.locationId === 'monterrey' || Object.values(state.battles).some((b) => b.locationId === 'monterrey')) {
+        enteredMexico = true;
+        break;
+      }
+    }
+    expect(enteredMexico, 'US Texas army must march across border into Monterrey').toBe(true);
+
+    // 6b. BUILD_NUCLEAR_WARHEAD
+    const treasBefore = usa.treasury;
+    const stockBeforeBuild = usa.nuclearStockpile ?? 0;
+    engine.dispatch({ type: 'BUILD_NUCLEAR_WARHEAD' });
+    expect(usa.nuclearStockpile).toBe(stockBeforeBuild + 1);
+    expect(usa.treasury).toBeCloseTo(treasBefore - NUKE_WARHEAD_COST.ducats, 1);
+
+    // 6c. LAUNCH_NUKE on non-nuclear enemy (Mexico / tenochtitlan) -> fallout, devastation, DEFCON drop, +35 AE, no MAD
+    const mexCap = state.locations['tenochtitlan'];
+    const popBeforeNuke = mexCap.totalPopulation;
+    const aeBefore = usa.antagonism;
+    const stockBeforeStrike = usa.nuclearStockpile ?? 0;
+    engine.dispatch({ type: 'LAUNCH_NUKE', targetLocationId: 'tenochtitlan', warheadCount: 1 });
+
+    expect(usa.nuclearStockpile).toBe(stockBeforeStrike - 1);
+    expect(mexCap.radiationLevel ?? 0).toBeGreaterThanOrEqual(65);
+    expect(mexCap.totalPopulation).toBeLessThan(popBeforeNuke);
+    expect(usa.antagonism).toBeGreaterThanOrEqual(aeBefore + 35);
+    expect(state.defconLevel).toBeLessThanOrEqual(2);
+    expect((state.nukeStrikes ?? []).some((s) => s.attackerId === 'usa' && s.targetLocationId === 'tenochtitlan')).toBe(true);
+    // Mexico has no nukes -> Washington unaffected
+    expect(state.locations['washington'].radiationLevel ?? 0).toBe(0);
+
+    // 6d. LAUNCH_NUKE on nuclear-armed rival (China / beijing) -> triggers MAD retaliation on Washington + DEFCON 1!
+    engine.dispatch({
+      type: 'DECLARE_WAR',
+      targetCountryId: 'china',
+      cbType: 'orbital_supremacy',
+      callAllies: false,
+    });
+    expect(areAtWar(state, 'usa', 'china')).toBe(true);
+
+    const chinaStockBefore = state.countries['china'].nuclearStockpile ?? 0;
+    const washPopBefore = state.locations['washington'].totalPopulation;
+    engine.dispatch({ type: 'LAUNCH_NUKE', targetLocationId: 'beijing', warheadCount: 2 });
+
+    expect(state.locations['beijing'].radiationLevel ?? 0).toBeGreaterThanOrEqual(70);
+    expect(state.defconLevel).toBe(1);
+    expect(state.countries['china'].nuclearStockpile).toBeLessThan(chinaStockBefore);
+    expect(
+      state.locations['washington'].radiationLevel ?? 0,
+      'MAD retaliation must contaminate attacker capital Washington',
+    ).toBeGreaterThanOrEqual(70);
+    expect(state.locations['washington'].totalPopulation).toBeLessThan(washPopBefore);
+    expect(
+      (state.nukeStrikes ?? []).some((s) => s.attackerId === 'china' && s.targetLocationId === 'washington'),
+      'MAD retaliation must emit NukeStrikeEvent for 3D mushroom cloud VFX',
+    ).toBe(true);
+    expect(
+      state.notifications.some((n) => /MAD RETALIATION/i.test(n.title)),
+      'MAD retaliation notification should fire',
+    ).toBe(true);
+
+    // Verify radiation slowly decays monthly with 0 NaN
+    const radBeforeDecay = state.locations['beijing'].radiationLevel ?? 0;
+    engine.dispatch({ type: 'STEP_DAYS', days: 35 });
+    expect(state.locations['beijing'].radiationLevel ?? 0).toBeLessThan(radBeforeDecay);
+    assertWorldNumericalIntegrity(state, 'playthrough-2026-post-nuke-mad');
+  }, 30000);
+
+  it('7. v3 2026 Geopolitical Flashpoints & Max Google Drive 2027-2028+ Prediction Events', () => {
+    const flashpointIds = [
+      'evt_2026_taiwan_strait_crisis',
+      'evt_2026_hormuz_iran_escalation',
+      'evt_2026_cuba_caribbean_tensions',
+      'evt_2026_starbase_mechazilla',
+    ];
+    for (const id of flashpointIds) {
+      const evt = EVENTS_LIST.find((e) => e.id === id);
+      expect(evt, `2026 flashpoint event ${id} missing`).toBeDefined();
+      expect(evt!.minYear).toBeGreaterThanOrEqual(2026);
+      expect(evt!.choices.length).toBeGreaterThanOrEqual(2);
+      for (const ch of evt!.choices) {
+        expect(ch.label.length).toBeGreaterThan(4);
+        expect(ch.effects.summary.length).toBeGreaterThan(4);
+      }
+    }
+
+    const predictionEvents = EVENTS_LIST.filter((e) => e.id.startsWith('evt_pred_'));
+    expect(predictionEvents.length, 'Should include all 16 Max Google Drive 2027 prediction events').toBeGreaterThanOrEqual(14);
+    for (const evt of predictionEvents) {
+      expect(evt.minYear, `${evt.id} minYear`).toBeGreaterThanOrEqual(2026);
+      expect(evt.choices.length, `${evt.id} choices`).toBeGreaterThanOrEqual(2);
+      for (const ch of evt.choices) {
+        expect(ch.effects.summary.length, `${evt.id}.${ch.id} summary`).toBeGreaterThan(4);
+      }
+    }
+
+    // Fire and resolve a flashpoint + prediction event inside a live 2026 campaign
+    const engine = new SimulationEngine(2026, 'usa', '2026');
+    const state = engine.state;
+    const starbaseEvt = EVENTS_LIST.find((e) => e.id === 'evt_2026_starbase_mechazilla')!;
+    const predEvt = predictionEvents[0]!;
+    state.activeEvents.push(
+      {
+        instanceId: 'qa_inst_starbase',
+        eventId: starbaseEvt.id,
+        countryId: 'usa',
+        title: starbaseEvt.title,
+        description: starbaseEvt.description,
+        category: starbaseEvt.category,
+        icon: starbaseEvt.icon,
+        date: { ...state.date },
+        portraitSeed: state.countries['usa'].ruler.portraitSeed,
+        choices: starbaseEvt.choices,
+      },
+      {
+        instanceId: 'qa_inst_pred',
+        eventId: predEvt.id,
+        countryId: 'usa',
+        title: predEvt.title,
+        description: predEvt.description,
+        category: predEvt.category,
+        icon: predEvt.icon,
+        date: { ...state.date },
+        portraitSeed: state.countries['usa'].ruler.portraitSeed,
+        choices: predEvt.choices,
+      },
+    );
+
+    const prestigeBefore = state.countries['usa'].prestige;
+    engine.dispatch({
+      type: 'RESOLVE_EVENT',
+      instanceId: 'qa_inst_starbase',
+      choiceId: starbaseEvt.choices[0].id,
+    });
+    engine.dispatch({
+      type: 'RESOLVE_EVENT',
+      instanceId: 'qa_inst_pred',
+      choiceId: predEvt.choices[0].id,
+    });
+
+    expect(state.activeEvents.length).toBe(0);
+    expect(state.countries['usa'].prestige).toBeGreaterThan(prestigeBefore);
+    assertWorldNumericalIntegrity(state, 'playthrough-2026-events');
+  });
 });

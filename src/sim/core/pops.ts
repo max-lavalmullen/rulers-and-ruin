@@ -287,23 +287,28 @@ export function tickPopsMonthly(state: GameState, rng: () => number): void {
     const prov = state.provinces[loc.provinceId];
     const bldg = getLocationBuildingSums(state, loc);
 
-    // 1. Update Prosperity & Devastation
+    // 1. Update Prosperity, Devastation & Nuclear Radiation Fallout
+    const rad = loc.radiationLevel ?? 0;
+    if (rad > 0) {
+      loc.radiationLevel = Number(Math.max(0, rad - 0.65).toFixed(2));
+    }
     const occupied = loc.ownerId !== null && loc.controllerId !== loc.ownerId;
     const inWarZone = warZoneLocations.has(loc.id);
     if (occupied || inWarZone) {
       loc.devastation = clamp(loc.devastation + (inWarZone ? 3.5 : 1.6), 0, 100);
-      loc.prosperity = clamp(loc.prosperity - (inWarZone ? 3.2 : 1.5), 0, 100);
+      loc.prosperity = clamp(loc.prosperity - (inWarZone ? 3.2 : 1.5) - rad * 0.04, 0, 100);
     } else {
       loc.devastation = clamp(loc.devastation - 1.4, 0, 100);
       const starving = prov && prov.foodStockpile <= 0 && prov.foodBalance < -0.5;
       const devSkill = cabinetDevelop.get(loc.id) ?? 0;
       const prosDelta = starving
-        ? -2.0
+        ? -2.0 - rad * 0.045
         : 0.35 +
           bldg.prosperityGrowth +
           (mods?.prosperityGrowth ?? 0) +
           (devSkill > 0 ? 0.8 + devSkill * 0.015 : 0) -
-          loc.diseaseIntensity * 0.03;
+          loc.diseaseIntensity * 0.03 -
+          rad * 0.045;
       loc.prosperity = clamp(loc.prosperity + prosDelta, 0, 100);
     }
 
@@ -366,6 +371,7 @@ export function tickPopsMonthly(state: GameState, rng: () => number): void {
       (mods?.popGrowth ?? 0) * 0.001 +
       climateGrowthMod -
       (loc.devastation / 100) * 0.0038 -
+      (rad / 100) * 0.012 -
       (isStarving ? 0.015 : 0);
 
     for (const p of loc.pops) {
@@ -420,6 +426,7 @@ export function tickPopsMonthly(state: GameState, rng: () => number): void {
         estateSat +
           (loc.prosperity - 40) * 0.25 -
           loc.devastation * 0.45 -
+          rad * 0.35 -
           (isStarving ? 25 : 0) -
           (loc.diseaseIntensity > 20 ? 12 : 0) +
           (cultureMatch ? 4 : -10) +

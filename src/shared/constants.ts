@@ -246,14 +246,18 @@ export const START_BOOKMARKS: StartBookmarkDef[] = [
     featuredCountryIds: [
       'usa',
       'china',
+      'israel',
+      'iran',
+      'taiwan',
+      'ukraine',
+      'russia',
       'india',
       'france',
       'germany',
       'great_britain',
+      'mexico',
       'japan',
       'brazil',
-      'russia',
-      'nigeria',
       'south_korea',
       'australia',
     ],
@@ -351,17 +355,17 @@ export const AGES: AgeMeta[] = [
     id: 'information',
     name: 'Information Age',
     startYear: 1995,
-    endYear: 2049,
+    endYear: 2029,
     color: '#5a78d6',
-    description: 'Global silicon networks, orbital stations, autonomous mechs, and proto-AGI.',
+    description: 'Frontier LLMs, gigawatt data centers, Starbase Mechazilla, and early orbital bases.',
   },
   {
     id: 'stellar',
     name: 'Stellar Singularity',
-    startYear: 2050,
+    startYear: 2030,
     endYear: 9999,
     color: '#9c5ee8',
-    description: 'Dyson rings, Sol-to-exoplanet starfleets, and the AGI Ascension endgame.',
+    description: 'AGI awakening, Sol colonization, Dyson rings, interstellar starfleets, and Singularity.',
   },
 ];
 
@@ -929,6 +933,50 @@ export const SHIP_STATS: Record<
     maritimePower: 2,
     transportSlots: 2,
   },
+  destroyer: {
+    name: 'Guided-Missile Destroyer',
+    cost: 95,
+    maintenance: 1.5,
+    sailorCost: 220,
+    firepower: 48,
+    hull: 150,
+    maritimePower: 28,
+    transportSlots: 0,
+  },
+  submarine: {
+    name: 'Nuclear Submarine',
+    cost: 145,
+    maintenance: 2.2,
+    sailorCost: 180,
+    firepower: 72,
+    hull: 135,
+    maritimePower: 24,
+    transportSlots: 0,
+  },
+  carrier: {
+    name: 'Aircraft Carrier',
+    cost: 260,
+    maintenance: 4.0,
+    sailorCost: 480,
+    firepower: 115,
+    hull: 280,
+    maritimePower: 65,
+    transportSlots: 4,
+  },
+};
+
+export const NUKE_WARHEAD_COST = {
+  ducats: 650,
+  minYear: 1945,
+  requiredAdvanceId: 'nuclear_fission',
+} as const;
+
+export const DEFCON_LABELS: Record<1 | 2 | 3 | 4 | 5, { label: string; color: string; description: string }> = {
+  5: { label: 'DEFCON 5', color: '#4f9e66', description: 'Normal peacetime readiness' },
+  4: { label: 'DEFCON 4', color: '#4c9cc4', description: 'Increased intelligence watch' },
+  3: { label: 'DEFCON 3', color: '#e5a93c', description: 'Strategic forces on standby' },
+  2: { label: 'DEFCON 2', color: '#e07a3f', description: 'Nuclear triad armed & ready' },
+  1: { label: 'DEFCON 1', color: '#d94545', description: 'Maximum readiness — nuclear exchange!' },
 };
 
 // Featured 1337 starts displayed prominently in the lobby picker

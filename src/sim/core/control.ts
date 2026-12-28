@@ -146,7 +146,7 @@ export function recomputeCountryProximity(
           const roadMult = Math.max(0.45, 1 - avgRoad * 0.16);
           const riverMult = u.riverEdges.length > 0 && v.riverEdges.length > 0 ? 0.78 : 1.0;
           const bldgRed = clamp(getLocationBuildingModifierSum(state, v, 'proximityCostReduction'), 0, 0.45);
-          const devMult = 1 + (v.devastation / 100) * 0.55;
+          const devMult = 1 + (v.devastation / 100) * 0.55 + ((v.radiationLevel ?? 0) / 100) * 0.45;
           stepCost = baseCost * roadMult * riverMult * (1 - bldgRed) * countryCostMult * devMult;
         } else if (isOwned) {
           // Occupied owned territory: severe bottleneck
@@ -399,14 +399,20 @@ export function tickControlMonthly(state: GameState, snapToTarget = false): void
         cabinetBonus +
         cultureBonus +
         religionBonus -
-        loc.devastation * 0.4;
+        loc.devastation * 0.4 -
+        (loc.radiationLevel ?? 0) * 0.45;
 
       if (isCore) target += 5;
       if (!isIntegrated) {
         target = Math.min(55, target - 22);
       }
       if (loc.isCapital) {
-        target = Math.max(85, target);
+        const radFloorDrop = (loc.radiationLevel ?? 0) * 0.7;
+        target = Math.max(Math.max(15, 85 - radFloorDrop), target);
+      }
+
+      if ((loc.radiationLevel ?? 0) > 0) {
+        target = Math.min(target, 100 - (loc.radiationLevel ?? 0) * 0.65);
       }
 
       loc.targetControl = clamp(target, 0, 100);

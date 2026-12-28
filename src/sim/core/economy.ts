@@ -345,12 +345,14 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     const rgoGood = state.goods[loc.rgoGoodId];
     const isFoodRgo = Boolean(rgoGood && rgoGood.foodValue > 0);
     const workforceRatio = clamp(rgoFilled / rgoJobs, 0.15, 1.0);
+    const radPenalty = (loc.radiationLevel ?? 0) * 0.0065;
     const rgoMult = Math.max(
-      0.2,
+      0.15,
       (1 +
         loc.development * 0.012 +
         loc.prosperity * 0.004 -
-        loc.devastation * 0.007 +
+        loc.devastation * 0.007 -
+        radPenalty +
         localRgoBonus +
         (mods?.rgoOutput ?? 0)) *
         (isFoodRgo ? seasonFoodMult * (1 + (mods?.foodOutput ?? 0)) : 1.0) *
@@ -395,7 +397,7 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
         inst.level *
         inst.staffing *
         accessFactor *
-        Math.max(0.3, 1 + (mods?.buildingOutput ?? 0)) *
+        Math.max(0.25, 1 + (mods?.buildingOutput ?? 0) - radPenalty) *
         (occupied ? 0.35 : 1.0);
 
       let inputCost = 0;
@@ -822,13 +824,15 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
       }
     }
 
-    // Update Great Power Score
+    // Update Great Power Score (including modern Carrier Strike Groups & Nuclear Deterrent)
     const milScore = (militaryStrengthByCountry.get(country.id) ?? 0) / 220;
     const popScore = country.totalPopulation / 2500;
     const econScore = totalIncome * 1.8;
     const instScore = country.embracedInstitutionIds.length * 12;
+    const carrierScore = (country.carrierCount ?? 0) * 14;
+    const nuclearScore = Math.min(75, Math.sqrt(country.nuclearStockpile ?? 0) * 1.35);
     country.greatPowerScore = Math.round(
-      popScore + econScore + milScore + instScore + country.averageControl * 0.5,
+      popScore + econScore + milScore + instScore + carrierScore + nuclearScore + country.averageControl * 0.5,
     );
   }
 }

@@ -808,7 +808,7 @@ export class MapOverlays {
     if (this.greatPowerGroup.visible) {
       for (const child of this.greatPowerGroup.children) {
         if (child.userData.isFloatingCrown) {
-          child.rotation.z = elapsed * 1.6;
+          child.rotation.y = elapsed * 1.6;
         }
       }
     }

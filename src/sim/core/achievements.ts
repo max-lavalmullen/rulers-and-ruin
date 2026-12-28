@@ -2,6 +2,7 @@
 // Rulers & Ruin Live Achievements Engine
 // Evaluates all 24 ACHIEVEMENTS in src/shared/constants.ts continuously and
 // emits newly earned achievement IDs into GameState / SimSnapshot.
+// Strictly guards against Turn-0 false unlocks across all 7 bookmarks (1337–2026).
 // ============================================================================
 
 import { ACHIEVEMENTS } from '../../shared/constants';
@@ -15,12 +16,15 @@ export interface AchievementTracker {
   initialSubjectsCount: number;
   initialBlackDeathResolved: boolean;
   initialOwnedSpaceBodyIds: Set<string>;
+  initialSpaceFleetCount: number;
+  initialSolarSystemUnlocked: boolean;
   raisedOrRecruited: boolean;
   annexedLocation: boolean;
   buildingsBuilt: number;
   fabricatedCb: boolean;
   annexedSubject: boolean;
   establishedColony: boolean;
+  builtSpaceFleet: boolean;
 }
 
 function countPlayerOwnedLocations(state: GameState, playerId: string): number {
@@ -50,6 +54,9 @@ export function createAchievementTracker(state: GameState): AchievementTracker {
   for (const b of Object.values(state.spaceBodies ?? {})) {
     if (b.ownerId === pid) initialOwnedSpaceBodyIds.add(b.id);
   }
+  const initialSpaceFleetCount = Object.values(state.spaceFleets ?? {}).filter(
+    (f) => f.countryId === pid,
+  ).length;
 
   return {
     unlockedIds,
@@ -59,12 +66,15 @@ export function createAchievementTracker(state: GameState): AchievementTracker {
     initialSubjectsCount: player?.subjects.length ?? 0,
     initialBlackDeathResolved: Boolean(state.situations.black_death?.resolved),
     initialOwnedSpaceBodyIds,
+    initialSpaceFleetCount,
+    initialSolarSystemUnlocked: Boolean(state.solarSystemUnlocked),
     raisedOrRecruited: false,
     annexedLocation: false,
     buildingsBuilt: 0,
     fabricatedCb: false,
     annexedSubject: false,
     establishedColony: false,
+    builtSpaceFleet: false,
   };
 }
 
@@ -190,11 +200,19 @@ export function evaluateAchievements(
     grant('time_traveler');
   }
 
-  // 5. Future / Space / Singularity
+  // 5. Future / 2-Tier Space / Singularity
+  // Guarded against Turn-0 2026 starter assets (reusable_rockets, sol_luna, sol_earth, sf_vanguard_1)
+  const spaceActive = Boolean(state.solarSystemUnlocked || state.interstellarUnlocked || state.spaceUnlocked);
   const playerSpaceFleets = Object.values(state.spaceFleets ?? {}).filter(
     (f) => f.countryId === pid,
   );
-  if (state.spaceUnlocked && playerSpaceFleets.length > 0) {
+  if (
+    spaceActive &&
+    playerSpaceFleets.length > 0 &&
+    (tracker.builtSpaceFleet ||
+      playerSpaceFleets.length > tracker.initialSpaceFleetCount ||
+      (!tracker.initialSolarSystemUnlocked && state.dayCount >= 1))
+  ) {
     grant('orbital_launch');
   }
 
@@ -202,11 +220,13 @@ export function evaluateAchievements(
     (b) => b.ownerId === pid,
   );
   if (
-    state.spaceUnlocked &&
+    spaceActive &&
     playerSpaceBodies.some(
       (b) =>
         b.id !== 'earth' &&
+        b.id !== 'sol_earth' &&
         b.id !== 'sol_luna' &&
+        b.id !== 'sol_sun' &&
         b.type !== 'star' &&
         !tracker.initialOwnedSpaceBodyIds.has(b.id),
     )
@@ -214,11 +234,16 @@ export function evaluateAchievements(
     grant('mars_colony');
   }
 
-  if (state.spaceUnlocked && playerSpaceBodies.some((b) => b.hasDysonRing)) {
+  if (spaceActive && playerSpaceBodies.some((b) => b.hasDysonRing)) {
     grant('dyson_architect');
   }
 
-  if (state.spaceUnlocked && playerSpaceBodies.some((b) => b.tier === 'interstellar')) {
+  if (
+    spaceActive &&
+    playerSpaceBodies.some(
+      (b) => b.tier === 'interstellar' && !tracker.initialOwnedSpaceBodyIds.has(b.id),
+    )
+  ) {
     grant('interstellar_leap');
   }
 

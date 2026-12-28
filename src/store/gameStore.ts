@@ -52,6 +52,12 @@ export type DrawerTab =
 export type GamePhase = 'loading' | 'lobby' | 'playing';
 export type AuthModalTab = 'signin' | 'account' | 'saves';
 
+export interface PendingInvasionOrder {
+  armyId: string;
+  targetLocationId: string;
+  targetCountryId: string;
+}
+
 // Optional Phase B expansion API implemented by @cloud-ops in src/cloud/index.ts
 export interface CloudExpansionAPI {
   syncUserAchievements?: (
@@ -135,6 +141,8 @@ export interface GameStoreState {
   activeDrawer: DrawerTab | null;
   peaceModalWarId: string | null;
   declareWarTargetId: string | null;
+  nukeTargetLocationId: string | null;
+  pendingInvasionOrder: PendingInvasionOrder | null;
 
   // Camera focus requests (observed by MapEngine wrapper)
   cameraFocusLocationId: string | null;
@@ -195,6 +203,13 @@ export interface GameStoreState {
   openPeaceModal: (warId: string | null) => void;
   openDeclareWarModal: (targetCountryId: string | null) => void;
   closeDeclareWarModal: () => void;
+  openNukeModal: (locationId: string | null) => void;
+  closeNukeModal: () => void;
+  launchNuke: (targetLocationId: string, warheadCount?: number) => void;
+  buildNuclearWarhead: () => void;
+  setPendingInvasionOrder: (order: PendingInvasionOrder | null) => void;
+  requestArmyMove: (armyId: string, targetLocationId: string) => void;
+  confirmPendingInvasionAndMarch: () => void;
   focusLocation: (locationId: string) => void;
   setRendererStats: (backend: 'webgpu' | 'webgl2', fps: number) => void;
   toggleMute: () => void;
@@ -322,6 +337,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   activeDrawer: null,
   peaceModalWarId: null,
   declareWarTargetId: null,
+  nukeTargetLocationId: null,
+  pendingInvasionOrder: null,
 
   cameraFocusLocationId: null,
   cameraFocusNonce: 0,
@@ -585,7 +602,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   startCampaign: (countryId) => {
     soundEngine.play('peace');
-    const { sendCommand, snapshot, activeBookmark } = get();
+    const { sendCommand, snapshot } = get();
     sendCommand({ type: 'SELECT_PLAYER_COUNTRY', countryId, startPlaying: true });
     const capitalId = snapshot?.countries[countryId]?.capitalLocationId ?? null;
     set((state) => ({
@@ -596,14 +613,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       selectedNavyId: null,
       activeDrawer: null,
       declareWarTargetId: null,
+      nukeTargetLocationId: null,
+      pendingInvasionOrder: null,
       cameraFocusLocationId: capitalId ?? state.cameraFocusLocationId,
       cameraFocusNonce: capitalId ? state.cameraFocusNonce + 1 : state.cameraFocusNonce,
     }));
-
-    const bm = START_BOOKMARKS_BY_ID[activeBookmark];
-    if (bm && bm.year > 1789) {
-      get().unlockAchievement('time_traveler', { countryId, year: bm.year });
-    }
   },
 
   returnToLobby: () => {
@@ -615,6 +629,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activeDrawer: null,
       peaceModalWarId: null,
       declareWarTargetId: null,
+      nukeTargetLocationId: null,
+      pendingInvasionOrder: null,
     });
   },
 
@@ -726,7 +742,87 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
 
   closeDeclareWarModal: () => {
     soundEngine.play('click');
-    set({ declareWarTargetId: null });
+    set({ declareWarTargetId: null, pendingInvasionOrder: null });
+  },
+
+  openNukeModal: (locationId) => {
+    if (locationId) soundEngine.play('war');
+    set({ nukeTargetLocationId: locationId });
+  },
+
+  closeNukeModal: () => {
+    soundEngine.play('click');
+    set({ nukeTargetLocationId: null });
+  },
+
+  launchNuke: (targetLocationId, warheadCount = 1) => {
+    soundEngine.play('battle');
+    get().sendCommand({ type: 'LAUNCH_NUKE', targetLocationId, warheadCount });
+    set({ nukeTargetLocationId: null });
+  },
+
+  buildNuclearWarhead: () => {
+    soundEngine.play('build');
+    get().sendCommand({ type: 'BUILD_NUCLEAR_WARHEAD' });
+  },
+
+  setPendingInvasionOrder: (order) => {
+    set({ pendingInvasionOrder: order });
+  },
+
+  requestArmyMove: (armyId, targetLocationId) => {
+    const { snapshot, sendCommand } = get();
+    if (!snapshot) {
+      soundEngine.play('march');
+      sendCommand({ type: 'MOVE_ARMY', armyId, targetLocationId });
+      return;
+    }
+
+    const playerCountryId = snapshot.playerCountryId;
+    const player = snapshot.countries[playerCountryId];
+    const targetLoc = snapshot.locations[targetLocationId];
+    const ownerId = targetLoc?.ownerId ?? null;
+
+    if (ownerId && ownerId !== playerCountryId && !targetLoc?.isSea) {
+      const atWar = Object.values(snapshot.wars).some(
+        (w) =>
+          (w.attackers.includes(playerCountryId) && w.defenders.includes(ownerId)) ||
+          (w.defenders.includes(playerCountryId) && w.attackers.includes(ownerId))
+      );
+      const hasAccess =
+        Boolean(player?.militaryAccess?.includes(ownerId)) ||
+        Boolean(player?.subjects?.includes(ownerId)) ||
+        Boolean(player?.allies?.includes(ownerId)) ||
+        player?.overlordId === ownerId;
+
+      if (!atWar && !hasAccess) {
+        soundEngine.play('war');
+        set({
+          pendingInvasionOrder: {
+            armyId,
+            targetLocationId,
+            targetCountryId: ownerId,
+          },
+          declareWarTargetId: ownerId,
+        });
+        return;
+      }
+    }
+
+    soundEngine.play('march');
+    sendCommand({ type: 'MOVE_ARMY', armyId, targetLocationId });
+  },
+
+  confirmPendingInvasionAndMarch: () => {
+    const order = get().pendingInvasionOrder;
+    if (!order) return;
+    soundEngine.play('march');
+    get().sendCommand({
+      type: 'MOVE_ARMY',
+      armyId: order.armyId,
+      targetLocationId: order.targetLocationId,
+    });
+    set({ pendingInvasionOrder: null, declareWarTargetId: null });
   },
 
   focusLocation: (locationId) => {

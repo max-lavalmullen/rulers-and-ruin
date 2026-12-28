@@ -22,7 +22,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AGES, formatGameDate } from '../shared/constants';
+import { AGES, DEFCON_LABELS, formatGameDate } from '../shared/constants';
 import type { Season, SimSpeed } from '../shared/types';
 import { getAppEnv } from '../cloud';
 import { useGameStore } from '../store/gameStore';
@@ -105,7 +105,7 @@ export const TopBar: React.FC = () => {
             religionId={player.ruler.religionId}
             mood={rulerMood}
           />
-          <div className="max-w-[92px] leading-tight">
+          <div className="max-w-[82px] leading-tight">
             <div className="flex items-center gap-1 font-display text-xs font-bold text-[#4a3525]">
               <span className="truncate">{player.name}</span>
               {getAppEnv() === 'dev' && (
@@ -321,7 +321,7 @@ export const TopBar: React.FC = () => {
         {/* Date + Pause + Speed 1..5 */}
         <div className="flex items-center gap-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffcf3] px-1.5 py-0.5">
           <SeasonIcon season={snapshot.season} />
-          <span className="min-w-[96px] font-display text-[11px] font-bold text-[#4a3525]">
+          <span className="min-w-[84px] font-display text-[11px] font-bold text-[#4a3525]">
             {formatGameDate(snapshot.date)}
           </span>
           <button
@@ -364,8 +364,22 @@ export const TopBar: React.FC = () => {
           </div>
         </div>
 
-        {/* Earth / Space Switcher (when Space is unlocked or currently viewing Space) */}
-        {(snapshot.spaceUnlocked || viewLayer === 'space') && (
+        {/* Compact DEFCON / Nuke Pill (visible at 1440px+ with safe breathing room) */}
+        {(player.nuclearStockpile ?? 0) > 0 && (
+          <button
+            onClick={() => setActiveDrawer('military')}
+            className="hidden shrink-0 items-center gap-1 rounded-xl border-2 border-[#4a3525] bg-[#fdebe8] px-1.5 py-0.5 text-[10px] font-extrabold text-[#9c3228] xl:flex"
+            title={`${DEFCON_LABELS[snapshot.defconLevel ?? player.defconLevel ?? 5].label} · ${(player.nuclearStockpile ?? 0).toLocaleString()} Nuclear Warheads`}
+          >
+            <span>☢{formatPop(player.nuclearStockpile ?? 0)}</span>
+            <span className="text-[#5e4430]">
+              D{snapshot.defconLevel ?? player.defconLevel ?? 5}
+            </span>
+          </button>
+        )}
+
+        {/* Earth / Space Switcher (active as soon as Tier 1 Sol System or Space is unlocked!) */}
+        {(snapshot.solarSystemUnlocked || snapshot.spaceUnlocked || viewLayer === 'space') && (
           <button
             onClick={() => setViewLayer(viewLayer === 'earth' ? 'space' : 'earth')}
             className="storybook-btn storybook-btn-gold h-7 px-2 text-[11px]"
@@ -449,7 +463,7 @@ export const TopBar: React.FC = () => {
           <button
             onClick={returnToLobby}
             className="storybook-btn h-7 w-7 p-0"
-            title="Return to 1337 Realm Picker"
+            title="Return to Realm Picker"
           >
             <Home className="h-3.5 w-3.5" />
           </button>

@@ -170,9 +170,10 @@ export const GLOBAL_COUNTRY_LIST: GlobalCountryDef[] = [
   // ==================== MIDDLE EAST & ASIA ====================
   C('ottomans', 'Ottoman Empire', 'Ottoman', 'TUR', 'empire', '#6ec47e', F('#c94444', '#f2c84b', '#ffffff', 'crescent', 'solid'), 'bursa', 'turkish', 'sunni', 'Orhan I', 'Osmanoglu', 'Sultan', 'Ambitious Anatolian powerhouse expanding across three continents.', { acceptedCultureIds: ['greek', 'levantine_arabic'], treasury: 320, prestige: 42, ageFocus: 'mil', army: { inf: 8, cav: 4 }, navy: { galley: 7, light: 3, transport: 4, seaZoneId: 'sea_marmara' } }),
   C('turkey', 'Turkey', 'Turkish', 'TRK', 'kingdom', '#e05858', F('#d93b3b', '#ffffff', '#f2c84b', 'crescent', 'solid'), 'ankara', 'turkish', 'sunni', 'Republic Council', 'Anatolia', 'President', 'Modern Anatolian crossroads bridging Europe, the Black Sea, and the Levant.', { treasury: 390, navy: { heavy: 3, light: 5, transport: 4, seaZoneId: 'sea_aegean' } }),
+  C('israel', 'Israel', 'Israeli', 'ISR', 'kingdom', '#4b8be0', F('#ffffff', '#3b7ac9', '#3b7ac9', 'star', 'stripe'), 'tel_aviv', 'israeli', 'jewish', 'Benjamin Netanyahu', 'Israel', 'Prime Minister', 'High-tech Levantine democracy with elite armored & air forces, cyber prowess, and strategic deterrence.', { acceptedCultureIds: ['levantine_arabic'], treasury: 440, prestige: 48, ageFocus: 'mil', army: { inf: 6, cav: 4, art: 3, general: 'IDF Chief of Staff' }, navy: { light: 4, transport: 2, seaZoneId: 'sea_levant' } }),
   C('persia', 'Persia', 'Persian', 'PER', 'empire', '#5cb894', F('#3d9973', '#f2c84b', '#ffffff', 'sun', 'solid'), 'tabriz', 'persian', 'shia', 'Hasan Kuchak', 'Safavid-Chobanid', 'Shah', 'Silk Road highland empire of poetry, Isfahan domes, and swift cavalry.', { acceptedCultureIds: ['levantine_arabic', 'armenian'], treasury: 290, army: { inf: 5, cav: 5 } }),
   C('timurids', 'Timurid Empire', 'Timurid', 'TIM', 'empire', '#c94c4c', F('#2b2b2b', '#c94c4c', '#f2c84b', 'star', 'solid'), 'samarkand', 'tatar', 'sunni', 'Shah Rukh', 'Timurid', 'Emir', 'Glittering Renaissance of Samarkand and Herat commanding Persia and Central Asia.', { acceptedCultureIds: ['persian'], treasury: 360, army: { inf: 5, cav: 7 } }),
-  C('iran', 'Iran', 'Iranian', 'IRN', 'kingdom', '#52ad82', F('#4fa866', '#ffffff', '#d94848', 'sun', 'stripe'), 'tehran', 'persian', 'shia', 'Tehran Council', 'Iran', 'Leader', 'Resource-rich Iranian plateau connecting the Persian Gulf and Caspian Sea.', { treasury: 360 }),
+  C('iran', 'Iran', 'Iranian', 'IRN', 'kingdom', '#8d5fc4', F('#4fa866', '#ffffff', '#d94848', 'sun', 'stripe'), 'tehran', 'persian', 'shia', 'Tehran Council', 'Iran', 'Leader', 'Resource-rich Iranian plateau connecting the Persian Gulf and Caspian Sea.', { treasury: 360 }),
   C('saudi_arabia', 'Saudi Arabia', 'Saudi', 'SAU', 'kingdom', '#48a864', F('#3b9454', '#ffffff', '#f2c84b', 'crescent', 'solid'), 'riyadh', 'levantine_arabic', 'sunni', 'House of Saud', 'Al Saud', 'King', 'Custodian of the Arabian Peninsula and giant of global energy.', { treasury: 440 }),
   C('delhi', 'Delhi Sultanate', 'Delhi', 'DLH', 'empire', '#84ba68', F('#4fa866', '#f2c84b', '#ffffff', 'crescent', 'solid'), 'delhi', 'hindustani', 'sunni', 'Muhammad bin Tughluq', 'Tughluq', 'Sultan', 'Immense Indo-Gangetic sultanate spanning Punjab, Hindustan, and the Deccan.', { acceptedCultureIds: ['marathi', 'bengali'], treasury: 380, prestige: 42, army: { inf: 8, cav: 5 } }),
   C('mughals', 'Mughal Empire', 'Mughal', 'MUG', 'empire', '#4ea876', F('#3b8c5c', '#f2c84b', '#d94848', 'sun', 'solid'), 'delhi', 'hindustani', 'sunni', 'Babur / Akbar', 'Timurid-Mughal', 'Padishah', 'Dazzling gunpowder empire uniting Hindustan’s riches and monumental architecture.', { acceptedCultureIds: ['persian', 'bengali', 'marathi'], treasury: 480, prestige: 52, army: { inf: 10, cav: 5, art: 2 } }),
@@ -185,12 +186,14 @@ export const GLOBAL_COUNTRY_LIST: GlobalCountryDef[] = [
   C('ming', 'Great Ming', 'Ming', 'MNG', 'empire', '#e07a52', F('#d9633b', '#f2c84b', '#ffffff', 'dragon', 'solid'), 'beijing', 'han', 'buddhist', 'Zhengtong', 'Zhu', 'Emperor', 'Prosperous celestial empire of porcelain, grand canals, and treasure fleets.', { treasury: 520, prestige: 56, army: { inf: 11, cav: 4 }, navy: { heavy: 5, light: 6, transport: 6, seaZoneId: 'sea_taiwan_strait' } }),
   C('qing', 'Great Qing', 'Qing', 'QNG', 'empire', '#f0c448', F('#f2c84b', '#3b6cb7', '#d94848', 'dragon', 'solid'), 'beijing', 'manchu', 'buddhist', 'Qianlong', 'Aisin Gioro', 'Emperor', 'Height of Imperial China uniting Manchuria, Tibet, Mongolia, and China proper.', { acceptedCultureIds: ['han', 'mongol', 'tibetan'], treasury: 540, prestige: 56, army: { inf: 11, cav: 5, art: 2 } }),
   C('china', 'China', 'Chinese', 'CHN', 'empire', '#e04e4e', F('#d93838', '#f2c84b', '#ffffff', 'star', 'solid'), 'beijing', 'han', 'buddhist', 'State Council', 'Zhonghua', 'Premier', 'Manufacturing, quantum-tech, and spacefaring titan of East Asia.', { acceptedCultureIds: ['manchu', 'tibetan', 'mongol'], treasury: 620, prestige: 58, ageFocus: 'admin', army: { inf: 12, cav: 2, art: 4 }, navy: { heavy: 6, light: 8, transport: 6, seaZoneId: 'sea_taiwan_strait' } }),
+  C('taiwan', 'Taiwan', 'Taiwanese', 'TWN', 'kingdom', '#4cc4b0', F('#d94545', '#2b4c8c', '#ffffff', 'sun', 'quarters'), 'taiwan', 'han', 'buddhist', 'Lai Ching-te', 'Republic of China', 'President', 'Semiconductor fortress island guarding the first island chain and global silicon supply.', { treasury: 460, prestige: 44, ageFocus: 'admin', army: { inf: 6, cav: 3, art: 2 }, navy: { light: 5, transport: 3, seaZoneId: 'sea_taiwan_strait' } }),
   C('korea', 'Korea', 'Korean', 'KOR', 'kingdom', '#5c94d9', F('#467cc9', '#ffffff', '#d94848', 'sun', 'solid'), 'seoul', 'korean', 'buddhist', 'Chungsuk / Sejong', 'Wang-Yi', 'King', 'Scholarly peninsula realm renowned for printing, turtle ships, and resilience.', { treasury: 250, navy: { heavy: 2, light: 4, transport: 3, seaZoneId: 'sea_yellow' } }),
+  C('north_korea', 'North Korea', 'North Korean', 'PRK', 'kingdom', '#b84452', F('#d93b3b', '#3b6cb7', '#ffffff', 'star', 'stripe'), 'pyongyang', 'korean', 'buddhist', 'Kim Jong Un', 'Pyongyang', 'Supreme Leader', 'Heavily fortified nuclear garrison state on the northern Korean Peninsula.', { treasury: 220, prestige: 30, ageFocus: 'mil', army: { inf: 8, cav: 3, art: 3 }, navy: { light: 3, transport: 2, seaZoneId: 'sea_yellow' } }),
   C('south_korea', 'South Korea', 'South Korean', 'ROK', 'kingdom', '#62a4eb', F('#ffffff', '#3b7ac9', '#d94848', 'sun', 'solid'), 'seoul', 'korean', 'buddhist', 'National Assembly', 'Hanguk', 'President', 'High-tech semiconductor, robotics, and cultural powerhouse on the Pacific Rim.', { treasury: 440, prestige: 44, ageFocus: 'admin', navy: { heavy: 3, light: 6, transport: 4, seaZoneId: 'sea_japan' } }),
   C('japan', 'Japan', 'Japanese', 'JPN', 'empire', '#e8829e', F('#ffffff', '#d94555', '#f2c84b', 'sun', 'solid'), 'kyoto', 'japanese', 'shinto', 'Ashikaga Takauji', 'Ashikaga', 'Shogun', 'Island empire of samurai honor, bustling ports, and futuristic robotics.', { treasury: 360, prestige: 46, ageFocus: 'mil', army: { inf: 7, cav: 3 }, navy: { heavy: 4, light: 6, transport: 6, seaZoneId: 'sea_japan_e' } }),
   C('khmer', 'Khmer & Siam', 'Khmer', 'KHM', 'kingdom', '#68b88a', F('#4ea373', '#f2c84b', '#ffffff', 'castle', 'solid'), 'angkor', 'khmer', 'buddhist', 'Jayavarman IX', 'Angkor', 'Devaraja', 'Temple-crowned Indochinese realm spanning the Mekong and Chao Phraya deltas.', { acceptedCultureIds: ['vietnamese'], treasury: 250 }),
-  C('siam', 'Thailand', 'Thai', 'SIA', 'kingdom', '#5ca8c9', F('#d94848', '#ffffff', '#3b6cb7', 'crown', 'stripe'), 'bangkok', 'khmer', 'buddhist', 'Chakri', 'Chakri', 'King', 'Prosperous Gulf of Siam kingdom bridging India and the South China Sea.', { treasury: 320 }),
-  C('vietnam', 'Vietnam', 'Vietnamese', 'VIE', 'kingdom', '#d95952', F('#d94545', '#f2c84b', '#ffffff', 'star', 'solid'), 'hanoi', 'vietnamese', 'buddhist', 'Hanoi Assembly', 'Dai Viet', 'President', 'Resilient coastal nation spanning the Red River and Mekong deltas.', { treasury: 310 }),
+  C('siam', 'Thailand', 'Thai', 'SIA', 'kingdom', '#a46ec9', F('#d94848', '#ffffff', '#3b6cb7', 'crown', 'stripe'), 'bangkok', 'khmer', 'buddhist', 'Chakri', 'Chakri', 'King', 'Prosperous Gulf of Siam kingdom bridging India and the South China Sea.', { treasury: 320 }),
+  C('vietnam', 'Vietnam', 'Vietnamese', 'VIE', 'kingdom', '#e0a843', F('#d94545', '#f2c84b', '#ffffff', 'star', 'solid'), 'hanoi', 'vietnamese', 'buddhist', 'Hanoi Assembly', 'Dai Viet', 'President', 'Resilient coastal nation spanning the Red River and Mekong deltas.', { treasury: 310 }),
   C('majapahit', 'Majapahit', 'Javanese', 'MAJ', 'empire', '#e07a68', F('#d94b4b', '#ffffff', '#f2c84b', 'sun', 'stripe'), 'majapahit', 'malay', 'hindu', 'Tribhuwana', 'Rajasa', 'Rani', 'Thalassocratic Spice Island empire commanding Java, Sumatra, Malaya, and Borneo.', { treasury: 310, prestige: 38, navy: { heavy: 2, light: 6, galley: 6, transport: 6, seaZoneId: 'sea_java' } }),
   C('indonesia', 'Indonesia', 'Indonesian', 'IDN', 'kingdom', '#e0635c', F('#d94545', '#ffffff', '#f2c84b', 'star', 'bicolor_h'), 'jakarta', 'malay', 'sunni', 'Archipelago Assembly', 'Nusantara', 'President', 'Vibrant equatorial archipelago straddling the Indian and Pacific Oceans.', { treasury: 390, navy: { heavy: 2, light: 6, transport: 6, seaZoneId: 'sea_java' } }),
   C('philippines', 'Philippines', 'Filipino', 'PHI', 'kingdom', '#528cd9', F('#3b6cb7', '#d94848', '#f2c84b', 'sun', 'bicolor_h'), 'manila', 'malay', 'catholic', 'Manila Congress', 'Maharlika', 'President', 'Pacific island republic connecting Southeast Asia to the open ocean.', { treasury: 300, navy: { light: 4, transport: 4, seaZoneId: 'sea_philippine' } }),
@@ -218,6 +221,7 @@ export const GLOBAL_COUNTRY_LIST: GlobalCountryDef[] = [
   C('usa', 'United States', 'American', 'USA', 'empire', '#4c7cc9', F('#3b6cb7', '#d94848', '#ffffff', 'star', 'stripe'), 'washington', 'american', 'protestant', 'George Washington', 'Republic', 'President', 'Two-ocean federal superpower of industry, Silicon compute, and lunar launchpads.', { acceptedCultureIds: ['english', 'mexican'], treasury: 640, prestige: 60, ageFocus: 'admin', army: { inf: 12, cav: 2, art: 4 }, navy: { heavy: 8, light: 10, transport: 8, seaZoneId: 'sea_us_east' } }),
   C('canada', 'Canada', 'Canadian', 'CAN', 'kingdom', '#e0696c', F('#d94848', '#ffffff', '#d94848', 'rose', 'bicolor_v'), 'toronto', 'canadian', 'protestant', 'Ottawa Parliament', 'Dominion', 'Prime Minister', 'Vast northern federation stretching from the Atlantic cod banks to Pacific fjords.', { acceptedCultureIds: ['french'], treasury: 430, navy: { heavy: 2, light: 5, transport: 4, seaZoneId: 'sea_grand_banks' } }),
   C('mexico', 'Mexico', 'Mexican', 'MEX', 'kingdom', '#52ad6c', F('#3f9458', '#ffffff', '#d94848', 'eagle', 'bicolor_v'), 'tenochtitlan', 'mexican', 'catholic', 'Mexico City Congress', 'Anáhuac', 'President', 'Vibrant Mesoamerican republic linking North America, the Gulf, and the Pacific.', { acceptedCultureIds: ['nahua', 'maya'], treasury: 380 }),
+  C('cuba', 'Cuba', 'Cuban', 'CUB', 'kingdom', '#d9587a', F('#3b6cb7', '#ffffff', '#d94848', 'star', 'stripe'), 'havana', 'mexican', 'catholic', 'Miguel Díaz-Canel', 'Havana Republic', 'President', 'Strategic Caribbean island republic commanding the Florida Straits and Gulf approaches.', { treasury: 240, prestige: 28, ageFocus: 'mil', army: { inf: 5, cav: 2, art: 1 }, navy: { light: 2, transport: 2, seaZoneId: 'sea_caribbean_w' } }),
 
   // ==================== SOUTH AMERICA ====================
   C('inca', 'Inca Empire', 'Incan', 'INC', 'empire', '#e8c44c', F('#f0c442', '#d94848', '#4674c9', 'sun', 'stripe'), 'cusco', 'quechua', 'inti', 'Inca Roca', 'Hanan Cusco', 'Sapa Inca', 'Tawantinsuyu — mountain highway empire of golden terraces spanning the Andes.', { treasury: 340, prestige: 44, army: { inf: 8, cav: 0 } }),
@@ -387,7 +391,11 @@ export function instantiateCountry(
     greatPowerScore: 50,
     spaceEnergy: bookmarkId === '2026' ? 80 : 0,
     spaceCompute: bookmarkId === '2026' ? 60 : 0,
-    spaceMinerals: bookmarkId === '2026' ? 90 : 0,
+    spaceMinerals: bookmarkId === '2026' ? 350 : 0,
+    nuclearStockpile: 0,
+    nuclearReadiness: false,
+    defconLevel: bookmarkId === '2026' ? 3 : 5,
+    carrierCount: 0,
   };
 
   // Era-appropriate starting army
@@ -462,10 +470,18 @@ export function instantiateCountry(
   let navy: Navy | undefined;
   if (def.navy) {
     const ships: ShipGroup[] = [];
-    if (def.navy.heavy) ships.push({ type: 'heavy', count: def.navy.heavy, hull: 100 });
-    if (def.navy.light) ships.push({ type: 'light', count: def.navy.light, hull: 100 });
-    if (def.navy.galley) ships.push({ type: 'galley', count: def.navy.galley, hull: 100 });
-    if (def.navy.transport) ships.push({ type: 'transport', count: def.navy.transport, hull: 100 });
+    if (bookmarkId === '2026') {
+      const destroyers = (def.navy.heavy ?? 0) + Math.ceil((def.navy.light ?? 0) * 0.5);
+      const subs = Math.max(1, Math.floor((def.navy.light ?? 0) * 0.5));
+      if (destroyers > 0) ships.push({ type: 'destroyer', count: destroyers, hull: 100 });
+      if (subs > 0) ships.push({ type: 'submarine', count: subs, hull: 100 });
+      if (def.navy.transport) ships.push({ type: 'transport', count: def.navy.transport, hull: 100 });
+    } else {
+      if (def.navy.heavy) ships.push({ type: 'heavy', count: def.navy.heavy, hull: 100 });
+      if (def.navy.light) ships.push({ type: 'light', count: def.navy.light, hull: 100 });
+      if (def.navy.galley) ships.push({ type: 'galley', count: def.navy.galley, hull: 100 });
+      if (def.navy.transport) ships.push({ type: 'transport', count: def.navy.transport, hull: 100 });
+    }
     if (ships.length > 0) {
       navy = {
         id: `navy_${def.id}_1`,
@@ -484,4 +500,103 @@ export function instantiateCountry(
   }
 
   return { country, army, navy };
+}
+
+export function createModernArmy(
+  id: string,
+  ownerId: string,
+  adjective: string,
+  name: string,
+  locationId: string,
+  counts: { inf: number; tank: number; aircraft: number; general?: string; skill?: number }
+): Army {
+  const regiments: Regiment[] = [];
+  for (let i = 0; i < counts.inf; i++) {
+    regiments.push({
+      id: `${id}_inf_${i + 1}`,
+      name: `${adjective} Mechanized Infantry #${i + 1}`,
+      category: 'regular',
+      unitType: 'infantry',
+      strength: 500,
+      maxStrength: 500,
+      morale: 3.8,
+      maxMorale: 3.8,
+      experience: 45,
+      sourceLocationId: locationId,
+    });
+  }
+  for (let i = 0; i < counts.tank; i++) {
+    regiments.push({
+      id: `${id}_tnk_${i + 1}`,
+      name: `${adjective} Armored Brigade #${i + 1}`,
+      category: 'regular',
+      unitType: 'tank',
+      strength: 400,
+      maxStrength: 400,
+      morale: 4.8,
+      maxMorale: 4.8,
+      experience: 55,
+      sourceLocationId: locationId,
+    });
+  }
+  for (let i = 0; i < counts.aircraft; i++) {
+    regiments.push({
+      id: `${id}_air_${i + 1}`,
+      name: `${adjective} Stealth Air Wing #${i + 1}`,
+      category: 'regular',
+      unitType: 'aircraft',
+      strength: 300,
+      maxStrength: 300,
+      morale: 4.6,
+      maxMorale: 4.6,
+      experience: 60,
+      sourceLocationId: locationId,
+    });
+  }
+  return {
+    id,
+    name,
+    ownerId,
+    locationId,
+    targetPath: [],
+    moveProgress: 0,
+    regiments,
+    morale: 4.4,
+    maxMorale: 4.4,
+    foodSupply: 200,
+    maxFood: 200,
+    isRaisedLevy: false,
+    isRetreating: false,
+    generalName: counts.general ?? null,
+    generalSkill: counts.skill ?? 72,
+    inBattleId: null,
+    siegingLocationId: null,
+  };
+}
+
+export function createModernNavy(
+  id: string,
+  ownerId: string,
+  name: string,
+  seaZoneId: string,
+  counts: { carrier?: number; destroyer?: number; submarine?: number; transport?: number; admiral?: string }
+): Navy {
+  const ships: ShipGroup[] = [];
+  if (counts.carrier) ships.push({ type: 'carrier', count: counts.carrier, hull: 100 });
+  if (counts.destroyer) ships.push({ type: 'destroyer', count: counts.destroyer, hull: 100 });
+  if (counts.submarine) ships.push({ type: 'submarine', count: counts.submarine, hull: 100 });
+  if (counts.transport) ships.push({ type: 'transport', count: counts.transport, hull: 100 });
+  return {
+    id,
+    name,
+    ownerId,
+    locationId: seaZoneId,
+    targetPath: [],
+    moveProgress: 0,
+    ships,
+    mission: 'patrol_maritime',
+    morale: 4.2,
+    admiralName: counts.admiral ?? null,
+    embarkedArmyId: null,
+  };
 }

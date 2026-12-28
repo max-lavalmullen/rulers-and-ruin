@@ -1,15 +1,16 @@
 // ============================================================================
-// Rulers & Ruin — Global Natural Earth Coastline & Clipped Voronoi Map Engine
-// Uses world-atlas/land-110m.json + world-atlas/countries-110m.json +
-// topojson-client + polygon-clipping + d3-delaunay for real 6-continent shapes
-// and 100% STRICT ISLAND INTEGRITY (zero cross-water land adjacencies!).
+// Rulers & Ruin — High-Detail 50m Global Country & 50-State US Atlas Engine
+// - ALL 50 real US States from us-atlas/states-10m.json
+// - Exact per-country 50m borders worldwide from world-atlas/countries-50m.json
+// - Zero international border spillover (China, France, UK, India, Mexico, etc.)
+// - 100% STRICT ISLAND INTEGRITY (zero cross-water land adjacencies!)
 // ============================================================================
 
 import { Delaunay } from 'd3-delaunay';
 import polygonClipping from 'polygon-clipping';
 import { feature } from 'topojson-client';
-import landAtlas from 'world-atlas/land-110m.json';
-import countriesAtlas from 'world-atlas/countries-110m.json';
+import usStatesAtlas from 'us-atlas/states-10m.json';
+import countriesAtlas from 'world-atlas/countries-50m.json';
 import { MAP_BOUNDS } from '../shared/constants';
 import type {
   Area,
@@ -31,9 +32,10 @@ import {
   REGIONS,
   SEA_LANE_LINKS,
   SEA_SEEDS,
+  US_STATE_SEEDS,
 } from './worldSeeds';
 
-export { AREAS, LAND_SEEDS, REGIONS, SEA_LANE_LINKS, SEA_SEEDS };
+export { AREAS, LAND_SEEDS, REGIONS, SEA_LANE_LINKS, SEA_SEEDS, US_STATE_SEEDS };
 export type { LocationSeed };
 
 export const ALL_LOCATION_SEEDS: LocationSeed[] = [...LAND_SEEDS, ...SEA_SEEDS];
@@ -71,6 +73,16 @@ interface BBox {
 interface LandmassPoly {
   idx: number;
   ring: Vec2[]; // Closed ring in [x, z] = [lon, -lat]
+  bbox: BBox;
+  area: number;
+}
+
+interface CountryComponent {
+  compIdx: number;
+  isoId: string;
+  name: string;
+  landmassIdx: number;
+  ring: Vec2[];
   bbox: BBox;
   area: number;
 }
@@ -170,7 +182,7 @@ function segmentsIntersect(a1: Vec2, a2: Vec2, b1: Vec2, b2: Vec2): boolean {
   return ccw(a1, b1, b2) !== ccw(a2, b1, b2) && ccw(a1, a2, b1) !== ccw(a1, a2, b2);
 }
 
-function bboxesOverlap(a: BBox, b: BBox, pad = 0.25): boolean {
+function bboxesOverlap(a: BBox, b: BBox, pad = 0.28): boolean {
   return !(
     a.maxX + pad < b.minX ||
     b.maxX + pad < a.minX ||
@@ -180,23 +192,84 @@ function bboxesOverlap(a: BBox, b: BBox, pad = 0.25): boolean {
 }
 
 /**
- * Verifies two clipped land polygons ACTUALLY touch along a shared terrestrial border.
- * Eliminates cross-gulf / cross-sea teleports on concave landmasses (e.g. Adriatic, Red Sea, Gulf of Mexico).
+ * Douglas-Peucker polyline simplification for keeping 10m/50m rings crisp yet lightweight for 60 FPS WebGPU.
  */
-function polygonsShareTerrestrialBorder(polyA: Vec2[], polyB: Vec2[]): boolean {
-  const tolSq = 0.16 * 0.16;
+function douglasPeucker(pts: Vec2[], tolSq: number): Vec2[] {
+  if (pts.length <= 2) return pts;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  let maxDistSq = -1;
+  let splitIdx = 0;
+
+  for (let i = 1; i < pts.length - 1; i++) {
+    const dSq = distSqPointToSegment(pts[i][0], pts[i][1], first[0], first[1], last[0], last[1]);
+    if (dSq > maxDistSq) {
+      maxDistSq = dSq;
+      splitIdx = i;
+    }
+  }
+
+  if (maxDistSq > tolSq) {
+    const left = douglasPeucker(pts.slice(0, splitIdx + 1), tolSq);
+    const right = douglasPeucker(pts.slice(splitIdx), tolSq);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [first, last];
+}
+
+function simplifyRing(ring: Vec2[], tol: number): Vec2[] {
+  if (ring.length <= 6 || tol <= 0) return ring;
+  const closed =
+    ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+      ? ring
+      : [...ring, ring[0]];
+  const simplified = douglasPeucker(closed, tol * tol);
+  const open = simplified.length > 1 ? simplified.slice(0, -1) : ring;
+  return open.length >= 4 ? open : ring;
+}
+
+/**
+ * Adaptive tolerance by polygon area so tiny states (RI, DE, HI) and Israel/Taiwan stay razor-sharp
+ * while continental outlines stay smooth & fast.
+ */
+function simplifyAdaptive(ring: Vec2[], area: number): Vec2[] {
+  const tol = area < 2.5 ? 0.025 : area < 25 ? 0.055 : 0.085;
+  return simplifyRing(ring, tol);
+}
+
+/**
+ * Verifies two land polygons ACTUALLY touch along a shared terrestrial border.
+ * Checks both vertices AND edge midpoints so straight state/country borders always match cleanly,
+ * while preventing single-corner diagonal grazing or cross-gulf jumps.
+ */
+function polygonsShareTerrestrialBorder(polyA: Vec2[], polyB: Vec2[], tol = 0.24): boolean {
+  const tolSq = tol * tol;
   let closeCount = 0;
 
   for (let i = 0; i < polyA.length; i++) {
-    const [ax, az] = polyA[i];
-    if (distSqPointToRing(ax, az, polyB) <= tolSq) {
+    const a = polyA[i];
+    const next = polyA[(i + 1) % polyA.length];
+    if (distSqPointToRing(a[0], a[1], polyB) <= tolSq) {
+      closeCount++;
+      if (closeCount >= 2) return true;
+    }
+    const mx = (a[0] + next[0]) * 0.5;
+    const mz = (a[1] + next[1]) * 0.5;
+    if (distSqPointToRing(mx, mz, polyB) <= tolSq) {
       closeCount++;
       if (closeCount >= 2) return true;
     }
   }
   for (let i = 0; i < polyB.length; i++) {
-    const [bx, bz] = polyB[i];
-    if (distSqPointToRing(bx, bz, polyA) <= tolSq) {
+    const b = polyB[i];
+    const next = polyB[(i + 1) % polyB.length];
+    if (distSqPointToRing(b[0], b[1], polyA) <= tolSq) {
+      closeCount++;
+      if (closeCount >= 2) return true;
+    }
+    const mx = (b[0] + next[0]) * 0.5;
+    const mz = (b[1] + next[1]) * 0.5;
+    if (distSqPointToRing(mx, mz, polyA) <= tolSq) {
       closeCount++;
       if (closeCount >= 2) return true;
     }
@@ -205,14 +278,15 @@ function polygonsShareTerrestrialBorder(polyA: Vec2[], polyB: Vec2[]): boolean {
 }
 
 /**
- * Checks whether a clipped land tile touches its landmass outer coastline.
+ * Checks whether a clipped land tile touches its physical landmass outer ocean coastline.
  */
 function polygonTouchesCoastline(poly: Vec2[], landmassRing: Vec2[]): boolean {
-  const tolSq = 0.18 * 0.18;
+  const tolSq = 0.22 * 0.22;
   for (let i = 0; i < poly.length; i++) {
-    if (distSqPointToRing(poly[i][0], poly[i][1], landmassRing) <= tolSq) {
-      return true;
-    }
+    const a = poly[i];
+    const b = poly[(i + 1) % poly.length];
+    if (distSqPointToRing(a[0], a[1], landmassRing) <= tolSq) return true;
+    if (distSqPointToRing((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, landmassRing) <= tolSq) return true;
   }
   return false;
 }
@@ -223,30 +297,23 @@ function cleanRing(raw: ReadonlyArray<readonly [number, number]>): Vec2[] {
     const x = Math.max(MAP_BOUNDS.minX, Math.min(MAP_BOUNDS.maxX, Number(raw[i][0].toFixed(3))));
     const z = Math.max(MAP_BOUNDS.minZ, Math.min(MAP_BOUNDS.maxZ, Number(raw[i][1].toFixed(3))));
     const prev = out[out.length - 1];
-    if (!prev || Math.hypot(x - prev[0], z - prev[1]) > 0.015) {
+    if (!prev || Math.hypot(x - prev[0], z - prev[1]) > 0.012) {
       out.push([x, z]);
     }
   }
   if (out.length > 2) {
     const first = out[0];
     const last = out[out.length - 1];
-    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 0.015) {
+    if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 0.012) {
       out.pop();
     }
   }
   return out;
 }
 
-// ----------------------------------------------------------------------------
-// Parse Natural Earth Landmass Polygons & Modern Country Polygons Once
-// ----------------------------------------------------------------------------
-let cachedLandmasses: LandmassPoly[] | null = null;
-let cachedModernCountries: ModernCountryPoly[] | null = null;
-
 /**
- * Splits any Natural Earth ring that wraps across the ±180° antimeridian (e.g. Chukotka,
- * Wrangel Island, Fiji, Russia) into clean non-wrapping 2D rings in [-179.95, 179.95].
- * Uses sequential longitude unwrapping + polygonClipping hemisphere intersection.
+ * Splits any Natural Earth / US Atlas ring that wraps across the ±180° antimeridian
+ * (e.g. Chukotka/Russia, Wrangel Island, Fiji, Alaska Aleutians) into clean non-wrapping rings.
  */
 function splitAntimeridianRing(outerLonLat: number[][]): Vec2[][] {
   if (outerLonLat.length < 4) return [];
@@ -267,7 +334,6 @@ function splitAntimeridianRing(outerLonLat: number[][]): Vec2[][] {
     return [ring];
   }
 
-  // Pick a starting vertex far from ±180° (if available) so sequential unwrapping stays centered
   let startIdx = 0;
   let bestMidScore = Infinity;
   for (let i = 0; i < outerLonLat.length - 1; i++) {
@@ -340,7 +406,7 @@ function splitAntimeridianRing(outerLonLat: number[][]): Vec2[][] {
           Math.max(MAP_BOUNDS.minX, Math.min(MAP_BOUNDS.maxX, Number((x + shiftX).toFixed(3)))),
           Math.max(MAP_BOUNDS.minZ, Math.min(MAP_BOUNDS.maxZ, Number(z.toFixed(3)))),
         ]);
-        if (Math.abs(ringSignedArea(shifted)) >= 0.05) {
+        if (Math.abs(ringSignedArea(shifted)) >= 0.04) {
           out.push(shifted);
         }
       }
@@ -351,9 +417,15 @@ function splitAntimeridianRing(outerLonLat: number[][]): Vec2[][] {
   return out;
 }
 
+// ----------------------------------------------------------------------------
+// Parse Natural Earth 50m Landmasses, 50m Countries & 10m US States Once
+// ----------------------------------------------------------------------------
+let cachedLandmasses: LandmassPoly[] | null = null;
+let cachedModernCountries: ModernCountryPoly[] | null = null;
+
 function getLandmasses(): LandmassPoly[] {
   if (cachedLandmasses) return cachedLandmasses;
-  const landGeo = feature(landAtlas, landAtlas.objects.land);
+  const landGeo = feature(countriesAtlas, countriesAtlas.objects.land);
   const geom = landGeo.type === 'FeatureCollection' ? landGeo.features[0]?.geometry : undefined;
 
   const list: LandmassPoly[] = [];
@@ -362,21 +434,24 @@ function getLandmasses(): LandmassPoly[] {
     geom.coordinates.forEach((polyCoords: number[][][]) => {
       const outerLonLat = polyCoords[0];
       if (!outerLonLat || outerLonLat.length < 4) return;
-      // Skip Antarctica (maxLat < -58)
       let maxLat = -999;
       for (const [, lat] of outerLonLat) {
         if (lat > maxLat) maxLat = lat;
       }
-      if (maxLat < -58) return;
+      if (maxLat < -58) return; // Skip Antarctica
 
       const splitRings = splitAntimeridianRing(outerLonLat);
-      for (const ring of splitRings) {
-        const area = Math.abs(ringSignedArea(ring));
-        if (area < 0.05) continue;
+      for (const rawRing of splitRings) {
+        const rawArea = Math.abs(ringSignedArea(rawRing));
+        if (rawArea < 0.04) continue;
+        const simplified = cleanRing(simplifyAdaptive(rawRing, rawArea));
+        if (simplified.length < 3) continue;
+        const area = Math.abs(ringSignedArea(simplified));
+        if (area < 0.04) continue;
         list.push({
           idx: nextIdx++,
-          ring,
-          bbox: computeBBox(ring),
+          ring: simplified,
+          bbox: computeBBox(simplified),
           area,
         });
       }
@@ -384,6 +459,24 @@ function getLandmasses(): LandmassPoly[] {
   }
   cachedLandmasses = list;
   return list;
+}
+
+function findLandmassIdxForPoint(x: number, z: number, landmasses: LandmassPoly[]): number {
+  for (const lm of landmasses) {
+    if (x >= lm.bbox.minX && x <= lm.bbox.maxX && z >= lm.bbox.minZ && z <= lm.bbox.maxZ) {
+      if (pointInRing(x, z, lm.ring)) return lm.idx;
+    }
+  }
+  let bestIdx = 0;
+  let bestD = Infinity;
+  for (const lm of landmasses) {
+    const d = distSqPointToRing(x, z, lm.ring);
+    if (d < bestD) {
+      bestD = d;
+      bestIdx = lm.idx;
+    }
+  }
+  return bestIdx;
 }
 
 function getModernCountries(): ModernCountryPoly[] {
@@ -394,13 +487,27 @@ function getModernCountries(): ModernCountryPoly[] {
     for (const feat of fc.features) {
       const isoId = String(feat.id ?? '');
       const name = String(feat.properties?.name ?? '');
+      if (isoId === '010') continue; // Skip Antarctica
       const rings: Vec2[][] = [];
       if (feat.geometry?.type === 'Polygon') {
         const r = feat.geometry.coordinates[0];
-        if (r) rings.push(...splitAntimeridianRing(r));
+        if (r) {
+          for (const sr of splitAntimeridianRing(r)) {
+            const area = Math.abs(ringSignedArea(sr));
+            const cleaned = cleanRing(simplifyAdaptive(sr, area));
+            if (cleaned.length >= 3) rings.push(cleaned);
+          }
+        }
       } else if (feat.geometry?.type === 'MultiPolygon') {
         for (const p of feat.geometry.coordinates) {
-          if (p[0]) rings.push(...splitAntimeridianRing(p[0]));
+          if (p[0]) {
+            for (const sr of splitAntimeridianRing(p[0])) {
+              const area = Math.abs(ringSignedArea(sr));
+              if (area < 0.04) continue;
+              const cleaned = cleanRing(simplifyAdaptive(sr, area));
+              if (cleaned.length >= 3) rings.push(cleaned);
+            }
+          }
         }
       }
       if (rings.length === 0) continue;
@@ -430,7 +537,6 @@ export function lookupModernCountryIso(lon: number, lat: number): { isoId: strin
       if (pointInRing(x, z, ring)) return { isoId: c.isoId, name: c.name };
     }
   }
-  // Nearest fallback within 3 degrees (for coastal islands/ports)
   let best: ModernCountryPoly | null = null;
   let bestD = 9;
   for (const c of countries) {
@@ -445,6 +551,24 @@ export function lookupModernCountryIso(lon: number, lat: number): { isoId: strin
   }
   return best ? { isoId: best.isoId, name: best.name } : null;
 }
+
+// Small unseeded enclaves / micro-neighbors merged ONLY into their matching mainland neighbor
+// so zero inland blue ocean holes appear while 100% of major borders (China, France, UK, etc.) stay exact.
+const ENCLAVE_ABSORB_TO_ISO: Record<string, string> = {
+  '426': '710', // Lesotho -> South Africa
+  '748': '710', // eSwatini -> South Africa
+  '442': '056', // Luxembourg -> Belgium
+  '768': '288', // Togo -> Ghana
+  '624': '686', // Guinea-Bissau -> Senegal
+  '270': '686', // Gambia -> Senegal
+  '108': '646', // Burundi -> Rwanda
+  '226': '266', // Eq. Guinea -> Gabon
+  '262': '231', // Djibouti -> Ethiopia
+  '499': '688', // Montenegro -> Serbia
+  '084': '320', // Belize -> Guatemala
+  '222': '320', // El Salvador -> Guatemala
+  '064': '356', // Bhutan -> India (preserves China's exact northern border!)
+};
 
 // ----------------------------------------------------------------------------
 // Terrain Helper Derivations
@@ -525,7 +649,7 @@ function deriveElevation(seed: LocationSeed): number {
 }
 
 // ----------------------------------------------------------------------------
-// Precomputed Static Geometry Cache (computed once in ~300ms, reused across bookmarks)
+// Precomputed Static Geometry Cache (computed once, reused across all bookmarks)
 // ----------------------------------------------------------------------------
 interface PrecomputedGeometry {
   polygons: Record<string, Vec2[]>;
@@ -543,13 +667,18 @@ function buildStaticGeometry(): PrecomputedGeometry {
   if (cachedGeometry) return cachedGeometry;
 
   const landmasses = getLandmasses();
+  const landmassByIdx = new Map<number, LandmassPoly>();
+  for (const lm of landmasses) landmassByIdx.set(lm.idx, lm);
+
   const polygons: Record<string, Vec2[]> = {};
   const centroids: Record<string, Vec2> = {};
+  const polyBBoxes: Record<string, BBox> = {};
   const landAdjacentIds: Record<string, string[]> = {};
   const seaAdjacentIds: Record<string, string[]> = {};
   const isCoastal: Record<string, boolean> = {};
   const riverEdges: Record<string, Array<[Vec2, Vec2]>> = {};
   const modernIsoByLoc: Record<string, string> = {};
+  const tileLandmassIdx: Record<string, number> = {};
 
   for (const s of ALL_LOCATION_SEEDS) {
     landAdjacentIds[s.id] = [];
@@ -558,79 +687,251 @@ function buildStaticGeometry(): PrecomputedGeometry {
     riverEdges[s.id] = [];
   }
 
-  // 1. Assign every land seed to its exact Natural Earth landmass polygon
-  const seedsByLandmass = new Map<number, Array<{ seed: LocationSeed; pt: Vec2 }>>();
-  const landmassByIdx = new Map<number, LandmassPoly>();
-  for (const lm of landmasses) landmassByIdx.set(lm.idx, lm);
+  // ==========================================================================
+  // 1. ALL 50 REAL US STATES from us-atlas/states-10m.json
+  // ==========================================================================
+  const usFc = feature(usStatesAtlas, usStatesAtlas.objects.states);
+  const usStateRingsByFips = new Map<string, Vec2[]>();
 
-  for (const seed of LAND_SEEDS) {
-    const pt = projectGeo(seed.lon, seed.lat);
-    let assignedIdx = -1;
+  if (usFc.type === 'FeatureCollection') {
+    for (const feat of usFc.features) {
+      const fips = String(feat.id ?? '').padStart(2, '0');
+      if (['11', '60', '66', '69', '72', '78'].includes(fips)) continue;
 
-    // Exact point-in-polygon match first
-    for (const lm of landmasses) {
-      if (
-        pt[0] >= lm.bbox.minX &&
-        pt[0] <= lm.bbox.maxX &&
-        pt[1] >= lm.bbox.minZ &&
-        pt[1] <= lm.bbox.maxZ &&
-        pointInRing(pt[0], pt[1], lm.ring)
-      ) {
-        assignedIdx = lm.idx;
-        break;
+      const candidateRings: Vec2[][] = [];
+      if (feat.geometry?.type === 'Polygon') {
+        const r = feat.geometry.coordinates[0];
+        if (r) candidateRings.push(...splitAntimeridianRing(r));
+      } else if (feat.geometry?.type === 'MultiPolygon') {
+        for (const poly of feat.geometry.coordinates) {
+          if (poly[0]) candidateRings.push(...splitAntimeridianRing(poly[0]));
+        }
+      }
+
+      // Pick the largest exterior ring by area (mainland Alaska, Big Island Hawaii, Lower Peninsula MI, etc.)
+      let bestRing: Vec2[] | null = null;
+      let bestArea = -1;
+      for (const r of candidateRings) {
+        const a = Math.abs(ringSignedArea(r));
+        if (a > bestArea) {
+          bestArea = a;
+          bestRing = r;
+        }
+      }
+      if (bestRing && bestArea > 0.01) {
+        const tol = bestArea < 2.5 ? 0.02 : bestArea < 20 ? 0.05 : 0.075;
+        const simplified = cleanRing(simplifyRing(bestRing, tol));
+        if (simplified.length >= 3) {
+          usStateRingsByFips.set(fips, simplified);
+        }
       }
     }
+  }
 
-    // Fallback: closest landmass boundary (handles coastal cities near simplified 110m shores)
-    if (assignedIdx === -1) {
-      let bestDistSq = Infinity;
-      for (const lm of landmasses) {
-        const dSq = distSqPointToRing(pt[0], pt[1], lm.ring);
-        if (dSq < bestDistSq) {
-          bestDistSq = dSq;
-          assignedIdx = lm.idx;
+  for (const seed of LAND_SEEDS) {
+    if (!seed.usFips) continue;
+    const stateRing = usStateRingsByFips.get(seed.usFips);
+    const pt = projectGeo(seed.lon, seed.lat);
+    const poly: Vec2[] =
+      stateRing && stateRing.length >= 3
+        ? stateRing
+        : [
+            [pt[0] - 0.8, pt[1] - 0.8],
+            [pt[0] + 0.8, pt[1] - 0.8],
+            [pt[0] + 0.8, pt[1] + 0.8],
+            [pt[0] - 0.8, pt[1] + 0.8],
+          ];
+    const cen = computeCentroid(poly);
+    polygons[seed.id] = poly;
+    centroids[seed.id] = cen;
+    polyBBoxes[seed.id] = computeBBox(poly);
+    modernIsoByLoc[seed.id] = '840';
+
+    const lmIdx = findLandmassIdxForPoint(cen[0], cen[1], landmasses);
+    tileLandmassIdx[seed.id] = lmIdx;
+    const lm = landmassByIdx.get(lmIdx);
+    isCoastal[seed.id] =
+      seed.id === 'us_hawaii'
+        ? true
+        : lm
+          ? polygonTouchesCoastline(poly, lm.ring)
+          : false;
+  }
+
+  // ==========================================================================
+  // 2. PER-COUNTRY 50m POLYGON SUBDIVISION (Zero International Border Spillover!)
+  // ==========================================================================
+  const modernCountries = getModernCountries();
+  const components: CountryComponent[] = [];
+  let nextCompIdx = 0;
+
+  for (const c of modernCountries) {
+    if (c.isoId === '840' || c.isoId === '010') continue;
+    for (const ring of c.rings) {
+      const area = Math.abs(ringSignedArea(ring));
+      if (area < 0.04) continue;
+      const cen = computeCentroid(ring);
+      const lmIdx = findLandmassIdxForPoint(cen[0], cen[1], landmasses);
+      components.push({
+        compIdx: nextCompIdx++,
+        isoId: c.isoId,
+        name: c.name,
+        landmassIdx: lmIdx,
+        ring,
+        bbox: computeBBox(ring),
+        area,
+      });
+    }
+  }
+
+  // Absorb tiny unseeded inland enclaves (Lesotho, eSwatini, Luxembourg, Bhutan, Togo, etc.)
+  // into their matching mainland neighbor component so zero inland ocean holes appear.
+  const absorbedComps = new Set<number>();
+  for (const enclave of components) {
+    const targetIso = ENCLAVE_ABSORB_TO_ISO[enclave.isoId];
+    if (!targetIso) continue;
+    const host = components.find(
+      (c) =>
+        c.isoId === targetIso &&
+        c.landmassIdx === enclave.landmassIdx &&
+        bboxesOverlap(c.bbox, enclave.bbox, 0.35)
+    );
+    if (!host) continue;
+    try {
+      const hostClosed: Array<[number, number]> = [...host.ring, host.ring[0]];
+      const encClosed: Array<[number, number]> = [...enclave.ring, enclave.ring[0]];
+      const merged = polygonClipping.union([hostClosed], [encClosed]);
+      if (merged && merged.length > 0) {
+        let bestOuter: Vec2[] | null = null;
+        let bestA = -1;
+        for (const p of merged) {
+          const r = cleanRing(p[0]);
+          const a = Math.abs(ringSignedArea(r));
+          if (r.length >= 3 && a > bestA) {
+            bestA = a;
+            bestOuter = r;
+          }
+        }
+        if (bestOuter) {
+          host.ring = bestOuter;
+          host.bbox = computeBBox(bestOuter);
+          host.area = bestA;
+          absorbedComps.add(enclave.compIdx);
+        }
+      }
+    } catch {
+      // Keep original host ring safely
+    }
+  }
+
+  const activeComponents = components.filter((c) => !absorbedComps.has(c.compIdx));
+  const compByIdx = new Map<number, CountryComponent>();
+  for (const c of activeComponents) compByIdx.set(c.compIdx, c);
+
+  // Assign every non-US land seed to its exact 50m CountryComponent
+  const seedsByComp = new Map<number, Array<{ seed: LocationSeed; pt: Vec2 }>>();
+
+  for (const seed of LAND_SEEDS) {
+    if (seed.usFips) continue;
+    const pt = projectGeo(seed.lon, seed.lat);
+    let assignedCompIdx = -1;
+
+    // 1) Preferred ISO exact point-in-ring match
+    if (seed.isoHint) {
+      for (const comp of activeComponents) {
+        if (comp.isoId !== seed.isoHint) continue;
+        if (
+          pt[0] >= comp.bbox.minX &&
+          pt[0] <= comp.bbox.maxX &&
+          pt[1] >= comp.bbox.minZ &&
+          pt[1] <= comp.bbox.maxZ &&
+          pointInRing(pt[0], pt[1], comp.ring)
+        ) {
+          assignedCompIdx = comp.compIdx;
+          break;
         }
       }
     }
 
-    if (!seedsByLandmass.has(assignedIdx)) {
-      seedsByLandmass.set(assignedIdx, []);
+    // 2) Any CountryComponent exact point-in-ring match
+    if (assignedCompIdx === -1) {
+      for (const comp of activeComponents) {
+        if (
+          pt[0] >= comp.bbox.minX &&
+          pt[0] <= comp.bbox.maxX &&
+          pt[1] >= comp.bbox.minZ &&
+          pt[1] <= comp.bbox.maxZ &&
+          pointInRing(pt[0], pt[1], comp.ring)
+        ) {
+          assignedCompIdx = comp.compIdx;
+          break;
+        }
+      }
     }
-    seedsByLandmass.get(assignedIdx)!.push({ seed, pt });
 
-    const iso = lookupModernCountryIso(seed.lon, seed.lat);
-    if (iso) modernIsoByLoc[seed.id] = iso.isoId;
+    // 3) Preferred ISO closest component boundary (handles tiny coastal/island nudges)
+    if (assignedCompIdx === -1 && seed.isoHint) {
+      let bestDistSq = 12.25; // 3.5 deg radius
+      for (const comp of activeComponents) {
+        if (comp.isoId !== seed.isoHint) continue;
+        const dSq = distSqPointToRing(pt[0], pt[1], comp.ring);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          assignedCompIdx = comp.compIdx;
+        }
+      }
+    }
+
+    // 4) Overall closest CountryComponent fallback
+    if (assignedCompIdx === -1) {
+      let bestDistSq = Infinity;
+      for (const comp of activeComponents) {
+        const dSq = distSqPointToRing(pt[0], pt[1], comp.ring);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          assignedCompIdx = comp.compIdx;
+        }
+      }
+    }
+
+    if (!seedsByComp.has(assignedCompIdx)) {
+      seedsByComp.set(assignedCompIdx, []);
+    }
+    seedsByComp.get(assignedCompIdx)!.push({ seed, pt });
+
+    const matchedComp = compByIdx.get(assignedCompIdx);
+    modernIsoByLoc[seed.id] = matchedComp ? matchedComp.isoId : (seed.isoHint ?? '');
+    tileLandmassIdx[seed.id] = matchedComp
+      ? matchedComp.landmassIdx
+      : findLandmassIdxForPoint(pt[0], pt[1], landmasses);
   }
 
-  // 2. Per-landmass Voronoi clipped strictly to Natural Earth coastline
-  const polyBBoxes: Record<string, BBox> = {};
-
-  for (const [lmIdx, group] of seedsByLandmass.entries()) {
-    const lm = landmassByIdx.get(lmIdx);
-    if (!lm) continue;
+  // Run per-CountryComponent clipped Voronoi (zero spillover outside real 50m country borders!)
+  for (const [compIdx, group] of seedsByComp.entries()) {
+    const comp = compByIdx.get(compIdx);
+    if (!comp) continue;
+    const lm = landmassByIdx.get(comp.landmassIdx);
 
     if (group.length === 1) {
-      // Single-tile island: exact Natural Earth island ring!
       const { seed } = group[0];
-      const cleaned = cleanRing(lm.ring);
+      const cleaned = cleanRing(comp.ring);
       polygons[seed.id] = cleaned;
       centroids[seed.id] = computeCentroid(cleaned);
       polyBBoxes[seed.id] = computeBBox(cleaned);
-      isCoastal[seed.id] = true;
+      isCoastal[seed.id] = lm ? polygonTouchesCoastline(cleaned, lm.ring) : true;
       continue;
     }
 
-    // Multi-tile landmass: run Voronoi ONLY for seeds on this landmass
     const pts = group.map((g) => g.pt);
     const pad = 2.5;
-    const minX = Math.max(MAP_BOUNDS.minX, lm.bbox.minX - pad);
-    const maxX = Math.min(MAP_BOUNDS.maxX, lm.bbox.maxX + pad);
-    const minZ = Math.max(MAP_BOUNDS.minZ, lm.bbox.minZ - pad);
-    const maxZ = Math.min(MAP_BOUNDS.maxZ, lm.bbox.maxZ + pad);
+    const minX = Math.max(MAP_BOUNDS.minX, comp.bbox.minX - pad);
+    const maxX = Math.min(MAP_BOUNDS.maxX, comp.bbox.maxX + pad);
+    const minZ = Math.max(MAP_BOUNDS.minZ, comp.bbox.minZ - pad);
+    const maxZ = Math.min(MAP_BOUNDS.maxZ, comp.bbox.maxZ + pad);
 
     const delaunay = Delaunay.from(pts);
     const voronoi = delaunay.voronoi([minX, minZ, maxX, maxZ]);
-    const lmRingClosed: Array<[number, number]> = [...lm.ring, lm.ring[0]];
+    const compRingClosed: Array<[number, number]> = [...comp.ring, comp.ring[0]];
 
     for (let i = 0; i < group.length; i++) {
       const { seed, pt } = group[i];
@@ -640,9 +941,8 @@ function buildStaticGeometry(): PrecomputedGeometry {
       if (rawCell && rawCell.length >= 4) {
         const cellRing: Array<[number, number]> = rawCell.map(([x, z]) => [x, z]);
         try {
-          const clipped = polygonClipping.intersection([cellRing], [lmRingClosed]);
+          const clipped = polygonClipping.intersection([cellRing], [compRingClosed]);
           if (clipped && clipped.length > 0) {
-            // Prefer the polygon containing the seed, or else the largest piece
             let bestRing: Vec2[] | null = null;
             let bestScore = -Infinity;
             for (const poly of clipped) {
@@ -665,51 +965,63 @@ function buildStaticGeometry(): PrecomputedGeometry {
 
       if (!chosen || chosen.length < 3) {
         chosen = [
-          [pt[0] - 0.8, pt[1] - 0.8],
-          [pt[0] + 0.8, pt[1] - 0.8],
-          [pt[0] + 0.8, pt[1] + 0.8],
-          [pt[0] - 0.8, pt[1] + 0.8],
+          [pt[0] - 0.5, pt[1] - 0.5],
+          [pt[0] + 0.5, pt[1] - 0.5],
+          [pt[0] + 0.5, pt[1] + 0.5],
+          [pt[0] - 0.5, pt[1] + 0.5],
         ];
       }
 
       polygons[seed.id] = chosen;
       centroids[seed.id] = computeCentroid(chosen);
       polyBBoxes[seed.id] = computeBBox(chosen);
-      isCoastal[seed.id] = polygonTouchesCoastline(chosen, lm.ring);
+      isCoastal[seed.id] = lm ? polygonTouchesCoastline(chosen, lm.ring) : false;
     }
+  }
 
-    // Strict terrestrial adjacency ONLY between Voronoi neighbors on the SAME landmass
-    // whose CLIPPED polygons genuinely share a terrestrial boundary!
-    for (let i = 0; i < group.length; i++) {
-      const idA = group[i].seed.id;
+  // ==========================================================================
+  // 3. STRICT SAME-LANDMASS TERRESTRIAL ADJACENCY (US States + 50m Countries)
+  // Zero cross-water land paths! Connects US<->Mexico, US<->Canada, China<->neighbors,
+  // Northern Ireland<->Ireland, etc. ONLY along real shared terrestrial borders.
+  // ==========================================================================
+  const tilesByLandmass = new Map<number, string[]>();
+  for (const seed of LAND_SEEDS) {
+    const lmIdx = tileLandmassIdx[seed.id];
+    if (lmIdx === undefined) continue;
+    if (!tilesByLandmass.has(lmIdx)) tilesByLandmass.set(lmIdx, []);
+    tilesByLandmass.get(lmIdx)!.push(seed.id);
+  }
+
+  for (const ids of tilesByLandmass.values()) {
+    if (ids.length <= 1) continue;
+
+    for (let i = 0; i < ids.length; i++) {
+      const idA = ids[i];
       const polyA = polygons[idA];
       const boxA = polyBBoxes[idA];
       if (!polyA || !boxA) continue;
 
-      for (const j of delaunay.neighbors(i)) {
-        if (j <= i) continue;
-        const idB = group[j].seed.id;
+      for (let j = i + 1; j < ids.length; j++) {
+        const idB = ids[j];
         const polyB = polygons[idB];
         const boxB = polyBBoxes[idB];
         if (!polyB || !boxB) continue;
-        if (!bboxesOverlap(boxA, boxB, 0.25)) continue;
+        if (!bboxesOverlap(boxA, boxB, 0.30)) continue;
 
-        if (polygonsShareTerrestrialBorder(polyA, polyB)) {
+        if (polygonsShareTerrestrialBorder(polyA, polyB, 0.24)) {
           landAdjacentIds[idA].push(idB);
           landAdjacentIds[idB].push(idA);
         }
       }
     }
 
-    // Safety guarantee: ensure no interior seed on a multi-tile landmass was accidentally orphaned
-    for (let i = 0; i < group.length; i++) {
-      const idA = group[i].seed.id;
+    // Safety guarantee: ensure no land tile on a multi-tile landmass was accidentally orphaned
+    for (const idA of ids) {
       if (landAdjacentIds[idA].length === 0 && !isCoastal[idA]) {
-        // Connect to nearest neighbor on the SAME landmass
         let bestId = '';
         let bestDist = Infinity;
-        for (const j of delaunay.neighbors(i)) {
-          const idB = group[j].seed.id;
+        for (const idB of ids) {
+          if (idA === idB) continue;
           const d = Math.hypot(
             centroids[idA][0] - centroids[idB][0],
             centroids[idA][1] - centroids[idB][1]
@@ -727,7 +1039,9 @@ function buildStaticGeometry(): PrecomputedGeometry {
     }
   }
 
-  // 3. Build Global Sea Zone Voronoi polygons & navigable sea graph
+  // ==========================================================================
+  // 4. Global Sea Zone Voronoi Polygons & Navigable Sea Graph
+  // ==========================================================================
   const seaPts: Vec2[] = SEA_SEEDS.map((s) => projectGeo(s.lon, s.lat));
   const seaDelaunay = Delaunay.from(seaPts);
   const seaVoronoi = seaDelaunay.voronoi([
@@ -740,19 +1054,19 @@ function buildStaticGeometry(): PrecomputedGeometry {
   for (let i = 0; i < SEA_SEEDS.length; i++) {
     const seed = SEA_SEEDS[i];
     const rawCell = seaVoronoi.cellPolygon(i);
-    const poly = rawCell && rawCell.length >= 4
-      ? cleanRing(rawCell.slice(0, -1).map(([x, z]) => [x, z] as Vec2))
-      : [
-          [seaPts[i][0] - 4, seaPts[i][1] - 4] as Vec2,
-          [seaPts[i][0] + 4, seaPts[i][1] - 4] as Vec2,
-          [seaPts[i][0] + 4, seaPts[i][1] + 4] as Vec2,
-          [seaPts[i][0] - 4, seaPts[i][1] + 4] as Vec2,
-        ];
+    const poly =
+      rawCell && rawCell.length >= 4
+        ? cleanRing(rawCell.slice(0, -1).map(([x, z]) => [x, z] as Vec2))
+        : [
+            [seaPts[i][0] - 4, seaPts[i][1] - 4] as Vec2,
+            [seaPts[i][0] + 4, seaPts[i][1] - 4] as Vec2,
+            [seaPts[i][0] + 4, seaPts[i][1] + 4] as Vec2,
+            [seaPts[i][0] - 4, seaPts[i][1] + 4] as Vec2,
+          ];
     polygons[seed.id] = poly;
     centroids[seed.id] = computeCentroid(poly);
   }
 
-  // Connect nearby Delaunay sea neighbors if midpoint doesn't sit deep inside a continent
   const bigLandmasses = landmasses.filter((lm) => lm.area > 45);
   const pointDeepInBigLand = (x: number, z: number): boolean => {
     for (const lm of bigLandmasses) {
@@ -770,7 +1084,6 @@ function buildStaticGeometry(): PrecomputedGeometry {
       if (j <= i) continue;
       const idB = SEA_SEEDS[j].id;
       const pB = seaPts[j];
-      // Check 3 sample points along segment A->B so open-ocean neighbors don't jump across Africa/Americas/Eurasia
       const blocked =
         pointDeepInBigLand(pA[0] * 0.75 + pB[0] * 0.25, pA[1] * 0.75 + pB[1] * 0.25) ||
         pointDeepInBigLand((pA[0] + pB[0]) * 0.5, (pA[1] + pB[1]) * 0.5) ||
@@ -784,7 +1097,6 @@ function buildStaticGeometry(): PrecomputedGeometry {
     }
   }
 
-  // Add explicit global navigable SEA_LANE_LINKS (straits + Panama + Suez + Pacific dateline wrap)
   for (const [idA, idB] of SEA_LANE_LINKS) {
     if (!seaAdjacentIds[idA] || !seaAdjacentIds[idB]) continue;
     if (!seaAdjacentIds[idA].includes(idB)) seaAdjacentIds[idA].push(idB);
@@ -793,7 +1105,9 @@ function buildStaticGeometry(): PrecomputedGeometry {
     if (!landAdjacentIds[idB].includes(idA)) landAdjacentIds[idB].push(idA);
   }
 
-  // 4. Link every coastal land tile symmetrically to its nearest sea zone(s)
+  // ==========================================================================
+  // 5. Link Every Coastal Land Tile Symmetrically to Nearest Sea Zone(s)
+  // ==========================================================================
   for (const seed of LAND_SEEDS) {
     if (!isCoastal[seed.id]) continue;
     const c = centroids[seed.id];
@@ -806,20 +1120,21 @@ function buildStaticGeometry(): PrecomputedGeometry {
     }
     ranked.sort((a, b) => a.dist - b.dist);
 
-    // Always link nearest sea zone; also link 2nd if very close (e.g. narrow peninsula/island)
-    const picks = ranked[1] && ranked[1].dist <= ranked[0].dist * 1.25 && ranked[1].dist < 14
-      ? [ranked[0].id, ranked[1].id]
-      : [ranked[0].id];
+    const picks =
+      ranked[1] && ranked[1].dist <= ranked[0].dist * 1.25 && ranked[1].dist < 14
+        ? [ranked[0].id, ranked[1].id]
+        : [ranked[0].id];
 
     for (const seaId of picks) {
       if (!seaAdjacentIds[seed.id].includes(seaId)) seaAdjacentIds[seed.id].push(seaId);
       if (!seaAdjacentIds[seaId].includes(seed.id)) seaAdjacentIds[seaId].push(seed.id);
-      // Sea zone adjacentIds also lists coastal ports for naval docking & sea-lane plague spread
       if (!landAdjacentIds[seaId].includes(seed.id)) landAdjacentIds[seaId].push(seed.id);
     }
   }
 
-  // 5. Compute river edges on land polygons
+  // ==========================================================================
+  // 6. Compute River Edges on Land Polygons
+  // ==========================================================================
   for (const seed of LAND_SEEDS) {
     const poly = polygons[seed.id];
     if (!poly || poly.length < 3) continue;
@@ -968,6 +1283,11 @@ export function generateWorldMap(): GeneratedWorldMap {
       maxGarrison: fortLevel * 400,
       roadLevel,
       maritimePresence: isSea ? 25 : 0,
+      radiationLevel: 0,
+      hasLaunchpad: isSea ? false : Boolean(seed.hasLaunchpad),
+      landmarkName: isSea ? undefined : seed.landmarkName,
+      stateOrRegionLabel: isSea ? undefined : (seed.stateOrRegionLabel ?? seed.name),
+      isMajorCity: isSea ? false : Boolean(seed.isMajorCity),
       diseaseIntensity: 0,
       diseaseImmunity: 0,
       institutions: {

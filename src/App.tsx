@@ -52,12 +52,7 @@ export function App() {
         useGameStore.getState().selectNavy(navyId);
       },
       onMoveOrder: (armyId, targetLocationId) => {
-        soundEngine.play('march');
-        useGameStore.getState().sendCommand({
-          type: 'MOVE_ARMY',
-          armyId,
-          targetLocationId,
-        });
+        useGameStore.getState().requestArmyMove(armyId, targetLocationId);
       },
       onMoveNavyOrder: (navyId, targetLocationId) => {
         soundEngine.play('click');

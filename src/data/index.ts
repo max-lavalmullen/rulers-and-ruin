@@ -56,6 +56,7 @@ import {
   SEA_LANE_LINKS,
   SEA_SEEDS,
   STRAIT_CROSSINGS,
+  US_STATE_SEEDS,
 } from './worldMap';
 
 export {
@@ -98,6 +99,7 @@ export {
   SEA_SEEDS,
   SPACE_BODY_SEEDS,
   STRAIT_CROSSINGS,
+  US_STATE_SEEDS,
 };
 
 function addBuilding(loc: Location, buildingId: string, level = 1): void {
@@ -163,6 +165,9 @@ function seedInitialBuildings(locations: Record<string, Location>, year: number)
       addBuilding(loc, 'airport', 1);
       addBuilding(loc, 'research_lab', 1);
       addBuilding(loc, 'data_center', 1);
+    }
+    if (year >= 2026 && loc.hasLaunchpad) {
+      addBuilding(loc, 'launchpad', 1);
     }
   }
 }
@@ -386,9 +391,20 @@ export function createInitialWorldState(
     country.manpower = Math.round(country.maxManpower * 0.75);
     country.maxSailors = Math.max(900, owned.filter((l) => l.isCoastal).length * 600 + 450);
     country.sailors = Math.round(country.maxSailors * 0.75);
+    const carriers = Object.values(navies)
+      .filter((n) => n.ownerId === country.id)
+      .reduce(
+        (sum, n) => sum + n.ships.filter((sg) => sg.type === 'carrier').reduce((s, sg) => s + sg.count, 0),
+        0
+      );
+    country.carrierCount = carriers;
+    const nukeBonus = (country.nuclearStockpile ?? 0) > 0 ? 40 + Math.min(80, Math.sqrt(country.nuclearStockpile ?? 0) * 1.4) : 0;
     country.greatPowerScore = Math.round(
-      popSum / 14000 + owned.length * 5 + country.prestige * 0.6 + country.treasury * 0.08
+      popSum / 14000 + owned.length * 5 + country.prestige * 0.6 + country.treasury * 0.08 + carriers * 28 + nukeBonus
     );
+    for (const loc of owned) {
+      loc.countryShortLabel = country.tag;
+    }
 
     const estTax = Number(((popSum / 12000) * (country.averageControl / 100) * 1.4).toFixed(2));
     const estTrade = Number((owned.length * 0.6 + (country.countryType === 'extraterritorial' ? 8 : 0)).toFixed(2));
@@ -462,10 +478,21 @@ export function createInitialWorldState(
     .filter((r) => Boolean(countries[r.ownerCountryId]))
     .map((r) => ({ ...r }));
 
-  // Earth Unification % & Solaris Space Layer
+  // Earth Unification % & 2-Tier Solaris Space Layer
   const landTiles = Object.values(locations).filter((l) => !l.isSea);
   const playerOwnedCount = landTiles.filter((l) => l.ownerId === resolvedPlayerId).length;
   const earthUnificationPct = Number(((playerOwnedCount / Math.max(1, landTiles.length)) * 100).toFixed(1));
+  const playerCountry = countries[resolvedPlayerId];
+  const solarSystemUnlocked = Boolean(
+    playerCountry &&
+      (playerCountry.researchedAdvanceIds.includes('reusable_rockets') ||
+        playerCountry.researchedAdvanceIds.includes('orbital_colonization'))
+  );
+  const interstellarUnlocked = Boolean(
+    playerCountry && playerCountry.researchedAdvanceIds.includes('ftl_hyperlane_drives')
+  );
+  const spaceUnlocked = solarSystemUnlocked || interstellarUnlocked;
+  const defconLevel = bm.id === '2026' ? 3 : 5;
 
   return {
     seed,
@@ -500,7 +527,11 @@ export function createInitialWorldState(
     spaceFleets: createInitialSpaceFleets(resolvedPlayerId),
     spaceBattles: createInitialSpaceBattles(),
     earthUnificationPct,
-    spaceUnlocked: false,
+    solarSystemUnlocked,
+    interstellarUnlocked,
+    spaceUnlocked,
+    defconLevel,
+    nukeStrikes: [],
     singularity: createInitialSingularityState(bm.id === '2026' ? 60 : 12),
 
     ios,

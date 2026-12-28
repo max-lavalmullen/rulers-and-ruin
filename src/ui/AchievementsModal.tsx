@@ -213,7 +213,7 @@ export const AchievementToast: React.FC = () => {
   const tier = TIER_STYLES[current.tier];
 
   return (
-    <div className="pointer-events-auto fixed top-[106px] left-1/2 z-50 -translate-x-1/2">
+    <div className="pointer-events-auto fixed bottom-[126px] left-1/2 z-50 -translate-x-1/2">
       <button
         type="button"
         onClick={() => dismiss(current.id)}

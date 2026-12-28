@@ -63,8 +63,20 @@ export function getSpaceFleetShipCount(fleet: SpaceFleet): number {
   return fleet.corvettes + fleet.cruisers + fleet.dreadnoughts + fleet.colonyShips;
 }
 
+export function isSolarSystemUnlocked(state: GameState): boolean {
+  return Boolean(state.solarSystemUnlocked || state.spaceUnlocked);
+}
+
+export function isInterstellarUnlocked(state: GameState): boolean {
+  if (state.interstellarUnlocked !== undefined) {
+    return state.interstellarUnlocked;
+  }
+  return Boolean(state.spaceUnlocked);
+}
+
 /**
  * Shortest hyperlane path across CelestialBody.adjacentIds using BFS.
+ * Respects Tier 2 interstellar lock when traversing from Solar bodies.
  * Returns ordered bodyIds EXCLUDING startId and INCLUDING targetId.
  */
 export function findSpacePath(
@@ -75,6 +87,11 @@ export function findSpacePath(
   if (startBodyId === targetBodyId) return [];
   const bodies = state.spaceBodies;
   if (!bodies || !bodies[startBodyId] || !bodies[targetBodyId]) return [];
+
+  const allowInterstellar = isInterstellarUnlocked(state);
+  if (!allowInterstellar && bodies[targetBodyId]!.tier === 'interstellar') {
+    return [];
+  }
 
   const queue: string[] = [startBodyId];
   const visited = new Set<string>([startBodyId]);
@@ -96,15 +113,19 @@ export function findSpacePath(
     const body = bodies[cur];
     if (!body) continue;
     for (const nextId of body.adjacentIds) {
-      if (!visited.has(nextId) && bodies[nextId]) {
-        visited.add(nextId);
-        parent.set(nextId, cur);
-        queue.push(nextId);
-      }
+      const next = bodies[nextId];
+      if (!next || visited.has(nextId)) continue;
+      if (!allowInterstellar && next.tier === 'interstellar') continue;
+      visited.add(nextId);
+      parent.set(nextId, cur);
+      queue.push(nextId);
     }
   }
 
-  // Fallback direct jump if hyperlane graph has disconnected interstellar nodes
+  // Fallback direct jump only if target tier is permitted
+  if (!allowInterstellar && bodies[targetBodyId]!.tier === 'interstellar') {
+    return [];
+  }
   return [targetBodyId];
 }
 
@@ -112,6 +133,7 @@ function getStarterBodyId(state: GameState, countryId: string): string | null {
   const bodies = state.spaceBodies ?? {};
   const owned = Object.values(bodies).find((b) => b.ownerId === countryId);
   if (owned) return owned.id;
+  if (bodies['sol_earth']) return 'sol_earth';
   if (bodies['sol_luna']) return 'sol_luna';
   if (bodies['luna']) return 'luna';
   const firstSolar = Object.values(bodies).find((b) => b.tier === 'solar');
@@ -123,7 +145,7 @@ function getStarterBodyId(state: GameState, countryId: string): string | null {
 // ----------------------------------------------------------------------------
 
 function ensureStarterSpaceStockpile(state: GameState, countryId: string): void {
-  if (!state.spaceUnlocked) return;
+  if (!isSolarSystemUnlocked(state)) return;
   const country = state.countries[countryId];
   if (!country) return;
   if (country.modifiers.some((m) => m.id === 'space_starter_grant')) return;
@@ -149,24 +171,33 @@ export function buildSpaceFleet(
   const country = state.countries[countryId];
   if (!country) return { ok: false, message: 'Country not found.' };
 
-  if (!state.spaceUnlocked) {
+  if (!isSolarSystemUnlocked(state)) {
     return {
       ok: false,
       message:
-        'Space Layer is locked. Research Orbital Colonization and unify Earth to launch starfleets!',
+        'Solar System launches are locked. Research Reusable Rockets (Starbase) to begin orbital missions!',
     };
   }
 
   const bodies = state.spaceBodies!;
-  const targetBody = bodies[bodyId] ?? (getStarterBodyId(state, countryId) ? bodies[getStarterBodyId(state, countryId)!] : undefined);
+  const targetBody =
+    bodies[bodyId] ??
+    (getStarterBodyId(state, countryId) ? bodies[getStarterBodyId(state, countryId)!] : undefined);
   if (!targetBody) {
     return { ok: false, message: 'No celestial staging point available.' };
   }
 
-  // Allow launching from Earth's orbital staging (Luna / first solar body) even before owning a planet,
-  // or from any body owned by this country.
+  if (targetBody.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+    return {
+      ok: false,
+      message: `Interstellar operations at ${targetBody.name} require Tier 2 Interstellar Propulsion (Fusion Drives / Solar dominance).`,
+    };
+  }
+
+  // Allow launching from Earth's orbital staging (Earth/Luna/Sol) or any owned body.
   const isStarterLaunch =
     targetBody.ownerId === countryId ||
+    targetBody.id === 'sol_earth' ||
     targetBody.id === 'sol_luna' ||
     targetBody.id === 'luna' ||
     targetBody.id === 'earth_orbit' ||
@@ -257,6 +288,12 @@ export function moveSpaceFleet(
   }
   const target = state.spaceBodies![targetBodyId];
   if (!target) return { ok: false, message: 'Celestial destination not found.' };
+  if (target.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+    return {
+      ok: false,
+      message: `Interstellar hyperlane to ${target.name} is locked! Research Fusion Drives & achieve Solar/Earth dominance to unlock Tier 2 Interstellar travel.`,
+    };
+  }
   if (fleet.bodyId === targetBodyId) {
     fleet.targetPath = [];
     fleet.moveProgress = 0;
@@ -292,6 +329,12 @@ export function colonizePlanet(
   }
   if (!body || !country) {
     return { ok: false, message: 'Celestial body not found.' };
+  }
+  if (body.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+    return {
+      ok: false,
+      message: `Cannot colonize interstellar world ${body.name} until Tier 2 Interstellar travel is unlocked.`,
+    };
   }
   if (fleet.bodyId !== bodyId) {
     return { ok: false, message: `Move ${fleet.name} to ${body.name} before colonizing.` };
@@ -846,9 +889,10 @@ export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
 
   const bodies = Object.values(state.spaceBodies!);
 
-  // Starter space resources when player unlocks Space Layer
+  // Starter space resources when player unlocks Tier 1 Solar System (already true in 2026!)
+  const solarReady = isSolarSystemUnlocked(state);
   const player = state.countries[state.playerCountryId];
-  if (state.spaceUnlocked && player) {
+  if (solarReady && player) {
     ensureStarterSpaceStockpile(state, player.id);
   }
 
@@ -891,12 +935,27 @@ export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
     const c = computeByC[country.id] ?? 0;
     const m = mineralsByC[country.id] ?? 0;
     const computeBonus = getCountryModifierSum(state, country.id, 'spaceCompute');
-    if (e > 0 || c > 0 || m > 0 || computeBonus > 0 || state.spaceUnlocked) {
-      country.spaceEnergy = Math.round((country.spaceEnergy ?? 0) * 0.2 + e + (state.spaceUnlocked && country.id === state.playerCountryId ? 25 : 0));
-      country.spaceCompute = Math.round(
-        c + computeBonus + (country.researchedAdvanceIds.includes('proto_agi') ? 25 : 0),
+    // Accelerated 2026+ AI / LLM -> AGI compute bonuses from researched advances
+    let aiAdvCompute = 0;
+    if (country.researchedAdvanceIds.includes('frontier_llms')) aiAdvCompute += 10;
+    if (country.researchedAdvanceIds.includes('agentic_swarms')) aiAdvCompute += 15;
+    if (country.researchedAdvanceIds.includes('gigawatt_datacenters')) aiAdvCompute += 25;
+    if (country.researchedAdvanceIds.includes('embodied_robotics')) aiAdvCompute += 15;
+    if (country.researchedAdvanceIds.includes('proto_agi')) aiAdvCompute += 25;
+    if (country.researchedAdvanceIds.includes('artificial_general_intelligence')) aiAdvCompute += 40;
+
+    if (e > 0 || c > 0 || m > 0 || computeBonus > 0 || aiAdvCompute > 0 || solarReady) {
+      country.spaceEnergy = Math.round(
+        (country.spaceEnergy ?? 0) * 0.2 +
+          e +
+          (solarReady && country.id === state.playerCountryId ? 25 : 0),
       );
-      country.spaceMinerals = Math.round((country.spaceMinerals ?? 0) + m + (state.spaceUnlocked && country.id === state.playerCountryId ? 30 : 0));
+      country.spaceCompute = Math.round(c + computeBonus + aiAdvCompute);
+      country.spaceMinerals = Math.round(
+        (country.spaceMinerals ?? 0) +
+          m +
+          (solarReady && country.id === state.playerCountryId ? 30 : 0),
+      );
     }
   }
 

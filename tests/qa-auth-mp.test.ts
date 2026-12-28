@@ -69,7 +69,7 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
       expect(code, `${rel} must not render WebGPU/FPS badge`).not.toMatch(/WebGPU|WebGL2|\bFPS\b/);
     }
 
-    // (b) GameHUD strictly gates Lobby, Playing HUD, and shared modals behind isAuthenticated
+    // (b) GameHUD strictly gates Lobby, Playing HUD, MapHoverTooltip, NukeConfirmModal & shared modals behind isAuthenticated
     expect(hudCode).toContain(
       'const isAuthenticated = Boolean(cloudUser) && isUserAllowedInCurrentEnv(cloudUser);',
     );
@@ -77,7 +77,18 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
     expect(hudCode).toContain('{phase === \'lobby\' && isAuthenticated && <TitleAndLobby />}');
     expect(hudCode).toContain('{phase === \'playing\' && isAuthenticated && (');
     expect(hudCode).toContain('{isAuthenticated && (');
-    expect(hudCode).toContain('if (phase !== \'playing\' || !cloudUser) return;');
+    expect(hudCode).toContain('{isAuthenticated && <MapHoverTooltip />}');
+    expect(hudCode).toContain('<NukeConfirmModal />');
+    expect(hudCode).toContain('!isUserAllowedInCurrentEnv(st.cloudUser)');
+
+    // (c) v3 UX checks: MapHoverTooltip only renders while playing, NukeConfirmModal deduplicates stateOrRegionLabel,
+    // and gameStore.startCampaign never bypasses Turn-0 achievement guard for time_traveler
+    const hoverCode = stripJsComments(readRootFile('src/ui/MapHoverTooltip.tsx'));
+    const nukeModalCode = stripJsComments(readRootFile('src/ui/NukeConfirmModal.tsx'));
+    const storeCode = stripJsComments(readRootFile('src/store/gameStore.ts'));
+    expect(hoverCode).toContain("phase !== 'playing'");
+    expect(nukeModalCode).toContain('loc.stateOrRegionLabel !== loc.name');
+    expect(storeCode).not.toContain("unlockAchievement('time_traveler'");
 
     // (c) AuthGateScreen exposes Google, Apple, and Email login + Dev restriction block, with ZERO Skip/Guest/Close bypass
     expect(authGateCode).toContain('data-testid="auth-gate-screen"');
@@ -132,6 +143,23 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
       expect(
         snap.recentAchievementIds ?? [],
         `Bookmark ${bm.id} (${leadCountry}) must have ZERO Turn-0 false unlocks`,
+      ).toEqual([]);
+    }
+
+    // Extra v3 2026 Turn-0 check: reusable_rockets + frontier_llms + sol_luna + solarSystemUnlocked=true
+    // MUST still yield ZERO Turn-0 false unlocks across key 2026 nations AND after lobby country switch!
+    const eng2026 = new SimulationEngine(2026, 'usa', '2026');
+    expect(eng2026.state.solarSystemUnlocked).toBe(true);
+    expect(eng2026.state.interstellarUnlocked).toBe(false);
+    expect(eng2026.state.countries['usa'].researchedAdvanceIds).toContain('reusable_rockets');
+    expect(eng2026.state.countries['usa'].researchedAdvanceIds).toContain('frontier_llms');
+    expect(eng2026.state.recentAchievementIds ?? []).toEqual([]);
+
+    for (const cid of ['china', 'israel', 'russia', 'france', 'great_britain', 'india', 'mexico', 'taiwan', 'iran']) {
+      eng2026.dispatch({ type: 'SELECT_PLAYER_COUNTRY', countryId: cid, startPlaying: false });
+      expect(
+        eng2026.state.recentAchievementIds ?? [],
+        `2026 lobby switch to ${cid} must have ZERO Turn-0 false unlocks`,
       ).toEqual([]);
     }
   });

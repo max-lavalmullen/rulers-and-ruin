@@ -30,7 +30,7 @@ export class CameraController {
 
   // Saved camera states when switching between Earth <-> Space
   private savedEarthState: CameraState = { targetX: 10, targetZ: -40, distance: 88, yaw: 0 };
-  private savedSpaceState: CameraState = { targetX: 0, targetZ: 0, distance: 120, yaw: 0 };
+  private savedSpaceState: CameraState = { targetX: 0, targetZ: 0, distance: 175, yaw: 0 };
 
   // Dynamic zoom limits per view layer
   private minDistance = 14;
@@ -90,7 +90,7 @@ export class CameraController {
 
     if (layer === 'space') {
       this.minDistance = 26;
-      this.maxDistance = 240;
+      this.maxDistance = 360;
       this.desiredTarget.set(this.savedSpaceState.targetX, 0, this.savedSpaceState.targetZ);
       this.desiredDistance = this.savedSpaceState.distance;
       this.desiredYaw = this.savedSpaceState.yaw;
@@ -127,8 +127,8 @@ export class CameraController {
 
   public focusOn(x: number, z: number, distance?: number): void {
     if (this.viewLayer === 'space') {
-      this.desiredTarget.x = THREE.MathUtils.clamp(x, -160, 160);
-      this.desiredTarget.z = THREE.MathUtils.clamp(z, -120, 120);
+      this.desiredTarget.x = THREE.MathUtils.clamp(x, -210, 210);
+      this.desiredTarget.z = THREE.MathUtils.clamp(z, -190, 190);
     } else {
       this.desiredTarget.x = THREE.MathUtils.clamp(x, MAP_BOUNDS.minX + 6, MAP_BOUNDS.maxX - 6);
       this.desiredTarget.z = THREE.MathUtils.clamp(z, MAP_BOUNDS.minZ + 6, MAP_BOUNDS.maxZ - 6);
@@ -141,7 +141,7 @@ export class CameraController {
   public reset(): void {
     if (this.viewLayer === 'space') {
       this.desiredTarget.set(0, 0, 0);
-      this.desiredDistance = 120;
+      this.desiredDistance = 175;
       this.desiredYaw = 0;
     } else {
       this.desiredTarget.set(10, 0, -28);
@@ -189,8 +189,8 @@ export class CameraController {
     this.desiredYaw = THREE.MathUtils.clamp(this.desiredYaw, -0.62, 0.62);
 
     if (this.viewLayer === 'space') {
-      this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -170, 170);
-      this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -130, 130);
+      this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -210, 210);
+      this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -190, 190);
     } else {
       const padX = Math.max(4, 18 - this.currentDistance * 0.05);
       const padZ = Math.max(4, 12 - this.currentDistance * 0.04);

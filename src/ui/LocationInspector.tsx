@@ -14,6 +14,8 @@ import {
   Hammer,
   Handshake,
   Plus,
+  Radiation,
+  Rocket,
   Route,
   Scale,
   Shield,
@@ -49,6 +51,8 @@ export const LocationInspector: React.FC = () => {
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
   const openDeclareWarModal = useGameStore((s) => s.openDeclareWarModal);
   const openPeaceModal = useGameStore((s) => s.openPeaceModal);
+  const openNukeModal = useGameStore((s) => s.openNukeModal);
+  const requestArmyMove = useGameStore((s) => s.requestArmyMove);
   const sendCommand = useGameStore((s) => s.sendCommand);
 
   const [showBuildPicker, setShowBuildPicker] = useState(false);
@@ -166,7 +170,8 @@ export const LocationInspector: React.FC = () => {
               )}
             </div>
             <div className="truncate text-[11px] font-bold text-[#4a3525]/85">
-              {province?.name ?? 'Sea Zone'} · {area?.name ?? ''} · {titleCase(loc.terrain)}
+              {loc.stateOrRegionLabel ?? locStatic.stateOrRegionLabel ?? province?.name ?? 'Sea Zone'}{' '}
+              · {area?.name ?? ''} · {titleCase(loc.terrain)}
             </div>
           </div>
         </div>
@@ -180,6 +185,28 @@ export const LocationInspector: React.FC = () => {
       </div>
 
       <div className="flex-1 space-y-2.5 overflow-y-auto p-3 text-xs">
+        {/* Landmark / Launchpad & Radiation Alerts */}
+        {(loc.landmarkName ?? locStatic.landmarkName ?? loc.hasLaunchpad ?? locStatic.hasLaunchpad) && (
+          <div className="flex items-center justify-between rounded-xl border-2 border-[#7c5be8] bg-[#f3ecff] px-2.5 py-1.5 text-[11px] font-bold text-[#4c247d]">
+            <span className="flex items-center gap-1.5">
+              <Rocket className="h-3.5 w-3.5" />
+              {loc.landmarkName ?? locStatic.landmarkName ?? 'Orbital Launch Complex'}
+            </span>
+            <span className="rounded bg-white px-1.5 py-0.5 text-[9px] uppercase">
+              Spaceport
+            </span>
+          </div>
+        )}
+        {(loc.radiationLevel ?? 0) > 1 && (
+          <div className="flex items-center justify-between rounded-xl border-2 border-[#cc4b41] bg-[#fdebe8] px-2.5 py-1.5 text-[11px] font-bold text-[#9c3228]">
+            <span className="flex items-center gap-1.5">
+              <Radiation className="h-3.5 w-3.5" />
+              Radioactive Fallout
+            </span>
+            <span>{Math.round(loc.radiationLevel ?? 0)}%</span>
+          </div>
+        )}
+
         {/* Occupation / Disease Alerts */}
         {isOccupied && controller && (
           <div className="flex items-center gap-2 rounded-xl border-2 border-[#d95d52] bg-[#fdebe8] px-2.5 py-1.5 text-[11px] font-bold text-[#9c3228]">
@@ -201,13 +228,25 @@ export const LocationInspector: React.FC = () => {
             </div>
 
             {activeWarWithOwner ? (
-              <button
-                onClick={() => openPeaceModal(activeWarWithOwner.id)}
-                className="storybook-btn storybook-btn-gold w-full py-1.5 text-xs"
-              >
-                <Scale className="h-3.5 w-3.5" />
-                Negotiate Peace ({Math.round(activeWarWithOwner.defenders.includes(playerId) ? -activeWarWithOwner.warScore : activeWarWithOwner.warScore)}% WS)
-              </button>
+              <div className="flex gap-1.5">
+                <button
+                  onClick={() => openPeaceModal(activeWarWithOwner.id)}
+                  className="storybook-btn storybook-btn-gold flex-1 py-1.5 text-xs"
+                >
+                  <Scale className="h-3.5 w-3.5" />
+                  Peace ({Math.round(activeWarWithOwner.defenders.includes(playerId) ? -activeWarWithOwner.warScore : activeWarWithOwner.warScore)}%)
+                </button>
+                {(player?.nuclearStockpile ?? 0) > 0 && (
+                  <button
+                    onClick={() => openNukeModal(loc.id)}
+                    className="storybook-btn storybook-btn-coral px-2.5 py-1.5 text-xs"
+                    title="Authorize Strategic Nuclear Strike on this location"
+                  >
+                    <Radiation className="h-3.5 w-3.5" />
+                    Nuke
+                  </button>
+                )}
+              </div>
             ) : (
               <div className="grid grid-cols-3 gap-1.5">
                 <button
@@ -650,13 +689,7 @@ export const LocationInspector: React.FC = () => {
               !loc.isSea &&
               selectedArmy.locationId !== loc.id && (
                 <button
-                  onClick={() =>
-                    sendCommand({
-                      type: 'MOVE_ARMY',
-                      armyId: selectedArmy.id,
-                      targetLocationId: loc.id,
-                    })
-                  }
+                  onClick={() => requestArmyMove(selectedArmy.id, loc.id)}
                   className="storybook-btn storybook-btn-emerald w-full py-1.5 text-xs"
                 >
                   <Shield className="h-3.5 w-3.5" />

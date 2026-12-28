@@ -1,7 +1,8 @@
 // ============================================================================
-// ToonMaterials & Procedural Storybook Assets
-// Shared cel-shading gradient maps, geometry utilities, global seasonal palettes,
-// and crisp CanvasTextures compatible with BOTH WebGPU and WebGL2.
+// ToonMaterials & Procedural Storybook Cartography Assets
+// Shared cel-shading gradient maps, topographic relief & bathymetry textures,
+// multi-scale map labels, radiation overlays, and geometry utilities —
+// 100% compatible with BOTH WebGPU and WebGL2.
 // ============================================================================
 
 import * as THREE from 'three';
@@ -35,19 +36,19 @@ export function createRng(seed: number): () => number {
 // ----------------------------------------------------------------------------
 export function getLandTopY(loc: LocationStatic): number {
   if (loc.isSea) return 0;
-  const base = 0.44;
+  const base = 0.42;
   const elev = Math.max(0, Math.min(1, loc.elevation));
-  let bonus = elev * 0.62;
+  let bonus = elev * 0.28;
   if (loc.topography === 'mountains' || loc.terrain === 'mountains') {
-    bonus += 0.36;
+    bonus += 0.15;
   } else if (loc.topography === 'hills' || loc.terrain === 'hills') {
-    bonus += 0.17;
+    bonus += 0.07;
   } else if (loc.topography === 'plateau') {
-    bonus += 0.24;
+    bonus += 0.09;
   } else if (loc.topography === 'wetlands' || loc.terrain === 'marsh') {
-    bonus -= 0.06;
+    bonus -= 0.04;
   }
-  return Math.max(0.32, base + bonus);
+  return Math.max(0.34, base + bonus);
 }
 
 export function polygonSignedArea(poly: Vec2[]): number {
@@ -98,10 +99,6 @@ export function polygonBounds(poly: Vec2[]): {
   return { minX, maxX, minZ, maxZ, radius: Math.hypot(dx, dz) * 0.5 };
 }
 
-/**
- * Sample N well-spaced deterministic points inside a polygon (shrunk toward centroid
- * so diorama props never overhang cliff edges or fall into water).
- */
 export function samplePointsInPolygon(
   poly: Vec2[],
   centroid: Vec2,
@@ -138,10 +135,6 @@ export function samplePointsInPolygon(
   return out;
 }
 
-/**
- * Cleanly deduplicates & lightly simplifies ultra-fine Natural Earth micro-segments
- * while keeping crisp coastline silhouettes (Britain, Italy, Japan, Greece, Americas).
- */
 export function cleanPolygonPoints(poly: Vec2[], minSegLen = 0.04): Vec2[] {
   if (poly.length < 3) return [];
   const pts: Vec2[] = [];
@@ -163,11 +156,6 @@ export function cleanPolygonPoints(poly: Vec2[], minSegLen = 0.04): Vec2[] {
   return pts.length >= 3 ? pts : [];
 }
 
-/**
- * Builds a THREE.Shape from world [x, z] coordinates such that after
- * `geometry.rotateX(-Math.PI / 2)` the vertices land at exact world (x, y, z)
- * with extrusion growing upward along +Y.
- */
 export function polygonToShape(poly: Vec2[]): THREE.Shape | null {
   const pts = cleanPolygonPoints(poly, 0.04);
   if (pts.length < 3 || Math.abs(polygonSignedArea(pts)) < 0.002) return null;
@@ -183,7 +171,6 @@ export function polygonToShape(poly: Vec2[]): THREE.Shape | null {
 
 // ----------------------------------------------------------------------------
 // Global Seasonal Palette Blending (Both Hemispheres + Tropical Equator)
-// Note: In global MAP_BOUNDS, z ≈ -lat (North is -z, Equator is 0, South is +z)
 // ----------------------------------------------------------------------------
 const _tmpColor = new THREE.Color();
 const _seasonTarget = new THREE.Color();
@@ -202,7 +189,6 @@ export function getSeasonalTerrainColor(
   const polarFactor = THREE.MathUtils.clamp((absLat - 30) / 38, 0, 1);
   const tropicalFactor = THREE.MathUtils.clamp(1 - absLat / 24, 0, 1);
 
-  // Flip effective season softly in the Southern Hemisphere (z > 12)
   let effectiveSeason: Season = season;
   if (zCoord > 12) {
     effectiveSeason =
@@ -215,7 +201,6 @@ export function getSeasonalTerrainColor(
             : 'spring';
   }
 
-  // Lush tropical saturation near the Equator
   if (tropicalFactor > 0.25 && (terrain === 'forest' || terrain === 'woods' || terrain === 'grasslands')) {
     _seasonTarget.set('#4eb564');
     out.lerp(_seasonTarget, tropicalFactor * 0.24);
@@ -289,7 +274,7 @@ export function getSeasonalFoliageColor(
 
   const polarFactor = THREE.MathUtils.clamp((absLat - 28) / 38, 0, 1);
   if (effectiveSeason === 'spring') {
-    if (variant > 0.72) return out.set('#f7b5c8'); // Cute cherry blossoms!
+    if (variant > 0.72) return out.set('#f7b5c8');
     return out.set(variant > 0.35 ? '#7ed472' : '#9ee079');
   }
   if (effectiveSeason === 'summer') {
@@ -344,7 +329,69 @@ export function createCuteToonMaterial(
 }
 
 // ----------------------------------------------------------------------------
-// Stylized Global Ocean CanvasTexture (360x160 Earth — 3 Parchment Compass Roses)
+// Shaded Topographic Relief Texture (Paradox Atlas Contour Shading on Land!)
+// ----------------------------------------------------------------------------
+let cachedTopoReliefTex: THREE.CanvasTexture | null = null;
+
+export function getTopographicReliefTexture(): THREE.CanvasTexture {
+  if (cachedTopoReliefTex) return cachedTopoReliefTex;
+
+  const size = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base neutral bright white (multiplies cleanly with topMaterial.color!)
+  ctx.fillStyle = '#faf7f0';
+  ctx.fillRect(0, 0, size, size);
+
+  const rng = createRng(884422);
+
+  // Subtle parchment grain + soft hill-shaded mottled relief
+  for (let i = 0; i < 140; i++) {
+    const x = rng() * size;
+    const y = rng() * size;
+    const r = 18 + rng() * 54;
+    const bright = rng() > 0.45;
+    const g = ctx.createRadialGradient(x, y, 2, x, y, r);
+    g.addColorStop(0, bright ? 'rgba(255, 255, 250, 0.14)' : 'rgba(130, 112, 86, 0.12)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Delicate Paradox-style topographic elevation contour rings
+  ctx.strokeStyle = 'rgba(115, 92, 64, 0.10)';
+  ctx.lineWidth = 1.4;
+  for (let i = 0; i < 24; i++) {
+    const cx = rng() * size;
+    const cy = rng() * size;
+    const rx = 28 + rng() * 64;
+    const ry = 20 + rng() * 48;
+    const rot = rng() * Math.PI;
+    for (let ring = 0; ring < 3; ring++) {
+      const k = 1 - ring * 0.26;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, rx * k, ry * k, rot, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.065, 0.065);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  cachedTopoReliefTex = tex;
+  return tex;
+}
+
+// ----------------------------------------------------------------------------
+// Stylized Global Ocean with Bathymetry Depth Contours & 3 Compass Roses
 // ----------------------------------------------------------------------------
 export function createStylizedOceanTexture(): THREE.CanvasTexture {
   const width = 2048;
@@ -354,31 +401,61 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
   canvas.height = height;
   const ctx = canvas.getContext('2d')!;
 
-  // Warm sunlit turquoise equatorial-to-cerulean ocean gradient
+  // Rich Paradox bathymetry ocean gradient: luminous tropical turquoise -> deep sapphire abyss
   const grad = ctx.createRadialGradient(
     width * 0.5,
     height * 0.48,
-    width * 0.08,
+    width * 0.06,
     width * 0.5,
     height * 0.5,
-    width * 0.65
+    width * 0.68
   );
-  grad.addColorStop(0, '#6fd0e8');
-  grad.addColorStop(0.45, '#52b7d9');
-  grad.addColorStop(0.85, '#3e9ec4');
-  grad.addColorStop(1, '#3187b0');
+  grad.addColorStop(0, '#5dc3de');
+  grad.addColorStop(0.38, '#41a6cc');
+  grad.addColorStop(0.76, '#2d88b5');
+  grad.addColorStop(1, '#226f9c');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
 
-  // Soft sunlit water caustics
+  // Subtle bathymetry ocean basins & mid-ocean ridge depth contours
   const rng = createRng(133701);
   ctx.save();
-  for (let i = 0; i < 320; i++) {
+  const basins = [
+    { x: 0.37, y: 0.44, rx: 180, ry: 220 }, // Atlantic Basin
+    { x: 0.14, y: 0.54, rx: 240, ry: 240 }, // East Pacific Basin
+    { x: 0.88, y: 0.50, rx: 210, ry: 220 }, // West Pacific Basin
+    { x: 0.70, y: 0.64, rx: 190, ry: 170 }, // Indian Ocean Basin
+    { x: 0.50, y: 0.92, rx: 460, ry: 90 },  // Southern Ocean Trench
+  ];
+  for (const b of basins) {
+    const cx = b.x * width;
+    const cy = b.y * height;
+    const bg = ctx.createRadialGradient(cx, cy, 12, cx, cy, Math.max(b.rx, b.ry));
+    bg.addColorStop(0, 'rgba(18, 68, 108, 0.34)');
+    bg.addColorStop(0.65, 'rgba(26, 92, 138, 0.14)');
+    bg.addColorStop(1, 'rgba(26, 92, 138, 0)');
+    ctx.fillStyle = bg;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, b.rx, b.ry, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Concentric bathymetry depth isobaths (cartographic rings)
+    ctx.strokeStyle = 'rgba(182, 238, 255, 0.16)';
+    ctx.lineWidth = 1.4;
+    for (const s of [0.45, 0.72, 0.96]) {
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, b.rx * s, b.ry * s, 0.15, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Sunlit painterly water caustics
+  for (let i = 0; i < 280; i++) {
     const x = rng() * width;
     const y = rng() * height;
-    const r = 14 + rng() * 58;
+    const r = 14 + rng() * 54;
     const g = ctx.createRadialGradient(x, y, 2, x, y, r);
-    g.addColorStop(0, 'rgba(210, 248, 255, 0.13)');
+    g.addColorStop(0, 'rgba(210, 248, 255, 0.12)');
     g.addColorStop(1, 'rgba(210, 248, 255, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
@@ -387,10 +464,10 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
   }
   ctx.restore();
 
-  // Cartographic graticule (meridians every 30° & parallels + dashed Equator/Tropics)
+  // Cartographic graticule (meridians + parallels + Equator + Tropics)
   ctx.save();
-  ctx.strokeStyle = 'rgba(255, 244, 214, 0.18)';
-  ctx.lineWidth = 1.2;
+  ctx.strokeStyle = 'rgba(255, 244, 214, 0.17)';
+  ctx.lineWidth = 1.15;
   for (let i = 1; i < 12; i++) {
     const x = (width / 12) * i;
     ctx.beginPath();
@@ -406,37 +483,47 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Equator golden dotted line (z = 0 in [-78, 82] => normalized y = 78 / 160 = 0.4875)
+  // Equator & Tropics golden dotted nautical lines
   const eqY = height * (Math.abs(MAP_BOUNDS.minZ) / MAP_BOUNDS.height);
   ctx.setLineDash([12, 10]);
-  ctx.strokeStyle = 'rgba(255, 236, 178, 0.36)';
-  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = 'rgba(255, 236, 178, 0.34)';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(0, eqY);
   ctx.lineTo(width, eqY);
   ctx.stroke();
+
+  const tropicOffset = height * (23.5 / MAP_BOUNDS.height);
+  ctx.strokeStyle = 'rgba(255, 236, 178, 0.18)';
+  ctx.lineWidth = 1.2;
+  for (const ty of [eqY - tropicOffset, eqY + tropicOffset]) {
+    ctx.beginPath();
+    ctx.moveTo(0, ty);
+    ctx.lineTo(width, ty);
+    ctx.stroke();
+  }
   ctx.setLineDash([]);
 
-  // 3 Storybook Parchment Compass Roses (Atlantic, Indian Ocean, South Pacific)
+  // 3 Storybook Parchment Compass Roses
   const roses = [
-    { cx: width * 0.39, cy: height * 0.36, r: 58 }, // North Atlantic
-    { cx: width * 0.71, cy: height * 0.64, r: 54 }, // Indian Ocean
-    { cx: width * 0.14, cy: height * 0.62, r: 58 }, // South Pacific
+    { cx: width * 0.39, cy: height * 0.36, r: 54 },
+    { cx: width * 0.71, cy: height * 0.64, r: 50 },
+    { cx: width * 0.14, cy: height * 0.62, r: 54 },
   ];
 
   for (const rose of roses) {
-    ctx.strokeStyle = 'rgba(255, 240, 200, 0.15)';
+    ctx.strokeStyle = 'rgba(255, 240, 200, 0.14)';
     ctx.lineWidth = 1.0;
     for (let k = 0; k < 16; k++) {
       const a = (k / 16) * Math.PI * 2;
       ctx.beginPath();
       ctx.moveTo(rose.cx, rose.cy);
-      ctx.lineTo(rose.cx + Math.cos(a) * width * 0.55, rose.cy + Math.sin(a) * width * 0.55);
+      ctx.lineTo(rose.cx + Math.cos(a) * width * 0.52, rose.cy + Math.sin(a) * width * 0.52);
       ctx.stroke();
     }
 
-    ctx.strokeStyle = 'rgba(255, 244, 214, 0.45)';
-    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(255, 244, 214, 0.44)';
+    ctx.lineWidth = 2.0;
     ctx.beginPath();
     ctx.arc(rose.cx, rose.cy, rose.r * 0.92, 0, Math.PI * 2);
     ctx.stroke();
@@ -485,13 +572,13 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
   }
 
   // Cute storybook wave squiggles
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
+  ctx.lineWidth = 1.9;
   ctx.lineCap = 'round';
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 200; i++) {
     const wx = 30 + rng() * (width - 60);
     const wy = 30 + rng() * (height - 60);
-    const w = 11 + rng() * 14;
+    const w = 10 + rng() * 14;
     ctx.beginPath();
     ctx.moveTo(wx - w, wy);
     ctx.quadraticCurveTo(wx - w * 0.5, wy - 3.5, wx, wy);
@@ -499,8 +586,7 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
     ctx.stroke();
   }
 
-  // Subtle parchment map border line
-  ctx.strokeStyle = 'rgba(255, 243, 210, 0.42)';
+  ctx.strokeStyle = 'rgba(255, 243, 210, 0.4)';
   ctx.lineWidth = 5;
   ctx.strokeRect(14, 14, width - 28, height - 28);
   ctx.strokeStyle = 'rgba(92, 62, 34, 0.28)';
@@ -516,7 +602,7 @@ export function createStylizedOceanTexture(): THREE.CanvasTexture {
 }
 
 // ----------------------------------------------------------------------------
-// Diagonal Occupation Hatch Texture (for wartime occupied locations)
+// Diagonal Occupation Hatch Texture & Nuclear Radiation Fallout Pattern
 // ----------------------------------------------------------------------------
 export function createOccupationStripeTexture(): THREE.CanvasTexture {
   const size = 128;
@@ -544,8 +630,35 @@ export function createOccupationStripeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+export function createRadiationOverlayTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = 'rgba(165, 235, 45, 0.24)';
+  ctx.fillRect(0, 0, size, size);
+
+  ctx.strokeStyle = 'rgba(255, 224, 48, 0.72)';
+  ctx.lineWidth = 12;
+  for (let i = -size; i < size * 2; i += 36) {
+    ctx.beginPath();
+    ctx.moveTo(i, size);
+    ctx.lineTo(i + size, 0);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.36, 0.36);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 // ----------------------------------------------------------------------------
-// Cute Chibi Face Texture (big expressive eyes + rosy cheeks!)
+// Cute Chibi Face Texture
 // ----------------------------------------------------------------------------
 let cachedChibiFaceTex: THREE.CanvasTexture | null = null;
 
@@ -603,7 +716,7 @@ export function getChibiFaceTexture(): THREE.CanvasTexture {
 }
 
 // ----------------------------------------------------------------------------
-// Cute Curved Storybook Country Name Texture
+// Multi-Scale Cartography Labels (Arched Country Names + Zoom-In State/Region Labels)
 // ----------------------------------------------------------------------------
 export function createCountryLabelTexture(name: string, colorHex: string): {
   texture: THREE.CanvasTexture;
@@ -644,10 +757,10 @@ export function createCountryLabelTexture(name: string, colorHex: string): {
       ctx.rotate(angle);
 
       if (pass === 0) {
-        ctx.fillStyle = 'rgba(42, 26, 14, 0.52)';
+        ctx.fillStyle = 'rgba(42, 26, 14, 0.56)';
         ctx.fillText(chars[i], 3, 5);
       } else if (pass === 1) {
-        ctx.strokeStyle = '#3b2616';
+        ctx.strokeStyle = '#362112';
         ctx.lineWidth = 11;
         ctx.lineJoin = 'round';
         ctx.strokeText(chars[i], 0, 0);
@@ -661,6 +774,41 @@ export function createCountryLabelTexture(name: string, colorHex: string): {
       cursor += w;
     }
   }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return { texture: tex, aspect: canvas.width / canvas.height };
+}
+
+export function createRegionLabelTexture(
+  label: string,
+  isMajorCity: boolean
+): { texture: THREE.CanvasTexture; aspect: number } {
+  const clean = isMajorCity ? `★ ${label.toUpperCase()}` : label.toUpperCase();
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const fontSize = clean.length > 16 ? 28 : clean.length > 11 ? 33 : 38;
+  ctx.font = `800 ${fontSize}px "Fredoka", "Nunito", Georgia, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  // Crisp Paradox atlas ink outline + cream/gold fill
+  ctx.fillStyle = 'rgba(32, 20, 10, 0.55)';
+  ctx.fillText(clean, 258, 52);
+
+  ctx.strokeStyle = '#2d1c10';
+  ctx.lineWidth = 8;
+  ctx.lineJoin = 'round';
+  ctx.strokeText(clean, 256, 48);
+
+  ctx.fillStyle = isMajorCity ? '#ffe89c' : '#fff8e8';
+  ctx.fillText(clean, 256, 48);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;

@@ -19,19 +19,17 @@ import { MapModeBar } from './MapModeBar';
 import { EventModal } from './EventModal';
 import { PeaceTreatyModal } from './PeaceTreatyModal';
 import { DeclareWarModal } from './DeclareWarModal';
+import { NukeConfirmModal } from './NukeConfirmModal';
+import { MapHoverTooltip } from './MapHoverTooltip';
 import { AuthAndCloudModal } from './AuthAndCloudModal';
 import { AchievementsModal, AchievementToast } from './AchievementsModal';
 import { MultiplayerChatWidget, MultiplayerModal } from './MultiplayerModal';
 import { VictoryModal } from './VictoryModal';
-import { FlagShield } from './CuteIcons';
-import { formatPop, titleCase } from './formatters';
 
 export const GameHUD: React.FC = () => {
   const phase = useGameStore((s) => s.phase);
   const cloudUser = useGameStore((s) => s.cloudUser);
-  const snapshot = useGameStore((s) => s.snapshot);
   const viewLayer = useGameStore((s) => s.viewLayer);
-  const hoveredLocationId = useGameStore((s) => s.hoveredLocationId);
   const activeDrawer = useGameStore((s) => s.activeDrawer);
   const saveStatusMessage = useGameStore((s) => s.saveStatusMessage);
   const error = useGameStore((s) => s.error);
@@ -45,6 +43,7 @@ export const GameHUD: React.FC = () => {
   const selectNavy = useGameStore((s) => s.selectNavy);
   const openPeaceModal = useGameStore((s) => s.openPeaceModal);
   const closeDeclareWarModal = useGameStore((s) => s.closeDeclareWarModal);
+  const closeNukeModal = useGameStore((s) => s.closeNukeModal);
   const closeAuthModal = useGameStore((s) => s.closeAuthModal);
   const closeAchievementsModal = useGameStore((s) => s.closeAchievementsModal);
   const closeMultiplayerModal = useGameStore((s) => s.closeMultiplayerModal);
@@ -66,6 +65,10 @@ export const GameHUD: React.FC = () => {
           closeMultiplayerModal();
           return;
         }
+        if (st.nukeTargetLocationId) {
+          closeNukeModal();
+          return;
+        }
         if (st.declareWarTargetId) {
           closeDeclareWarModal();
           return;
@@ -84,13 +87,20 @@ export const GameHUD: React.FC = () => {
         return;
       }
 
-      if (phase !== 'playing' || !cloudUser) return;
       const st = useGameStore.getState();
+      if (
+        phase !== 'playing' ||
+        !st.cloudUser ||
+        !isUserAllowedInCurrentEnv(st.cloudUser)
+      ) {
+        return;
+      }
       if (
         st.authModalOpen ||
         st.achievementsModalOpen ||
         st.multiplayerModalOpen ||
         st.declareWarTargetId ||
+        st.nukeTargetLocationId ||
         st.peaceModalWarId
       ) {
         return;
@@ -153,15 +163,11 @@ export const GameHUD: React.FC = () => {
     selectNavy,
     openPeaceModal,
     closeDeclareWarModal,
+    closeNukeModal,
     closeAuthModal,
     closeAchievementsModal,
     closeMultiplayerModal,
   ]);
-
-  const hoveredLoc =
-    hoveredLocationId && snapshot ? snapshot.locations[hoveredLocationId] : null;
-  const hoveredOwner =
-    hoveredLoc?.ownerId && snapshot ? snapshot.countries[hoveredLoc.ownerId] : null;
 
   const isAuthenticated = Boolean(cloudUser) && isUserAllowedInCurrentEnv(cloudUser);
 
@@ -203,6 +209,7 @@ export const GameHUD: React.FC = () => {
           <MultiplayerChatWidget />
           <EventModal />
           <DeclareWarModal />
+          <NukeConfirmModal />
           <PeaceTreatyModal />
           <VictoryModal />
         </>
@@ -218,24 +225,8 @@ export const GameHUD: React.FC = () => {
         </>
       )}
 
-      {/* Hovered Location Quick Tooltip Pill (Earth view only) */}
-      {hoveredLoc && phase !== 'loading' && isAuthenticated && viewLayer === 'earth' && (
-        <div className="pointer-events-none fixed top-[68px] left-1/2 z-10 -translate-x-1/2">
-          <div className="parchment-panel flex items-center gap-2 px-3 py-1 text-xs font-bold">
-            {hoveredOwner && <FlagShield flag={hoveredOwner.flag} size={20} />}
-            <span className="font-display text-[#4a3525]">{hoveredLoc.name}</span>
-            {hoveredOwner && (
-              <span className="text-[#755841]">({hoveredOwner.name})</span>
-            )}
-            {!hoveredLoc.isSea && (
-              <span className="rounded-md bg-[#f4e4c1] px-1.5 py-0.5 text-[10px] text-[#5e4430]">
-                {titleCase(hoveredLoc.terrain)} · {formatPop(hoveredLoc.totalPopulation)} pops
-                {hoveredOwner ? ` · Ctrl ${Math.round(hoveredLoc.control)}%` : ' · Frontier'}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Rich Paradox Map Hover Atlas Tooltip (Earth view only) */}
+      {isAuthenticated && <MapHoverTooltip />}
 
       {/* Save Status Toast */}
       {saveStatusMessage && (

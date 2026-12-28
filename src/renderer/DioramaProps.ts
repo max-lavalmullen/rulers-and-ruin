@@ -18,7 +18,7 @@ import {
   samplePointsInPolygon,
 } from './ToonMaterials';
 
-type ArchitectureEra = 'medieval' | 'industrial' | 'futuristic';
+type ArchitectureEra = 'medieval' | 'industrial' | 'modern' | 'futuristic';
 
 interface DeciduousRecord {
   x: number;
@@ -99,11 +99,15 @@ export class DioramaProps {
   private readonly smokestackMat = createCuteToonMaterial('#5c5856');
   private readonly steelBastionMat = createCuteToonMaterial('#8b96a3');
 
-  // Futuristic / Stellar Era materials (1995–2500+)
+  // Modern 2026 (1995–2039) & Futuristic/Stellar (2040+) materials
+  private readonly modernGlassMat = createCuteToonMaterial('#6d89a8');
+  private readonly modernTrimMat = createCuteToonMaterial('#b9cde0');
   private readonly arcologyWallMat = createCuteToonMaterial('#e8f4fc');
   private readonly neonCyanMat = new THREE.MeshBasicMaterial({ color: '#5ef2ff' });
-  private readonly rocketWhiteMat = createCuteToonMaterial('#ffffff');
+  private readonly rocketWhiteMat = createCuteToonMaterial('#f5f8fc');
+  private readonly rocketChromeMat = createCuteToonMaterial('#d4dee8');
   private readonly rocketNoseMat = createCuteToonMaterial('#ff6b57');
+  private readonly towerGantryMat = createCuteToonMaterial('#505866');
 
   constructor(scene: THREE.Scene) {
     this.group.name = 'DioramaProps';
@@ -371,7 +375,8 @@ export class DioramaProps {
   }
 
   private getArchitectureEra(year: number): ArchitectureEra {
-    if (year >= 1995) return 'futuristic';
+    if (year >= 2040) return 'futuristic';
+    if (year >= 1995) return 'modern';
     if (year >= 1850) return 'industrial';
     return 'medieval';
   }
@@ -385,7 +390,7 @@ export class DioramaProps {
       const s = renderFrame.locations[locId];
       if (!s) continue;
       const popTier = s.totalPopulation > 65000 ? 3 : s.totalPopulation > 22000 ? 2 : s.totalPopulation > 6000 ? 1 : 0;
-      hash += `${s.fortLevel}${s.hasCastle ? 1 : 0}${s.hasTown ? 1 : 0}${s.hasCathedral ? 1 : 0}${s.hasPort ? 1 : 0}${s.hasWindmill ? 1 : 0}${s.isCapital ? 1 : 0}${s.isMarketCenter ? 1 : 0}${popTier}${s.ownerId ?? ''}|`;
+      hash += `${s.fortLevel}${s.hasCastle ? 1 : 0}${s.hasTown ? 1 : 0}${s.hasCathedral ? 1 : 0}${s.hasPort ? 1 : 0}${s.hasWindmill ? 1 : 0}${s.hasLaunchpad ? 1 : 0}${s.isCapital ? 1 : 0}${s.isMarketCenter ? 1 : 0}${popTier}${s.ownerId ?? ''}|`;
     }
 
     if (hash === this.lastBuildingsHash) return;
@@ -409,6 +414,7 @@ export class DioramaProps {
     const lighthouses: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     const marketTents: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     const factories: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
+    const modernSkylines: Array<{ x: number; y: number; z: number; scale: number; rotY: number; isCapital: boolean }> = [];
     const arcologies: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
     const launchpads: Array<{ x: number; y: number; z: number; scale: number }> = [];
 
@@ -438,28 +444,42 @@ export class DioramaProps {
 
       // 2. Era-Evolving Settlements!
       if (era === 'futuristic' && (state.isCapital || state.hasTown || pop > 35000)) {
-        // Gleaming futuristic arcology towers!
-        const towerCount = state.isCapital ? 3 : pop > 60000 ? 2 : 1;
+        // 2040+ Gleaming futuristic arcology towers with glowing cyan sky-rings!
+        const tileArea = Math.abs(polygonSignedArea(loc.polygon));
+        const towerCount = tileArea < 8 ? 1 : state.isCapital ? 2 : 1;
         for (let t = 0; t < towerCount; t++) {
           const angle = (t / towerCount) * Math.PI * 2 + rng() * 0.5;
-          const dist = t === 0 ? 0.14 : 0.45 + rng() * 0.25;
+          const dist = t === 0 ? 0.12 : 0.42;
           arcologies.push({
             x: cx + Math.cos(angle) * dist,
             y: topY,
             z: cz + Math.sin(angle) * dist,
-            scale: t === 0 && state.isCapital ? 1.25 : 0.85 + rng() * 0.35,
+            scale: t === 0 && state.isCapital ? 1.15 : 0.8 + rng() * 0.25,
             rotY: rng() * Math.PI * 2,
           });
         }
-        // Miniature Orbital Launchpad on capitals & major hubs!
-        if (state.isCapital || state.isMarketCenter) {
+        // Future era extra orbital launchpads on major capitals (unless already hasLaunchpad)
+        if ((state.isCapital || state.isMarketCenter) && !(state.hasLaunchpad || loc.hasLaunchpad)) {
           launchpads.push({
-            x: cx + 0.58,
+            x: cx + 0.55,
             y: topY,
-            z: cz - 0.35,
-            scale: state.isCapital ? 1.05 : 0.85,
+            z: cz - 0.34,
+            scale: state.isCapital ? 1.0 : 0.85,
           });
         }
+      } else if (era === 'modern' && (state.isCapital || loc.isMajorCity || state.hasTown || pop > 45000)) {
+        // 1995–2039 (2026 Modern Era): Sleek, compact, grounded slate-blue & silver glass skyline cluster!
+        // Capped cleanly to 1 tight cluster per tile so US state borders & labels stay razor-sharp!
+        const tileArea = Math.abs(polygonSignedArea(loc.polygon));
+        const compactScale = tileArea < 6 ? 0.68 : state.isCapital || loc.isMajorCity ? 1.0 : 0.78;
+        modernSkylines.push({
+          x: cx + (state.hasCastle || state.fortLevel > 0 ? 0.32 : 0.08),
+          y: topY,
+          z: cz - 0.12,
+          scale: compactScale,
+          rotY: rng() * Math.PI * 2,
+          isCapital: state.isCapital,
+        });
       } else if (era === 'industrial' && (state.isCapital || state.hasTown || pop > 25000)) {
         // Red-brick Industrial Factories with twin smokestacks + cozy towns
         factories.push({
@@ -502,8 +522,11 @@ export class DioramaProps {
         }
       }
 
-      // 3. Cute Rotating Windmills (medieval/industrial)
-      if (era !== 'futuristic' && (state.hasWindmill || (loc.terrain === 'farmlands' && pop > 24000 && rng() < 0.45))) {
+      // 3. Cute Rotating Windmills (medieval/industrial only)
+      if (
+        (era === 'medieval' || era === 'industrial') &&
+        (state.hasWindmill || (loc.terrain === 'farmlands' && pop > 24000 && rng() < 0.45))
+      ) {
         windmills.push({
           x: cx + 0.55,
           y: topY,
@@ -543,6 +566,19 @@ export class DioramaProps {
           y: topY,
           z: cz + 0.45,
           rotY: rng() * Math.PI,
+        });
+      }
+
+      // 7. Starbase (Mechazilla Catch-Tower) & Space Launchpads
+      if (state.hasLaunchpad || loc.hasLaunchpad) {
+        const isStarbase = Boolean(
+          (state.landmarkName ?? loc.landmarkName ?? '').toLowerCase().includes('starbase')
+        );
+        launchpads.push({
+          x: cx + (isStarbase ? 0.35 : 0.56),
+          y: topY,
+          z: cz + (isStarbase ? 0.32 : -0.34),
+          scale: isStarbase ? 1.38 : 1.05,
         });
       }
     }
@@ -676,7 +712,54 @@ export class DioramaProps {
       this.dynamicBuildingsGroup.add(hallInst, stack1Inst, stack2Inst);
     }
 
-    // --- Instantiate Futuristic Arcology Towers (1995–2500+) ---
+    // --- Instantiate Modern 2026 Compact Slate-Blue Glass Skylines (1995–2039) ---
+    if (modernSkylines.length > 0) {
+      const mainTowerGeo = new THREE.BoxGeometry(0.22, 0.62, 0.22);
+      mainTowerGeo.translate(0, 0.31, 0);
+      const sideTowerGeo = new THREE.BoxGeometry(0.18, 0.4, 0.18);
+      sideTowerGeo.translate(0.18, 0.2, 0.1);
+      const roofCapGeo = new THREE.BoxGeometry(0.24, 0.05, 0.24);
+      roofCapGeo.translate(0, 0.63, 0);
+      const antennaGeo = new THREE.CylinderGeometry(0.012, 0.016, 0.22, 5);
+      antennaGeo.translate(0, 0.74, 0);
+
+      const mainInst = new THREE.InstancedMesh(mainTowerGeo, this.modernGlassMat, modernSkylines.length);
+      const sideInst = new THREE.InstancedMesh(sideTowerGeo, this.modernTrimMat, modernSkylines.length);
+      const roofInst = new THREE.InstancedMesh(roofCapGeo, this.modernTrimMat, modernSkylines.length);
+      const caps = modernSkylines.filter((m) => m.isCapital);
+      const antInst =
+        caps.length > 0
+          ? new THREE.InstancedMesh(antennaGeo, this.capitalGoldMat, caps.length)
+          : null;
+      mainInst.castShadow = true;
+
+      let capIdx = 0;
+      for (let i = 0; i < modernSkylines.length; i++) {
+        const m = modernSkylines[i];
+        this.dummy.position.set(m.x, m.y, m.z);
+        this.dummy.rotation.set(0, m.rotY, 0);
+        this.dummy.scale.setScalar(m.scale);
+        this.dummy.updateMatrix();
+        mainInst.setMatrixAt(i, this.dummy.matrix);
+        sideInst.setMatrixAt(i, this.dummy.matrix);
+        roofInst.setMatrixAt(i, this.dummy.matrix);
+        if (m.isCapital && antInst) {
+          antInst.setMatrixAt(capIdx++, this.dummy.matrix);
+        }
+      }
+      mainInst.instanceMatrix.needsUpdate = true;
+      sideInst.instanceMatrix.needsUpdate = true;
+      roofInst.instanceMatrix.needsUpdate = true;
+      this.dynamicBuildingsGroup.add(mainInst, sideInst, roofInst);
+      if (antInst) {
+        antInst.instanceMatrix.needsUpdate = true;
+        this.dynamicBuildingsGroup.add(antInst);
+      } else {
+        antennaGeo.dispose();
+      }
+    }
+
+    // --- Instantiate Futuristic Arcology Towers (2040+) ---
     if (arcologies.length > 0) {
       const spireGeo = new THREE.CylinderGeometry(0.11, 0.22, 0.92, 8);
       spireGeo.translate(0, 0.46, 0);
@@ -702,23 +785,30 @@ export class DioramaProps {
       this.dynamicBuildingsGroup.add(spireInst, ringInst);
     }
 
-    // --- Instantiate Cute Miniature Orbital Launchpads (1995–2500+) ---
+    // --- Instantiate Starbase Mechazilla Catch-Towers & Orbital Launchpads ---
     if (launchpads.length > 0) {
-      const padGeo = new THREE.CylinderGeometry(0.32, 0.36, 0.08, 10);
-      padGeo.translate(0, 0.04, 0);
-      const rocketBodyGeo = new THREE.CylinderGeometry(0.08, 0.11, 0.56, 8);
-      rocketBodyGeo.translate(0, 0.36, 0);
-      const rocketNoseGeo = new THREE.ConeGeometry(0.08, 0.22, 8);
-      rocketNoseGeo.translate(0, 0.74, 0);
-      const glowRingGeo = new THREE.TorusGeometry(0.3, 0.025, 6, 14);
+      const padGeo = new THREE.CylinderGeometry(0.4, 0.44, 0.1, 10);
+      padGeo.translate(0, 0.05, 0);
+      const gantryGeo = new THREE.BoxGeometry(0.14, 0.96, 0.14);
+      gantryGeo.translate(-0.2, 0.5, 0);
+      const chopsticksGeo = new THREE.BoxGeometry(0.32, 0.06, 0.24);
+      chopsticksGeo.translate(-0.04, 0.78, 0);
+      const rocketBodyGeo = new THREE.CylinderGeometry(0.085, 0.11, 0.7, 10);
+      rocketBodyGeo.translate(0.1, 0.42, 0);
+      const rocketNoseGeo = new THREE.ConeGeometry(0.085, 0.25, 10);
+      rocketNoseGeo.translate(0.1, 0.89, 0);
+      const glowRingGeo = new THREE.TorusGeometry(0.36, 0.03, 6, 16);
       glowRingGeo.rotateX(Math.PI / 2);
-      glowRingGeo.translate(0, 0.1, 0);
+      glowRingGeo.translate(0, 0.12, 0);
 
       const padInst = new THREE.InstancedMesh(padGeo, this.steelBastionMat, launchpads.length);
-      const bodyInst = new THREE.InstancedMesh(rocketBodyGeo, this.rocketWhiteMat, launchpads.length);
+      const gantryInst = new THREE.InstancedMesh(gantryGeo, this.towerGantryMat, launchpads.length);
+      const chopInst = new THREE.InstancedMesh(chopsticksGeo, this.towerGantryMat, launchpads.length);
+      const bodyInst = new THREE.InstancedMesh(rocketBodyGeo, this.rocketChromeMat, launchpads.length);
       const noseInst = new THREE.InstancedMesh(rocketNoseGeo, this.rocketNoseMat, launchpads.length);
       const glowInst = new THREE.InstancedMesh(glowRingGeo, this.neonCyanMat, launchpads.length);
       bodyInst.castShadow = true;
+      gantryInst.castShadow = true;
 
       for (let i = 0; i < launchpads.length; i++) {
         const lp = launchpads[i];
@@ -727,15 +817,19 @@ export class DioramaProps {
         this.dummy.scale.setScalar(lp.scale);
         this.dummy.updateMatrix();
         padInst.setMatrixAt(i, this.dummy.matrix);
+        gantryInst.setMatrixAt(i, this.dummy.matrix);
+        chopInst.setMatrixAt(i, this.dummy.matrix);
         bodyInst.setMatrixAt(i, this.dummy.matrix);
         noseInst.setMatrixAt(i, this.dummy.matrix);
         glowInst.setMatrixAt(i, this.dummy.matrix);
       }
       padInst.instanceMatrix.needsUpdate = true;
+      gantryInst.instanceMatrix.needsUpdate = true;
+      chopInst.instanceMatrix.needsUpdate = true;
       bodyInst.instanceMatrix.needsUpdate = true;
       noseInst.instanceMatrix.needsUpdate = true;
       glowInst.instanceMatrix.needsUpdate = true;
-      this.dynamicBuildingsGroup.add(padInst, bodyInst, noseInst, glowInst);
+      this.dynamicBuildingsGroup.add(padInst, gantryInst, chopInst, bodyInst, noseInst, glowInst);
     }
 
     // --- Instantiate Rotating Windmills ---
@@ -963,9 +1057,13 @@ export class DioramaProps {
     this.brickFactoryMat.dispose();
     this.smokestackMat.dispose();
     this.steelBastionMat.dispose();
+    this.modernGlassMat.dispose();
+    this.modernTrimMat.dispose();
     this.arcologyWallMat.dispose();
     this.neonCyanMat.dispose();
     this.rocketWhiteMat.dispose();
+    this.rocketChromeMat.dispose();
     this.rocketNoseMat.dispose();
+    this.towerGantryMat.dispose();
   }
 }

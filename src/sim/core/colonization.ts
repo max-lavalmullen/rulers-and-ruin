@@ -299,8 +299,9 @@ export function tickColonizationMonthly(
 }
 
 /**
- * Recomputes Earth Unification %, Space Layer Unlock condition,
- * Singularity container defaults, and Top 8 Great Power Rankings.
+ * Recomputes Earth Unification %, 2-Tier Space Layer Unlocks (Tier 1: Solar System,
+ * Tier 2: Interstellar), Carrier & Nuclear Arsenal summaries, DEFCON/NukeStrike
+ * containers, Singularity defaults, and Top 8 Great Power Rankings.
  */
 export function refreshGlobalMetrics(state: GameState): void {
   const player = state.countries[state.playerCountryId];
@@ -345,44 +346,126 @@ export function refreshGlobalMetrics(state: GameState): void {
     }
   }
 
-  const hasOrbitalAdvance = Boolean(
-    player?.researchedAdvanceIds.includes('orbital_colonization'),
-  );
-  const shouldUnlockSpace = Boolean(
-    state.spaceUnlocked ||
-      (hasOrbitalAdvance && unificationPct >= 95) ||
-      (player && countriesWithLand.size > 0 && rivalCountriesAlive === 0),
-  );
-
-  if (shouldUnlockSpace && !state.spaceUnlocked) {
-    state.spaceUnlocked = true;
-    addNotification(state, {
-      title: 'Ad Astra! Space Layer Unlocked!',
-      body: 'Earth stands united under your banner. Open the Space & Singularity drawer to launch fleets across the Solaris Galaxy!',
-      severity: 'good',
-      countryId: state.playerCountryId,
-    });
-  } else {
-    state.spaceUnlocked = shouldUnlockSpace;
-  }
-
-  // Ensure space / singularity containers exist so UI & render frames always receive clean objects
+  // Ensure space / singularity / nuclear containers exist
   if (!state.spaceBodies) state.spaceBodies = {};
   if (!state.spaceFleets) state.spaceFleets = {};
   if (!state.spaceBattles) state.spaceBattles = [];
   if (!state.rebelFactions) state.rebelFactions = [];
+  if (!state.defconLevel) state.defconLevel = 5;
+  if (!state.nukeStrikes) state.nukeStrikes = [];
+
+  // Keep recent nuclear strike VFX events cleanly bounded (all within 120 days, or newest 20)
+  if (state.nukeStrikes.length > 20) {
+    const cutoff = state.dayCount - 120;
+    const recent = state.nukeStrikes.filter((ev) => ev.dayCount >= cutoff);
+    state.nukeStrikes = recent.length >= 20 ? recent : state.nukeStrikes.slice(-20);
+  }
+
+  // Count active Aircraft Carriers per country & sync nuclear readiness / DEFCON
+  const carriersByCountry = new Map<string, number>();
+  for (const navy of Object.values(state.navies)) {
+    for (const sg of navy.ships) {
+      if (sg.type === 'carrier' && sg.count > 0) {
+        carriersByCountry.set(
+          navy.ownerId,
+          (carriersByCountry.get(navy.ownerId) ?? 0) + sg.count,
+        );
+      }
+    }
+  }
+
+  for (const c of Object.values(state.countries)) {
+    c.carrierCount = carriersByCountry.get(c.id) ?? 0;
+    c.nuclearStockpile = Math.max(0, Math.round(c.nuclearStockpile ?? 0));
+    c.nuclearReadiness = Boolean(
+      c.nuclearReadiness ||
+        c.nuclearStockpile > 0 ||
+        c.researchedAdvanceIds.includes('nuclear_fission'),
+    );
+    c.defconLevel = c.defconLevel ?? state.defconLevel;
+  }
+
+  // Count owned Sol System bodies (excluding Earth & Sun) for Tier 2 dominance check
+  let ownedSolarBodies = 0;
+  if (player) {
+    for (const body of Object.values(state.spaceBodies)) {
+      if (
+        body.tier === 'solar' &&
+        body.ownerId === player.id &&
+        body.id !== 'sol_earth' &&
+        body.id !== 'sol_sun' &&
+        body.type !== 'star'
+      ) {
+        ownedSolarBodies += 1;
+      }
+    }
+  }
+
+  const advs = player?.researchedAdvanceIds ?? [];
+  const hasReusableRockets = advs.includes('reusable_rockets');
+  const hasOrbitalColonization = advs.includes('orbital_colonization');
+  const hasFusionDrives = advs.includes('fusion_drives');
+  const hasFtlDrives = advs.includes('ftl_hyperlane_drives');
+  const allRivalsEliminated = Boolean(
+    player && countriesWithLand.size > 0 && rivalCountriesAlive === 0,
+  );
+
+  // Tier 1: Real Solar System — unlocked as soon as reusable_rockets or orbital_colonization
+  // is researched (immediately active in 2026 without requiring Earth conquest!)
+  const prevSolar = Boolean(state.solarSystemUnlocked);
+  const nextSolar = Boolean(
+    (state.dayCount > 0 && prevSolar) ||
+      hasReusableRockets ||
+      hasOrbitalColonization ||
+      allRivalsEliminated,
+  );
+
+  // Tier 2: Nearby Fictional Star Systems — FTL drives OR Fusion Drives + Earth/Sol dominance
+  // (also unlocks with orbital_colonization + >=95% Earth unification or eliminating all rivals)
+  const prevInterstellar = Boolean(state.interstellarUnlocked);
+  const nextInterstellar = Boolean(
+    (state.dayCount > 0 && prevInterstellar) ||
+      hasFtlDrives ||
+      (hasFusionDrives && (unificationPct >= 80 || ownedSolarBodies >= 4)) ||
+      (hasOrbitalColonization && unificationPct >= 95) ||
+      allRivalsEliminated,
+  );
+
+  state.solarSystemUnlocked = nextSolar;
+  state.interstellarUnlocked = nextInterstellar;
+  state.spaceUnlocked = nextSolar || nextInterstellar;
+
+  if (state.dayCount > 0 && nextSolar && !prevSolar) {
+    addNotification(state, {
+      title: 'Tier 1 Space Unlocked: The Sol System!',
+      body: 'Reusable heavy-lift rockets opened the gateway to Luna, Mars, and the outer planets. Open the Space View to launch missions!',
+      severity: 'good',
+      countryId: state.playerCountryId,
+    });
+  }
+  if (state.dayCount > 0 && nextInterstellar && !prevInterstellar) {
+    addNotification(state, {
+      title: 'Tier 2 Unlocked: Interstellar Hyperlanes!',
+      body: 'Warp gates beyond Pluto are active — chart and claim the nearby star systems!',
+      severity: 'good',
+      countryId: state.playerCountryId,
+    });
+  }
+
+  const agiUnlockedNow = Boolean(
+    advs.includes('proto_agi') || advs.includes('artificial_general_intelligence'),
+  );
   if (!state.singularity) {
     state.singularity = {
-      unlockedAgi: Boolean(
-        player?.researchedAdvanceIds.includes('proto_agi') ||
-          player?.researchedAdvanceIds.includes('artificial_general_intelligence'),
-      ),
+      unlockedAgi: agiUnlockedNow,
       stage: 'dormant',
       alignmentScore: 25,
       computePower: 0,
       ascensionProgress: 0,
       victorCountryId: null,
     };
+  } else if (agiUnlockedNow) {
+    state.singularity.unlockedAgi = true;
   }
 
   // Compute Top 8 Great Power Rankings across living countries
@@ -402,4 +485,9 @@ export function refreshGlobalMetrics(state: GameState): void {
     isHegemon: idx === 0 && entry.score >= 250 && entry.score >= secondScore * 1.35,
   }));
   state.greatPowerRanks = ranks;
+
+  for (const c of Object.values(state.countries)) {
+    const found = ranks.find((r) => r.countryId === c.id);
+    c.greatPowerRank = found?.rank;
+  }
 }

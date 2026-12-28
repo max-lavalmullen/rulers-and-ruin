@@ -22,7 +22,11 @@ import { formatPop, getArmyStrength, titleCase } from './formatters';
 export const DeclareWarModal: React.FC = () => {
   const snapshot = useGameStore((s) => s.snapshot);
   const declareWarTargetId = useGameStore((s) => s.declareWarTargetId);
+  const pendingInvasionOrder = useGameStore((s) => s.pendingInvasionOrder);
   const closeDeclareWarModal = useGameStore((s) => s.closeDeclareWarModal);
+  const confirmPendingInvasionAndMarch = useGameStore(
+    (s) => s.confirmPendingInvasionAndMarch
+  );
   const sendCommand = useGameStore((s) => s.sendCommand);
 
   const [selectedCbId, setSelectedCbId] = useState<string>('auto');
@@ -109,6 +113,17 @@ export const DeclareWarModal: React.FC = () => {
         ? `Active truce for ${truceMonthsLeft} more month${truceMonthsLeft === 1 ? '' : 's'}.`
         : null;
 
+  const matchingInvasion =
+    pendingInvasionOrder && pendingInvasionOrder.targetCountryId === target.id
+      ? pendingInvasionOrder
+      : null;
+  const invadingArmy = matchingInvasion
+    ? snapshot.armies[matchingInvasion.armyId]
+    : null;
+  const invasionTargetLoc = matchingInvasion
+    ? snapshot.locations[matchingInvasion.targetLocationId]
+    : null;
+
   const handleConfirmWar = () => {
     if (blockedReason) return;
     const cbType: CasusBelliType = activeCb ? activeCb.type : 'conquest';
@@ -117,10 +132,17 @@ export const DeclareWarModal: React.FC = () => {
       targetCountryId: target.id,
       cbType,
       cbId: activeCb?.id,
-      warGoalLocationId: activeCb?.warGoalLocationId ?? activeCb?.targetLocationId,
+      warGoalLocationId:
+        matchingInvasion?.targetLocationId ??
+        activeCb?.warGoalLocationId ??
+        activeCb?.targetLocationId,
       callAllies,
     });
-    closeDeclareWarModal();
+    if (matchingInvasion) {
+      confirmPendingInvasionAndMarch();
+    } else {
+      closeDeclareWarModal();
+    }
   };
 
   return (
@@ -165,6 +187,9 @@ export const DeclareWarModal: React.FC = () => {
               </div>
               <div className="text-[10px] font-bold text-[#3c8753]">
                 Forces: ~{formatPop(playerPower)}
+                {(player.nuclearStockpile ?? 0) > 0
+                  ? ` · ☢${player.nuclearStockpile}`
+                  : ''}
               </div>
             </div>
           </div>
@@ -180,6 +205,9 @@ export const DeclareWarModal: React.FC = () => {
               </div>
               <div className="text-[10px] font-bold text-[#cc4b41]">
                 Forces: ~{formatPop(targetPower)}
+                {(target.nuclearStockpile ?? 0) > 0
+                  ? ` · ☢${target.nuclearStockpile}`
+                  : ''}
               </div>
             </div>
             <PortraitAvatar
@@ -196,6 +224,19 @@ export const DeclareWarModal: React.FC = () => {
 
         {/* Body */}
         <div className="flex-1 space-y-3 overflow-y-auto p-4 text-xs">
+          {matchingInvasion && (
+            <div className="flex items-center gap-2 rounded-xl border-2 border-[#e5a93c] bg-[#fff5db] px-3 py-2 font-bold text-[#6e420b]">
+              <Swords className="h-4 w-4 shrink-0 text-[#cc4b41]" />
+              <span>
+                Border Invasion Order:{' '}
+                <strong>{invadingArmy?.name ?? 'Selected Army'}</strong> will
+                immediately march into{' '}
+                <strong>{invasionTargetLoc?.name ?? 'target territory'}</strong> upon
+                declaring war!
+              </span>
+            </div>
+          )}
+
           {blockedReason && (
             <div className="flex items-center gap-2 rounded-xl border-2 border-[#cc4b41] bg-[#fdebe8] px-3 py-2 font-bold text-[#9c3228]">
               <AlertTriangle className="h-4 w-4 shrink-0" />
@@ -381,7 +422,11 @@ export const DeclareWarModal: React.FC = () => {
             className="storybook-btn storybook-btn-coral px-5 py-2 text-sm"
           >
             <Swords className="h-4 w-4" />
-            {isNoCb ? 'Declare No-CB War' : `Declare War (${activeCb?.label ?? 'CB'})`}
+            {matchingInvasion
+              ? 'Declare War & March Across Border!'
+              : isNoCb
+                ? 'Declare No-CB War'
+                : `Declare War (${activeCb?.label ?? 'CB'})`}
           </button>
         </div>
       </div>

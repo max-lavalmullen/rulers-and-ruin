@@ -12,6 +12,7 @@
 
 import {
   AGES,
+  NUKE_WARHEAD_COST,
   POP_CLASSES,
   SHIP_STATS,
   TERRAIN_COMBAT_MODIFIERS,
@@ -21,10 +22,12 @@ import type {
   Army,
   Battle,
   BattleFlankState,
+  DefconLevel,
   GameState,
   Location,
   Navy,
   NavalMission,
+  NukeStrikeEvent,
   PopClass,
   Regiment,
   ShipType,
@@ -765,6 +768,29 @@ export function buildShip(
     return { ok: false, message: 'Ships can only be built in owned coastal locations.' };
   }
 
+  // Era / tech gate for modern naval vessels (destroyer, submarine, carrier)
+  const ageIdx = Math.max(0, AGES.findIndex((a) => a.id === state.currentAge));
+  const hasAdvMatch = (pattern: RegExp) =>
+    country.researchedAdvanceIds.some((id) => pattern.test(id));
+  if (shipType === 'destroyer' && ageIdx < 6 && !hasAdvMatch(/destroyer|dreadnought|steel|industrial/i)) {
+    return {
+      ok: false,
+      message: 'Guided-Missile Destroyers unlock in the Industrial Age (1850+) or via modern naval tech.',
+    };
+  }
+  if (shipType === 'submarine' && ageIdx < 6 && !hasAdvMatch(/sub|nuclear|atomic|diesel/i)) {
+    return {
+      ok: false,
+      message: 'Nuclear Submarines unlock in the Industrial/Atomic Age or via submarine tech.',
+    };
+  }
+  if (shipType === 'carrier' && ageIdx < 7 && !hasAdvMatch(/carrier|aviat|air|atomic|nuclear/i)) {
+    return {
+      ok: false,
+      message: 'Aircraft Carriers unlock in the Atomic Age (1935+) or via naval aviation tech.',
+    };
+  }
+
   const stats = SHIP_STATS[shipType];
   if (country.treasury < stats.cost) {
     return { ok: false, message: `Need ${stats.cost} ducats to build a ${stats.name}.` };
@@ -793,7 +819,10 @@ export function buildShip(
   } else {
     const navy: Navy = {
       id: makeId(state, 'navy'),
-      name: `${country.adjective} Fleet`,
+      name:
+        shipType === 'carrier'
+          ? `${country.adjective} Carrier Strike Group`
+          : `${country.adjective} Fleet`,
       ownerId: countryId,
       locationId: spawnLocId,
       targetPath: [],
@@ -807,7 +836,266 @@ export function buildShip(
     state.navies[navy.id] = navy;
   }
 
+  if (shipType === 'carrier') {
+    country.carrierCount = (country.carrierCount ?? 0) + 1;
+  }
+
   return { ok: true, message: `Launched a ${stats.name} from ${loc.name}.`, soundHint: 'build' };
+}
+
+// ----------------------------------------------------------------------------
+// Nuclear Arsenal, Strategic Deterrence (DEFCON) & MAD Retaliation
+// ----------------------------------------------------------------------------
+
+export function buildNuclearWarhead(
+  state: GameState,
+  countryId: string,
+): SystemCommandResult {
+  const country = state.countries[countryId];
+  if (!country) return { ok: false, message: 'Country not found.' };
+
+  const hasTech =
+    country.researchedAdvanceIds.includes(NUKE_WARHEAD_COST.requiredAdvanceId) ||
+    Boolean(country.nuclearReadiness);
+  if (!hasTech) {
+    return {
+      ok: false,
+      message: 'Research Nuclear Fission (Atomic Age) before assembling nuclear warheads.',
+    };
+  }
+  if (country.treasury < NUKE_WARHEAD_COST.ducats) {
+    return {
+      ok: false,
+      message: `Need ${NUKE_WARHEAD_COST.ducats} ducats to assemble a nuclear warhead.`,
+    };
+  }
+
+  country.treasury -= NUKE_WARHEAD_COST.ducats;
+  country.nuclearStockpile = (country.nuclearStockpile ?? 0) + 1;
+  country.nuclearReadiness = true;
+  if (!country.defconLevel || country.defconLevel === 5) {
+    country.defconLevel = 4;
+  }
+
+  if (countryId === state.playerCountryId) {
+    pushNotification(state, {
+      title: 'Nuclear Warhead Assembled',
+      body: `Strategic stockpile is now ${country.nuclearStockpile.toLocaleString()} warhead(s).`,
+      severity: 'warning',
+      countryId,
+    });
+  }
+
+  return {
+    ok: true,
+    message: `Assembled nuclear warhead (stockpile: ${country.nuclearStockpile}).`,
+    soundHint: 'build',
+  };
+}
+
+function executeNuclearDetonation(
+  state: GameState,
+  attackerId: string,
+  targetLoc: Location,
+  warheadCount: number,
+): NukeStrikeEvent {
+  const attacker = state.countries[attackerId];
+  const victimId = targetLoc.ownerId;
+  const victim = victimId ? state.countries[victimId] : undefined;
+
+  if (attacker) {
+    attacker.nuclearStockpile = Math.max(0, (attacker.nuclearStockpile ?? 0) - warheadCount);
+  }
+
+  // Fallout & severe devastation
+  const radGain = Math.round(70 * Math.min(1.45, 0.85 + warheadCount * 0.15));
+  targetLoc.radiationLevel = clamp((targetLoc.radiationLevel ?? 0) + radGain, 0, 100);
+  targetLoc.devastation = clamp(targetLoc.devastation + 45 + warheadCount * 10, 0, 100);
+  targetLoc.control = Math.max(0, targetLoc.control - 35);
+  targetLoc.prosperity = 0;
+
+  // Shatter garrison & forts
+  let totalCasualties = 0;
+  if (targetLoc.garrison > 0) {
+    const gLoss = Math.round(targetLoc.garrison * 0.85);
+    targetLoc.garrison = Math.max(0, targetLoc.garrison - gLoss);
+    totalCasualties += gLoss;
+  }
+  if (targetLoc.fortLevel > 0) {
+    targetLoc.fortLevel = Math.max(0, targetLoc.fortLevel - 1);
+  }
+
+  // Devastate stationed armies at the target location
+  const armyLossRate = clamp(0.55 + (warheadCount - 1) * 0.1, 0.55, 0.9);
+  for (const armyId of Object.keys(state.armies)) {
+    const army = state.armies[armyId];
+    if (!army || army.locationId !== targetLoc.id) continue;
+    for (const reg of army.regiments) {
+      totalCasualties += applyRegimentCasualties(state, reg, Math.ceil(reg.strength * armyLossRate));
+      reg.morale = Math.max(0.05, reg.morale * 0.25);
+    }
+    army.regiments = army.regiments.filter((r) => r.strength > 0);
+    if (army.regiments.length === 0) {
+      cleanupArmySiege(state, army);
+      delete state.armies[armyId];
+    } else {
+      recomputeArmyStats(army);
+    }
+  }
+
+  // Devastate local Pops
+  const popLossRate = clamp(0.22 + (warheadCount - 1) * 0.06, 0.22, 0.5);
+  for (const pop of targetLoc.pops) {
+    const loss = Math.floor(pop.size * popLossRate);
+    if (loss > 0) {
+      pop.size = Math.max(10, pop.size - loss);
+      pop.employed = Math.min(pop.employed, pop.size);
+      pop.raisedAsLevy = Math.min(pop.raisedAsLevy, pop.size);
+      totalCasualties += loss;
+    }
+  }
+  targetLoc.totalPopulation = targetLoc.pops.reduce((s, p) => s + p.size, 0);
+
+  // Damage local buildings
+  for (let i = 0; i < targetLoc.buildings.length; i++) {
+    const b = targetLoc.buildings[i]!;
+    if (b.level > 1) {
+      b.level = Math.max(1, b.level - 1);
+    } else if (i % 2 === 0) {
+      b.active = false;
+    }
+  }
+
+  // Update war scores & war exhaustion
+  if (victim) {
+    victim.warExhaustion = clamp(victim.warExhaustion + 2.5 + warheadCount * 0.6, 0, 20);
+    victim.stability = clamp(victim.stability - 12, -100, 100);
+    const war = getSharedWar(state, attackerId, victim.id);
+    if (war) {
+      const atkIsWarAtk = war.attackers.includes(attackerId);
+      war.battleScore = clamp(war.battleScore + (atkIsWarAtk ? 6 : -6), -40, 40);
+      if (atkIsWarAtk) war.defenderCasualties += totalCasualties;
+      else war.attackerCasualties += totalCasualties;
+    }
+  }
+  if (attacker) {
+    attacker.warExhaustion = clamp(attacker.warExhaustion + 0.8, 0, 20);
+  }
+
+  const strike: NukeStrikeEvent = {
+    id: makeId(state, 'nuke'),
+    attackerId,
+    targetLocationId: targetLoc.id,
+    x: targetLoc.centroid[0],
+    z: targetLoc.centroid[1],
+    dayCount: state.dayCount,
+    casualties: totalCasualties,
+  };
+  if (!state.nukeStrikes) state.nukeStrikes = [];
+  state.nukeStrikes.push(strike);
+  if (state.nukeStrikes.length > 24) {
+    state.nukeStrikes = state.nukeStrikes.slice(-24);
+  }
+
+  return strike;
+}
+
+export function launchNuke(
+  state: GameState,
+  attackerId: string,
+  targetLocationId: string,
+  warheadCount = 1,
+): SystemCommandResult {
+  const attacker = state.countries[attackerId];
+  const targetLoc = state.locations[targetLocationId];
+  if (!attacker || !targetLoc || targetLoc.isSea) {
+    return { ok: false, message: 'Invalid nuclear strike target.' };
+  }
+
+  const targetCountryId = targetLoc.controllerId ?? targetLoc.ownerId;
+  if (!targetCountryId || targetCountryId === attackerId) {
+    return { ok: false, message: 'Cannot launch a nuclear strike on your own or unowned territory.' };
+  }
+
+  const targetCountry = state.countries[targetCountryId];
+  if (!targetCountry) return { ok: false, message: 'Target nation not found.' };
+
+  if (!areAtWar(state, attackerId, targetCountryId)) {
+    return {
+      ok: false,
+      message: `Must be at war with ${targetCountry.name} before launching a nuclear strike.`,
+    };
+  }
+
+  const count = clamp(Math.floor(warheadCount || 1), 1, 10);
+  const stockpile = attacker.nuclearStockpile ?? 0;
+  if (stockpile < count) {
+    return {
+      ok: false,
+      message: `Insufficient nuclear warheads (need ${count}, stockpile: ${stockpile}).`,
+    };
+  }
+
+  // 1. Primary nuclear detonation
+  const strike = executeNuclearDetonation(state, attackerId, targetLoc, count);
+
+  // 2. Escalate DEFCON globally
+  const nextDefcon = Math.max(1, Math.min((state.defconLevel ?? 5) - 2, 2)) as DefconLevel;
+  state.defconLevel = nextDefcon;
+  attacker.defconLevel = nextDefcon;
+  targetCountry.defconLevel = 1;
+
+  // 3. Global Antagonism +35 spike
+  attacker.antagonism = clamp(attacker.antagonism + 35, 0, 100);
+  for (const other of Object.values(state.countries)) {
+    if (other.id === attackerId) continue;
+    other.antagonismAgainst[attackerId] = clamp(
+      (other.antagonismAgainst[attackerId] ?? 0) + 35,
+      0,
+      100,
+    );
+    other.relations[attackerId] = clamp((other.relations[attackerId] ?? 0) - 45, -200, 200);
+  }
+
+  pushNotification(state, {
+    title: `Nuclear Strike on ${targetLoc.name}!`,
+    body: `${attacker.name} detonated ${count} warhead(s) on ${targetLoc.name} (${strike.casualties.toLocaleString()} casualties, Radiation ${Math.round(targetLoc.radiationLevel ?? 0)}%, Global Antagonism +35).`,
+    severity: 'danger',
+    locationId: targetLoc.id,
+    countryId: targetCountryId,
+  });
+
+  // 4. MAD (Mutually Assured Destruction) Retaliation if target holds nuclear warheads!
+  const targetStockpile = targetCountry.nuclearStockpile ?? 0;
+  if (targetStockpile > 0) {
+    const attackerOwned = getOwnedLocations(state, attackerId);
+    const retaliationTarget =
+      state.locations[attacker.capitalLocationId]?.ownerId === attackerId
+        ? state.locations[attacker.capitalLocationId]!
+        : attackerOwned.sort((a, b) => b.totalPopulation - a.totalPopulation)[0];
+
+    if (retaliationTarget) {
+      const retCount = Math.min(targetStockpile, Math.max(1, Math.min(3, count)));
+      const retStrike = executeNuclearDetonation(state, targetCountryId, retaliationTarget, retCount);
+      state.defconLevel = 1;
+      attacker.defconLevel = 1;
+      targetCountry.defconLevel = 1;
+
+      pushNotification(state, {
+        title: `MAD RETALIATION: ${targetCountry.name} Strikes ${retaliationTarget.name}!`,
+        body: `DEFCON 1! ${targetCountry.name} retaliated with ${retCount} nuclear warhead(s) on ${retaliationTarget.name} (${retStrike.casualties.toLocaleString()} casualties)!`,
+        severity: 'danger',
+        locationId: retaliationTarget.id,
+        countryId: attackerId,
+      });
+    }
+  }
+
+  return {
+    ok: true,
+    message: `Launched ${count} nuclear warhead(s) at ${targetLoc.name}!`,
+    soundHint: 'war',
+  };
 }
 
 function isSameLandmass(state: GameState, startId: string, targetId: string): boolean {
@@ -1711,16 +1999,25 @@ function tickSiegesDaily(state: GameState): void {
     }
     siege.artilleryBonus = Math.min(5, Math.floor(artStrength / 300));
 
-    // Check coastal blockade
-    siege.blockaded =
-      loc.isCoastal &&
-      Object.values(state.navies).some(
-        (n) =>
-          (n.ownerId === siege.besiegerCountryId ||
-            areWarAllies(state, n.ownerId, siege.besiegerCountryId)) &&
-          loc.seaAdjacentIds.includes(n.locationId) &&
-          getNavyShipCount(n) > 0,
-      );
+    // Check coastal blockade & modern Carrier/Destroyer coastal air-wing bombardment
+    let navalBombardBonus = 0;
+    const blockadingNavies = loc.isCoastal
+      ? Object.values(state.navies).filter(
+          (n) =>
+            (n.ownerId === siege.besiegerCountryId ||
+              areWarAllies(state, n.ownerId, siege.besiegerCountryId)) &&
+            loc.seaAdjacentIds.includes(n.locationId) &&
+            getNavyShipCount(n) > 0,
+        )
+      : [];
+    siege.blockaded = blockadingNavies.length > 0;
+    for (const n of blockadingNavies) {
+      for (const g of n.ships) {
+        if (g.type === 'carrier') navalBombardBonus += g.count * 2;
+        else if (g.type === 'destroyer') navalBombardBonus += g.count;
+      }
+    }
+    siege.artilleryBonus = Math.min(8, siege.artilleryBonus + Math.min(4, navalBombardBonus));
 
     // Unfortified locations occupy in ~10 days
     if (siege.fortLevel <= 0) {
@@ -2146,8 +2443,14 @@ export function tickMilitaryMonthly(state: GameState): void {
     recomputeArmyStats(army);
   }
 
-  // 3. Navy monthly hull repair in owned ports or coastal seas
+  // 3. Navy monthly hull repair in owned ports or coastal seas + refresh carrierCount
+  const carriersByCountry: Record<string, number> = {};
   for (const navy of Object.values(state.navies)) {
+    for (const g of navy.ships) {
+      if (g.type === 'carrier') {
+        carriersByCountry[navy.ownerId] = (carriersByCountry[navy.ownerId] ?? 0) + g.count;
+      }
+    }
     const loc = state.locations[navy.locationId];
     const nearFriendlyPort =
       loc &&
@@ -2157,6 +2460,27 @@ export function tickMilitaryMonthly(state: GameState): void {
       for (const g of navy.ships) {
         g.hull = Math.min(100, g.hull + 8);
       }
+    }
+  }
+  for (const country of Object.values(state.countries)) {
+    country.carrierCount = carriersByCountry[country.id] ?? 0;
+  }
+
+  // 4. Prune old nuke strike VFX events (>45 days) & gently relax DEFCON during peace
+  if (state.nukeStrikes && state.nukeStrikes.length > 0) {
+    state.nukeStrikes = state.nukeStrikes.filter((s) => state.dayCount - s.dayCount <= 45);
+  }
+  if (state.defconLevel && state.defconLevel < 5) {
+    const anyRecentStrike = (state.nukeStrikes ?? []).some((s) => state.dayCount - s.dayCount <= 30);
+    const anyNuclearWar = Object.values(state.wars).some(
+      (w) =>
+        w.attackers.some((id) => (state.countries[id]?.nuclearStockpile ?? 0) > 0) ||
+        w.defenders.some((id) => (state.countries[id]?.nuclearStockpile ?? 0) > 0),
+    );
+    if (!anyRecentStrike && !anyNuclearWar) {
+      state.defconLevel = Math.min(5, state.defconLevel + 1) as DefconLevel;
+    } else if (!anyRecentStrike && anyNuclearWar && state.defconLevel < 3) {
+      state.defconLevel = Math.min(3, state.defconLevel + 1) as DefconLevel;
     }
   }
 }
@@ -2187,6 +2511,10 @@ export function handleMilitaryCommand(
       return orderMoveNavy(state, countryId, cmd.navyId, cmd.targetLocationId);
     case 'SET_NAVY_MISSION':
       return setNavyMission(state, countryId, cmd.navyId, cmd.mission);
+    case 'BUILD_NUCLEAR_WARHEAD':
+      return buildNuclearWarhead(state, countryId);
+    case 'LAUNCH_NUKE':
+      return launchNuke(state, countryId, cmd.targetLocationId, cmd.warheadCount ?? 1);
     default:
       return null;
   }

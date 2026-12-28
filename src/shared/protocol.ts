@@ -12,6 +12,7 @@ import type {
   CasusBelliType,
   CelestialBody,
   Country,
+  DefconLevel,
   EstateId,
   GameDate,
   GameState,
@@ -22,6 +23,7 @@ import type {
   Navy,
   NavalMission,
   NotificationItem,
+  NukeStrikeEvent,
   PeaceTreatyProposal,
   Province,
   RebelFaction,
@@ -123,6 +125,9 @@ export type SimCommand =
   | { type: 'SPLIT_ARMY'; armyId: string }
   | { type: 'MOVE_NAVY'; navyId: string; targetLocationId: string }
   | { type: 'SET_NAVY_MISSION'; navyId: string; mission: NavalMission }
+  // Nuclear Arsenal & Strategic Deterrence
+  | { type: 'BUILD_NUCLEAR_WARHEAD' }
+  | { type: 'LAUNCH_NUKE'; targetLocationId: string; warheadCount?: number }
   // Diplomacy, Espionage, Subjects, Rebels & Wars
   | { type: 'DIPLOMACY_ACTION'; targetCountryId: string; action: DiplomacyActionType }
   | { type: 'FABRICATE_CB'; targetCountryId: string; cbType?: CasusBelliType; warGoalLocationId?: string }
@@ -187,6 +192,9 @@ export interface RenderLocationState {
   colonizationProgress?: number;
   colonizerCountryId?: string | null;
   institutionPct?: number;
+  radiationLevel?: number;
+  hasLaunchpad?: boolean;
+  landmarkName?: string;
 }
 
 export interface RenderArmyState {
@@ -258,11 +266,15 @@ export interface RenderFrameState {
   tradeArcs: RenderTradeArc[];
   countryColors: Record<string, string>;
   countryNames: Record<string, string>;
-  // Space & Global overlays
+  // Nuclear, Space & Global overlays
+  defconLevel?: DefconLevel;
+  nukeStrikes?: NukeStrikeEvent[];
   spaceBodies?: Record<string, CelestialBody>;
   spaceFleets?: Record<string, SpaceFleet>;
   spaceBattles?: SpaceBattle[];
   earthUnificationPct?: number;
+  solarSystemUnlocked?: boolean;
+  interstellarUnlocked?: boolean;
   spaceUnlocked?: boolean;
   singularity?: SingularityState;
   greatPowerRanks?: GreatPowerRank[];
@@ -299,12 +311,16 @@ export interface SimSnapshot {
   wars: Record<string, War>;
   rebelFactions?: RebelFaction[];
   greatPowerRanks?: GreatPowerRank[];
+  defconLevel?: DefconLevel;
+  nukeStrikes?: NukeStrikeEvent[];
 
-  // Space & Singularity Endgame
+  // 2-Tier Space & Singularity Endgame
   spaceBodies?: Record<string, CelestialBody>;
   spaceFleets?: Record<string, SpaceFleet>;
   spaceBattles?: SpaceBattle[];
   earthUnificationPct?: number;
+  solarSystemUnlocked?: boolean;
+  interstellarUnlocked?: boolean;
   spaceUnlocked?: boolean;
   singularity?: SingularityState;
 

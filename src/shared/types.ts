@@ -346,12 +346,18 @@ export interface Location {
   foodProduction: number;
   foodConsumption: number;
 
-  // Defense, Infrastructure & Maritime
+  // Defense, Infrastructure, Maritime & Modern Strategic Sites
   fortLevel: number;       // 0..4
   garrison: number;
   maxGarrison: number;
   roadLevel: number;       // 0..3 (0=none, 1=dirt, 2=gravel, 3=paved)
   maritimePresence: number; // 0..100
+  radiationLevel?: number; // 0..100 (nuclear fallout)
+  hasLaunchpad?: boolean;
+  landmarkName?: string;   // e.g. "Starbase (Mechazilla)"
+  stateOrRegionLabel?: string; // e.g. "TEXAS", "CALIFORNIA", "SCOTLAND"
+  isMajorCity?: boolean;
+  countryShortLabel?: string;
 
   // Disease & Institutions
   diseaseIntensity: number; // 0..100 (e.g. Black Death)
@@ -668,6 +674,24 @@ export interface Country {
   spaceEnergy?: number;
   spaceCompute?: number;
   spaceMinerals?: number;
+
+  // Nuclear Arsenal & Modern Power Projection
+  nuclearStockpile?: number;  // Ready nuclear warheads
+  nuclearReadiness?: boolean; // Launch-capable triad/ICBM unlocked
+  defconLevel?: DefconLevel;  // 5 = peacetime .. 1 = nuclear war
+  carrierCount?: number;      // Cached active aircraft carriers
+}
+
+export type DefconLevel = 1 | 2 | 3 | 4 | 5;
+
+export interface NukeStrikeEvent {
+  id: string;
+  attackerId: string;
+  targetLocationId: string;
+  x: number;
+  z: number;
+  dayCount: number;
+  casualties: number;
 }
 
 export interface SubjectState {
@@ -736,7 +760,14 @@ export interface Army {
   siegingLocationId: string | null;
 }
 
-export type ShipType = 'heavy' | 'light' | 'galley' | 'transport';
+export type ShipType =
+  | 'heavy'
+  | 'light'
+  | 'galley'
+  | 'transport'
+  | 'carrier'
+  | 'submarine'
+  | 'destroyer';
 export type NavalMission = 'idle' | 'patrol_maritime' | 'blockade' | 'transport';
 
 export interface ShipGroup {
@@ -1066,6 +1097,11 @@ export interface LocationStatic {
   naturalHarbor: number;
   rgoGoodId: string;
   isColonizable?: boolean;
+  hasLaunchpad?: boolean;
+  landmarkName?: string;
+  stateOrRegionLabel?: string;
+  isMajorCity?: boolean;
+  countryShortLabel?: string;
 }
 
 export interface WorldStaticData {
@@ -1114,13 +1150,17 @@ export interface GameState {
   wars: Record<string, War>;
   rebelFactions?: RebelFaction[];
   greatPowerRanks?: GreatPowerRank[];
+  defconLevel?: DefconLevel;
+  nukeStrikes?: NukeStrikeEvent[];
 
-  // Solaris / Space Conquest & Singularity Layer
+  // 2-Tier Solaris / Space Conquest & Singularity Layer
   spaceBodies?: Record<string, CelestialBody>;
   spaceFleets?: Record<string, SpaceFleet>;
   spaceBattles?: SpaceBattle[];
   earthUnificationPct?: number;
-  spaceUnlocked?: boolean;
+  solarSystemUnlocked?: boolean;   // Tier 1: Real Sol system (already unlocked in 2026 via reusable_rockets)
+  interstellarUnlocked?: boolean;  // Tier 2: Nearby fictional star systems (fusion_drives / dominance)
+  spaceUnlocked?: boolean;         // Back-compat alias: solarSystemUnlocked || interstellarUnlocked
   singularity?: SingularityState;
 
   ios: Record<string, InternationalOrganization>;
@@ -1174,6 +1214,10 @@ export interface CelestialBody {
   id: string;
   name: string;
   systemId: string;
+  systemName?: string;         // e.g. "Sol System", "Proxima Reach", "Vega Expanse"
+  parentBodyId?: string;       // e.g. "sol_earth" for Luna, "sol_jupiter" for Europa
+  isRealSolarSystem?: boolean; // true for real Sol planets/moons/belt, false for fictional nearby systems
+  orbitAngle?: number;         // Initial orbital phase in radians
   type: CelestialBodyType;
   position: [number, number];
   orbitRadius: number;

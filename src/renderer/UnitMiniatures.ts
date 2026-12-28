@@ -1,6 +1,7 @@
 // ============================================================================
-// UnitMiniatures — Adorable 3D Chibi Armies, Wooden Toy Ships, Combat VFX,
-// Siege VFX (Mini-Trebuchet + Progress Pie) & Animated Dotted Move Preview
+// UnitMiniatures — Sleek Paradox-Style Military Unit Counters, Flat-Top
+// Aircraft Carriers & Modern Warships, Chibi Armies, Wooden Toy Ships,
+// Combat/Siege VFX, Animated 3D Nuclear Mushroom Clouds & Move Preview Arrows!
 // ============================================================================
 
 import * as THREE from 'three';
@@ -10,8 +11,9 @@ import type {
   RenderFrameState,
   RenderNavyState,
   RenderSiegeState,
+  SimSnapshot,
 } from '../shared/protocol';
-import type { WorldStaticData } from '../shared/types';
+import type { NukeStrikeEvent, UnitType, WorldStaticData } from '../shared/types';
 import {
   createCuteToonMaterial,
   drawRoundedRect,
@@ -19,6 +21,8 @@ import {
   getChibiFaceTexture,
   getLandTopY,
 } from './ToonMaterials';
+
+type NavalHullStyle = 'sail' | 'destroyer' | 'carrier';
 
 interface ArmyActor {
   id: string;
@@ -39,6 +43,7 @@ interface ArmyActor {
 
 interface NavyActor {
   id: string;
+  hullStyle: NavalHullStyle;
   root: THREE.Group;
   hullPivot: THREE.Group;
   selectionRing: THREE.Mesh;
@@ -76,6 +81,17 @@ interface SiegeVfxActor {
   lastProgressKey: string;
 }
 
+interface NukeCloudActor {
+  id: string;
+  root: THREE.Group;
+  stem: THREE.Mesh;
+  capGroup: THREE.Group;
+  flashSphere: THREE.Mesh;
+  shockwave: THREE.Mesh;
+  age: number;
+  maxAge: number;
+}
+
 interface DustPuff {
   mesh: THREE.Mesh;
   vx: number;
@@ -95,13 +111,18 @@ export class UnitMiniatures {
   private readonly battles = new Map<string, BattleVfxActor>();
   private readonly sieges = new Map<string, SiegeVfxActor>();
 
+  // Nuclear Mushroom Cloud VFX registry
+  private readonly nukeGroup = new THREE.Group();
+  private readonly nukeClouds: NukeCloudActor[] = [];
+  private readonly seenNukeIds = new Set<string>();
+
   private selectedArmyId: string | null = null;
   private selectedNavyId: string | null = null;
 
-  // Cartoon dust puffs spawned when chibi armies hop along paths
+  // Cartoon dust puffs spawned when armies move
   private readonly dustGroup = new THREE.Group();
   private readonly dustPuffs: DustPuff[] = [];
-  private readonly dustGeo = new THREE.IcosahedronGeometry(0.16, 0);
+  private readonly dustGeo = new THREE.IcosahedronGeometry(0.14, 0);
   private readonly dustMat = new THREE.MeshBasicMaterial({
     color: '#fff6e3',
     transparent: true,
@@ -116,21 +137,25 @@ export class UnitMiniatures {
   private arrowTargetRing: THREE.Mesh | null = null;
   private arrowCurve: THREE.QuadraticBezierCurve3 | null = null;
 
-  // Shared geometries & materials for chibi toys
-  private readonly headGeo = new THREE.SphereGeometry(0.32, 12, 10);
-  private readonly torsoGeo = new THREE.CapsuleGeometry(0.22, 0.24, 5, 10);
-  private readonly helmetGeo = new THREE.SphereGeometry(0.34, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
-  private readonly strawHatGeo = new THREE.ConeGeometry(0.45, 0.22, 10);
-  private readonly plumeGeo = new THREE.SphereGeometry(0.12, 8, 6);
-  private readonly shieldGeo = new THREE.CylinderGeometry(0.24, 0.2, 0.07, 10);
-  private readonly capeGeo = new THREE.BoxGeometry(0.32, 0.36, 0.06);
-  private readonly poleGeo = new THREE.CylinderGeometry(0.024, 0.024, 1.35, 6);
-  private readonly bannerGeo = new THREE.PlaneGeometry(0.46, 0.28);
-  private readonly selectRingGeo = new THREE.RingGeometry(0.48, 0.68, 24);
-  private readonly colliderGeo = new THREE.CylinderGeometry(0.65, 0.65, 1.5, 8);
+  // Shared geometries & materials for sleek chibi/tactical units
+  private readonly headGeo = new THREE.SphereGeometry(0.24, 10, 8);
+  private readonly torsoGeo = new THREE.CapsuleGeometry(0.18, 0.22, 5, 10);
+  private readonly helmetGeo = new THREE.SphereGeometry(0.26, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  private readonly strawHatGeo = new THREE.ConeGeometry(0.36, 0.18, 10);
+  private readonly plumeGeo = new THREE.SphereGeometry(0.09, 8, 6);
+  private readonly shieldGeo = new THREE.CylinderGeometry(0.2, 0.17, 0.06, 10);
+  private readonly capeGeo = new THREE.BoxGeometry(0.26, 0.3, 0.05);
+  private readonly poleGeo = new THREE.CylinderGeometry(0.02, 0.02, 1.15, 6);
+  private readonly bannerGeo = new THREE.PlaneGeometry(0.38, 0.22);
+  private readonly selectRingGeo = new THREE.RingGeometry(0.45, 0.64, 24);
+  private readonly colliderGeo = new THREE.CylinderGeometry(0.7, 0.7, 1.5, 8);
 
   private readonly faceMat: THREE.MeshToonMaterial;
   private readonly steelMat = createCuteToonMaterial('#d9e1e8');
+  private readonly navalGreyMat = createCuteToonMaterial('#6b7888');
+  private readonly carrierDeckMat = createCuteToonMaterial('#3d4652');
+  private readonly deckStripeMat = new THREE.MeshBasicMaterial({ color: '#f5f7fa' });
+  private readonly jetMat = createCuteToonMaterial('#dce6f2');
   private readonly strawMat = createCuteToonMaterial('#ebd07c');
   private readonly woodMat = createCuteToonMaterial('#8a5a36');
   private readonly sailCreamMat = createCuteToonMaterial('#fff7e6', { side: THREE.DoubleSide });
@@ -149,17 +174,17 @@ export class UnitMiniatures {
   });
 
   // Ship & VFX shared geometries
-  private readonly hullGeo = new THREE.BoxGeometry(0.62, 0.28, 1.12);
-  private readonly bowGeo = new THREE.ConeGeometry(0.34, 0.45, 4);
-  private readonly mastGeo = new THREE.CylinderGeometry(0.032, 0.04, 1.15, 6);
-  private readonly sailGeo = new THREE.SphereGeometry(0.46, 10, 8, 0, Math.PI, 0.35, Math.PI * 0.58);
-  private readonly battlePuffGeo = new THREE.IcosahedronGeometry(0.45, 1);
+  private readonly hullGeo = new THREE.BoxGeometry(0.56, 0.24, 1.04);
+  private readonly bowGeo = new THREE.ConeGeometry(0.3, 0.42, 4);
+  private readonly mastGeo = new THREE.CylinderGeometry(0.03, 0.038, 1.05, 6);
+  private readonly sailGeo = new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI, 0.35, Math.PI * 0.58);
+  private readonly battlePuffGeo = new THREE.IcosahedronGeometry(0.42, 1);
   private readonly battlePuffMat = createCuteToonMaterial('#fff6e5', { transparent: true, opacity: 0.92 });
-  private readonly swordBladeGeo = new THREE.BoxGeometry(0.1, 0.92, 0.04);
-  private readonly swordGuardGeo = new THREE.BoxGeometry(0.32, 0.08, 0.08);
-  private readonly sparkGeo = new THREE.OctahedronGeometry(0.14, 0);
+  private readonly swordBladeGeo = new THREE.BoxGeometry(0.09, 0.85, 0.04);
+  private readonly swordGuardGeo = new THREE.BoxGeometry(0.28, 0.07, 0.07);
+  private readonly sparkGeo = new THREE.OctahedronGeometry(0.13, 0);
   private readonly sparkMat = new THREE.MeshBasicMaterial({ color: '#ffdd47' });
-  private readonly smokeGeo = new THREE.IcosahedronGeometry(0.2, 0);
+  private readonly smokeGeo = new THREE.IcosahedronGeometry(0.18, 0);
   private readonly smokeMat = new THREE.MeshBasicMaterial({
     color: '#e8e2d8',
     transparent: true,
@@ -167,15 +192,22 @@ export class UnitMiniatures {
     depthWrite: false,
   });
 
+  // Nuclear Mushroom Cloud shared geometries
+  private readonly nukeStemGeo = new THREE.CylinderGeometry(0.42, 0.78, 3.2, 12);
+  private readonly nukeCapGeo = new THREE.SphereGeometry(1.45, 14, 10);
+  private readonly nukeShockGeo = new THREE.RingGeometry(0.6, 1.25, 32);
+
   constructor(scene: THREE.Scene) {
     this.group.name = 'UnitMiniatures';
     this.faceMat = createCuteToonMaterial('#ffffff', { map: getChibiFaceTexture() });
     this.selectRingGeo.rotateX(-Math.PI / 2);
     this.shieldGeo.rotateX(Math.PI / 2);
-    this.bannerGeo.translate(0.23, 0, 0);
+    this.bannerGeo.translate(0.19, 0, 0);
     this.bowGeo.rotateX(Math.PI / 2);
+    this.nukeStemGeo.translate(0, 1.6, 0);
+    this.nukeShockGeo.rotateX(-Math.PI / 2);
 
-    this.group.add(this.dustGroup, this.arrowGroup);
+    this.group.add(this.dustGroup, this.arrowGroup, this.nukeGroup);
     scene.add(this.group);
   }
 
@@ -198,13 +230,14 @@ export class UnitMiniatures {
     }
   }
 
-  public syncFrameState(renderFrame: RenderFrameState): void {
+  public syncFrameState(renderFrame: RenderFrameState, snapshot: SimSnapshot | null = null): void {
     if (!this.worldStatic) return;
 
-    this.syncArmies(renderFrame.armies);
-    this.syncNavies(renderFrame.navies);
+    this.syncArmies(renderFrame.armies, snapshot);
+    this.syncNavies(renderFrame.navies, snapshot, renderFrame.date.year);
     this.syncBattles(renderFrame.battles);
     this.syncSieges(renderFrame.sieges);
+    this.syncNukeStrikes(renderFrame.nukeStrikes ?? snapshot?.nukeStrikes ?? []);
     this.rebuildPickables();
   }
 
@@ -241,12 +274,26 @@ export class UnitMiniatures {
   }
 
   // --------------------------------------------------------------------------
-  // Chibi Knights / Toy-Soldier Armies
+  // Sleeker Paradox-Style Military Armies & Tactical Counters
   // --------------------------------------------------------------------------
-  private syncArmies(list: RenderArmyState[]): void {
-    const activeIds = new Set<string>();
+  private getDominantUnitIcon(army: RenderArmyState, snapshot: SimSnapshot | null): string {
+    if (army.isRaisedLevy) return '🌾';
+    const full = snapshot?.armies[army.id];
+    if (!full || !full.regiments?.length) return '⚔';
+    const counts: Partial<Record<UnitType, number>> = {};
+    for (const r of full.regiments) {
+      counts[r.unitType] = (counts[r.unitType] ?? 0) + r.strength;
+    }
+    if ((counts.mech ?? 0) > 0) return '🤖';
+    if ((counts.aircraft ?? 0) > 0) return '✈';
+    if ((counts.tank ?? 0) > 0) return '🛡';
+    if ((counts.artillery ?? 0) > (counts.infantry ?? 0)) return '💣';
+    if ((counts.cavalry ?? 0) > (counts.infantry ?? 0)) return '🐎';
+    return '⚔';
+  }
 
-    // Offset stacked armies in the same location so they stand side-by-side cleanly
+  private syncArmies(list: RenderArmyState[], snapshot: SimSnapshot | null): void {
+    const activeIds = new Set<string>();
     const stackIndexByLoc = new Map<string, number>();
 
     for (const army of list) {
@@ -258,8 +305,8 @@ export class UnitMiniatures {
       stackIndexByLoc.set(army.locationId, stackIdx + 1);
       if (!locInfo.moving && stackIdx > 0) {
         const a = stackIdx * 2.1;
-        locInfo.pos.x += Math.cos(a) * 0.65;
-        locInfo.pos.z += Math.sin(a) * 0.65;
+        locInfo.pos.x += Math.cos(a) * 0.58;
+        locInfo.pos.z += Math.sin(a) * 0.58;
       }
 
       let actor = this.armies.get(army.id);
@@ -271,13 +318,12 @@ export class UnitMiniatures {
       }
 
       actor.targetPos.copy(locInfo.pos);
-      if (locInfo.moving) {
-        actor.facingYaw = locInfo.yaw;
-      }
+      if (locInfo.moving) actor.facingYaw = locInfo.yaw;
       actor.isMoving = locInfo.moving;
       actor.selectionRing.visible = army.id === this.selectedArmyId;
 
-      this.updateArmyBadge(actor, army);
+      const icon = this.getDominantUnitIcon(army, snapshot);
+      this.updateArmyBadge(actor, army, icon);
     }
 
     for (const [id, actor] of this.armies.entries()) {
@@ -297,79 +343,70 @@ export class UnitMiniatures {
     const nationMat = createCuteToonMaterial(army.color || '#e0584f');
     const bannerMat = createCuteToonMaterial(army.color || '#e0584f', { side: THREE.DoubleSide });
 
-    // Chunky tunic/armor body
     const torso = new THREE.Mesh(this.torsoGeo, nationMat);
-    torso.position.y = 0.36;
+    torso.position.y = 0.3;
     torso.castShadow = true;
     bodyPivot.add(torso);
 
-    // Adorable oversized round chibi head with eyes & rosy cheeks
     const head = new THREE.Mesh(this.headGeo, this.faceMat);
-    head.position.y = 0.82;
-    head.rotation.y = -Math.PI / 2; // Align sphere UV u=0.5 toward +Z facing
+    head.position.y = 0.66;
+    head.rotation.y = -Math.PI / 2;
     head.castShadow = true;
     bodyPivot.add(head);
 
     if (army.isRaisedLevy) {
-      // Cute peasant levy straw hat!
       const hat = new THREE.Mesh(this.strawHatGeo, this.strawMat);
-      hat.position.y = 1.07;
+      hat.position.y = 0.86;
       hat.castShadow = true;
       bodyPivot.add(hat);
     } else {
-      // Shiny rounded knight helmet + bouncy nation-colored plume!
       const helmet = new THREE.Mesh(this.helmetGeo, this.steelMat);
-      helmet.position.y = 0.84;
+      helmet.position.y = 0.68;
       helmet.castShadow = true;
       bodyPivot.add(helmet);
 
       const plume = new THREE.Mesh(this.plumeGeo, nationMat);
-      plume.position.set(0, 1.24, -0.08);
-      plume.scale.set(0.85, 1.15, 1.6);
+      plume.position.set(0, 0.99, -0.06);
+      plume.scale.set(0.8, 1.05, 1.45);
       bodyPivot.add(plume);
     }
 
-    // Round heraldic shield on front-left side
     const shield = new THREE.Mesh(this.shieldGeo, nationMat);
-    shield.position.set(-0.28, 0.42, 0.16);
+    shield.position.set(-0.23, 0.35, 0.13);
     shield.rotation.y = 0.4;
     const shieldBoss = new THREE.Mesh(this.plumeGeo, this.goldMat);
-    shieldBoss.scale.setScalar(0.5);
-    shieldBoss.position.z = 0.04;
+    shieldBoss.scale.setScalar(0.45);
+    shieldBoss.position.z = 0.035;
     shield.add(shieldBoss);
     bodyPivot.add(shield);
 
-    // Cute cape on back
     const cape = new THREE.Mesh(this.capeGeo, nationMat);
-    cape.position.set(0, 0.4, -0.24);
+    cape.position.set(0, 0.34, -0.2);
     cape.rotation.x = 0.25;
     bodyPivot.add(cape);
 
-    // Tall mini-banner pole on right side
     const pole = new THREE.Mesh(this.poleGeo, this.woodMat);
-    pole.position.set(0.3, 0.68, 0.05);
+    pole.position.set(0.24, 0.56, 0.04);
     bodyPivot.add(pole);
 
     const banner = new THREE.Mesh(this.bannerGeo, bannerMat);
-    banner.position.set(0.3, 1.18, 0.05);
+    banner.position.set(0.24, 0.98, 0.04);
     bodyPivot.add(banner);
 
-    // Golden selection halo on the ground
     const selectionRing = new THREE.Mesh(this.selectRingGeo, this.selectRingMat);
     selectionRing.position.y = 0.06;
     selectionRing.visible = army.id === this.selectedArmyId;
     root.add(selectionRing);
 
-    // Invisible generous click cylinder collider for effortless clicking
     const pickCollider = new THREE.Mesh(this.colliderGeo, this.invisibleMat);
-    pickCollider.position.y = 0.75;
+    pickCollider.position.y = 0.7;
     pickCollider.userData = { armyId: army.id, locationId: army.locationId };
     root.add(pickCollider);
 
-    // Floating crispy strength & morale pill sprite
+    // Sleek Paradox-style tactical military counter badge
     const badgeCanvas = document.createElement('canvas');
-    badgeCanvas.width = 192;
-    badgeCanvas.height = 72;
+    badgeCanvas.width = 208;
+    badgeCanvas.height = 64;
     const badgeTex = new THREE.CanvasTexture(badgeCanvas);
     badgeTex.colorSpace = THREE.SRGBColorSpace;
     const badgeSprite = new THREE.Sprite(
@@ -379,8 +416,8 @@ export class UnitMiniatures {
         depthTest: false,
       })
     );
-    badgeSprite.position.set(0, 1.95, 0);
-    badgeSprite.scale.set(2.25, 0.84, 1);
+    badgeSprite.position.set(0, 1.58, 0);
+    badgeSprite.scale.set(2.15, 0.66, 1);
     badgeSprite.renderOrder = 25;
     root.add(badgeSprite);
 
@@ -402,10 +439,10 @@ export class UnitMiniatures {
     };
   }
 
-  private updateArmyBadge(actor: ArmyActor, army: RenderArmyState): void {
+  private updateArmyBadge(actor: ArmyActor, army: RenderArmyState, icon: string): void {
     const strText = formatCompactNumber(army.totalStrength);
     const moraleBucket = Math.round(THREE.MathUtils.clamp(army.moraleRatio, 0, 1) * 20);
-    const key = `${strText}|${moraleBucket}|${army.color}|${army.isRaisedLevy ? 1 : 0}|${army.isRetreating ? 1 : 0}`;
+    const key = `${strText}|${moraleBucket}|${army.color}|${icon}|${army.isRetreating ? 1 : 0}|${army.inBattle ? 1 : 0}`;
     if (key === actor.lastBadgeKey) return;
     actor.lastBadgeKey = key;
     actor.pickCollider.userData.locationId = army.locationId;
@@ -415,58 +452,77 @@ export class UnitMiniatures {
     const h = actor.badgeCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Rounded buttercream storybook pill with cocoa outline
-    drawRoundedRect(ctx, 8, 8, w - 16, h - 16, 18);
-    ctx.fillStyle = '#fff8e8';
+    // Sleek Paradox rectangular counter with crisp dark frame
+    drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 12);
+    ctx.fillStyle = '#fff9ec';
     ctx.fill();
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = '#4a3525';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = army.inBattle ? '#d93829' : '#3d2817';
     ctx.stroke();
 
-    // Nation color emblem dot on left
+    // Left nation-color banner block
+    ctx.save();
+    drawRoundedRect(ctx, 6, 6, 48, h - 12, 9);
     ctx.fillStyle = army.color || '#e0584f';
-    ctx.beginPath();
-    ctx.arc(34, h * 0.47, 15, 0, Math.PI * 2);
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#4a3525';
-    ctx.stroke();
+    ctx.restore();
 
-    // Tiny levy / regular icon indicator inside dot
-    ctx.fillStyle = '#fff9eb';
-    ctx.font = 'bold 17px sans-serif';
+    // Unit-type glyph centered inside left nation block
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 23px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(army.isRaisedLevy ? 'L' : '★', 34, h * 0.48);
+    ctx.fillText(icon, 30, h / 2 + 1);
 
-    // Strength number
-    ctx.fillStyle = army.isRetreating ? '#c4453c' : '#3d2817';
-    ctx.font = '900 26px "Fredoka", "Nunito", sans-serif';
+    // Crisp strength text
+    ctx.fillStyle = army.isRetreating ? '#c4453c' : '#2e1d10';
+    ctx.font = '900 25px "Fredoka", "Nunito", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(strText, 58, h * 0.42);
+    ctx.fillText(strText, 64, h * 0.42);
 
-    // Morale bar along bottom of pill
-    const barX = 58;
-    const barY = h - 22;
-    const barW = w - 76;
-    const barH = 8;
-    drawRoundedRect(ctx, barX, barY, barW, barH, 4);
+    // Sleek morale bar along lower strip
+    const barX = 64;
+    const barY = h - 18;
+    const barW = w - 78;
+    const barH = 7;
+    drawRoundedRect(ctx, barX, barY, barW, barH, 3);
     ctx.fillStyle = '#dfd0b4';
     ctx.fill();
 
     const ratio = THREE.MathUtils.clamp(army.moraleRatio, 0, 1);
-    drawRoundedRect(ctx, barX, barY, Math.max(4, barW * ratio), barH, 4);
-    ctx.fillStyle = ratio > 0.55 ? '#58bd6e' : ratio > 0.25 ? '#e8b343' : '#de524c';
+    drawRoundedRect(ctx, barX, barY, Math.max(4, barW * ratio), barH, 3);
+    ctx.fillStyle = ratio > 0.55 ? '#48b865' : ratio > 0.25 ? '#e8b343' : '#de4c45';
     ctx.fill();
 
     actor.badgeTex.needsUpdate = true;
   }
 
   // --------------------------------------------------------------------------
-  // Cute Wooden Cog / Caravel Toy Ships
+  // Flat-Top Aircraft Carriers, Modern Warships & Wooden Toy Sailing Ships
   // --------------------------------------------------------------------------
-  private syncNavies(list: RenderNavyState[]): void {
+  private detectNavalHullStyle(
+    navy: RenderNavyState,
+    snapshot: SimSnapshot | null,
+    year: number
+  ): { style: NavalHullStyle; carriers: number } {
+    const full = snapshot?.navies[navy.id];
+    let carriers = 0;
+    let modernShips = 0;
+    if (full?.ships) {
+      for (const grp of full.ships) {
+        if (grp.type === 'carrier' && grp.count > 0) carriers += grp.count;
+        if ((grp.type === 'destroyer' || grp.type === 'submarine') && grp.count > 0) {
+          modernShips += grp.count;
+        }
+      }
+    }
+    if (carriers > 0) return { style: 'carrier', carriers };
+    if (modernShips > 0 || year >= 1914) return { style: 'destroyer', carriers: 0 };
+    return { style: 'sail', carriers: 0 };
+  }
+
+  private syncNavies(list: RenderNavyState[], snapshot: SimSnapshot | null, year: number): void {
     const activeIds = new Set<string>();
 
     for (const navy of list) {
@@ -474,22 +530,30 @@ export class UnitMiniatures {
       const locInfo = this.getInterpolatedPos(navy.locationId, navy.nextLocationId, navy.moveProgress, true);
       if (!locInfo) continue;
 
+      const { style, carriers } = this.detectNavalHullStyle(navy, snapshot, year);
       let actor = this.navies.get(navy.id);
+
+      // Rebuild miniature if fleet upgrades from wooden cog -> destroyer -> Aircraft Carrier!
+      if (actor && actor.hullStyle !== style) {
+        this.group.remove(actor.root);
+        this.disposeNavyActor(actor);
+        this.navies.delete(navy.id);
+        actor = undefined;
+      }
+
       if (!actor) {
-        actor = this.createToyShipActor(navy);
+        actor = this.createNavalActor(navy, style);
         actor.root.position.copy(locInfo.pos);
         this.navies.set(navy.id, actor);
         this.group.add(actor.root);
       }
 
       actor.targetPos.copy(locInfo.pos);
-      if (locInfo.moving) {
-        actor.facingYaw = locInfo.yaw;
-      }
+      if (locInfo.moving) actor.facingYaw = locInfo.yaw;
       actor.isMoving = locInfo.moving;
       actor.selectionRing.visible = navy.id === this.selectedNavyId;
 
-      this.updateNavyBadge(actor, navy);
+      this.updateNavyBadge(actor, navy, carriers, style);
     }
 
     for (const [id, actor] of this.navies.entries()) {
@@ -501,72 +565,119 @@ export class UnitMiniatures {
     }
   }
 
-  private createToyShipActor(navy: RenderNavyState): NavyActor {
+  private createNavalActor(navy: RenderNavyState, style: NavalHullStyle): NavyActor {
     const root = new THREE.Group();
     const hullPivot = new THREE.Group();
     root.add(hullPivot);
 
     const nationMat = createCuteToonMaterial(navy.color || '#3e85c4', { side: THREE.DoubleSide });
 
-    // Rounded walnut hull + prow + raised stern castle
-    const hull = new THREE.Mesh(this.hullGeo, this.woodMat);
-    hull.position.y = 0.16;
-    hull.castShadow = true;
-    hullPivot.add(hull);
+    if (style === 'carrier') {
+      // Unmistakable Sleek Flat-Top Aircraft Carrier Miniature!
+      const lowerHull = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.24, 1.85), this.navalGreyMat);
+      lowerHull.position.y = 0.14;
+      lowerHull.castShadow = true;
 
-    const bow = new THREE.Mesh(this.bowGeo, this.woodMat);
-    bow.position.set(0, 0.16, 0.72);
-    bow.rotation.z = Math.PI / 4;
-    hullPivot.add(bow);
+      // Angled flat-top flight deck
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 2.08), this.carrierDeckMat);
+      deck.position.y = 0.3;
+      deck.castShadow = true;
 
-    const stern = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.22, 0.34), this.woodMat);
-    stern.position.set(0, 0.34, -0.36);
-    hullPivot.add(stern);
+      // White runway centerline & angled landing stripes
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.02, 1.85), this.deckStripeMat);
+      stripe.position.set(-0.08, 0.35, 0);
+      const angledStripe = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 1.15), this.deckStripeMat);
+      angledStripe.position.set(-0.18, 0.35, -0.1);
+      angledStripe.rotation.y = 0.22;
 
-    // Central wooden mast
-    const mast = new THREE.Mesh(this.mastGeo, this.woodMat);
-    mast.position.set(0, 0.72, 0.05);
-    hullPivot.add(mast);
+      // Starboard Island superstructure + radar mast + nation flag
+      const island = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.36, 0.44), this.navalGreyMat);
+      island.position.set(0.32, 0.5, -0.18);
+      const radar = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.32, 6), this.steelMat);
+      radar.position.set(0.32, 0.8, -0.18);
+      const flag = new THREE.Mesh(this.bannerGeo, nationMat);
+      flag.position.set(0.32, 0.88, -0.18);
+      flag.scale.set(0.7, 0.65, 1);
 
-    // Puffy billowed cream sail!
-    const sail = new THREE.Mesh(this.sailGeo, this.sailCreamMat);
-    sail.position.set(0, 0.76, 0.14);
-    sail.scale.set(1.05, 1.0, 0.55);
-    sail.castShadow = true;
-    hullPivot.add(sail);
+      // 3 adorable tiny parked delta-wing fighter jets on deck!
+      const jetGeo = new THREE.ConeGeometry(0.11, 0.28, 3);
+      jetGeo.rotateX(Math.PI / 2);
+      for (let j = 0; j < 3; j++) {
+        const jet = new THREE.Mesh(jetGeo, this.jetMat);
+        jet.position.set(0.14, 0.38, 0.52 - j * 0.38);
+        jet.rotation.y = -0.35;
+        hullPivot.add(jet);
+      }
 
-    // Nation-colored sail stripe & top pennant
-    const pennant = new THREE.Mesh(this.bannerGeo, nationMat);
-    pennant.position.set(0, 1.24, 0.05);
-    pennant.scale.set(0.85, 0.72, 1);
-    hullPivot.add(pennant);
+      hullPivot.add(lowerHull, deck, stripe, angledStripe, island, radar, flag);
+    } else if (style === 'destroyer') {
+      // Sleek Modern Steel Naval Cruiser / Destroyer
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.22, 1.48), this.navalGreyMat);
+      hull.position.y = 0.12;
+      hull.castShadow = true;
+      const prow = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.46, 4).rotateX(Math.PI / 2), this.navalGreyMat);
+      prow.position.set(0, 0.13, 0.92);
+      prow.rotation.z = Math.PI / 4;
+      const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.32, 0.42), this.steelMat);
+      bridge.position.set(0, 0.36, 0.05);
+      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.035, 0.42, 6), this.steelMat);
+      mast.position.set(0, 0.68, 0.05);
+      const flag = new THREE.Mesh(this.bannerGeo, nationMat);
+      flag.position.set(0, 0.78, 0.05);
+      flag.scale.set(0.7, 0.62, 1);
+
+      hullPivot.add(hull, prow, bridge, mast, flag);
+    } else {
+      // Classic Cute Wooden Cog / Caravel Toy Ship
+      const hull = new THREE.Mesh(this.hullGeo, this.woodMat);
+      hull.position.y = 0.15;
+      hull.castShadow = true;
+      const bow = new THREE.Mesh(this.bowGeo, this.woodMat);
+      bow.position.set(0, 0.15, 0.68);
+      bow.rotation.z = Math.PI / 4;
+      const stern = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.32), this.woodMat);
+      stern.position.set(0, 0.3, -0.34);
+      const mast = new THREE.Mesh(this.mastGeo, this.woodMat);
+      mast.position.set(0, 0.66, 0.04);
+      const sail = new THREE.Mesh(this.sailGeo, this.sailCreamMat);
+      sail.position.set(0, 0.7, 0.12);
+      sail.scale.set(1.0, 0.95, 0.55);
+      sail.castShadow = true;
+      const pennant = new THREE.Mesh(this.bannerGeo, nationMat);
+      pennant.position.set(0, 1.15, 0.04);
+      pennant.scale.set(0.8, 0.68, 1);
+
+      hullPivot.add(hull, bow, stern, mast, sail, pennant);
+    }
 
     const selectionRing = new THREE.Mesh(this.selectRingGeo, this.selectRingMat);
     selectionRing.position.y = 0.06;
-    selectionRing.scale.setScalar(1.2);
+    selectionRing.scale.setScalar(style === 'carrier' ? 1.55 : 1.15);
     selectionRing.visible = navy.id === this.selectedNavyId;
     root.add(selectionRing);
 
     const pickCollider = new THREE.Mesh(this.colliderGeo, this.invisibleMat);
     pickCollider.position.y = 0.65;
+    pickCollider.scale.setScalar(style === 'carrier' ? 1.35 : 1.0);
     pickCollider.userData = { navyId: navy.id, locationId: navy.locationId };
     root.add(pickCollider);
 
     const badgeCanvas = document.createElement('canvas');
-    badgeCanvas.width = 160;
-    badgeCanvas.height = 60;
+    badgeCanvas.width = 176;
+    badgeCanvas.height = 56;
     const badgeTex = new THREE.CanvasTexture(badgeCanvas);
     badgeTex.colorSpace = THREE.SRGBColorSpace;
     const badgeSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: badgeTex, transparent: true, depthTest: false })
     );
-    badgeSprite.position.set(0, 1.82, 0);
-    badgeSprite.scale.set(1.9, 0.72, 1);
+    badgeSprite.position.set(0, style === 'carrier' ? 1.55 : 1.62, 0);
+    badgeSprite.scale.set(1.95, 0.62, 1);
     badgeSprite.renderOrder = 25;
     root.add(badgeSprite);
 
     return {
       id: navy.id,
+      hullStyle: style,
       root,
       hullPivot,
       selectionRing,
@@ -582,8 +693,13 @@ export class UnitMiniatures {
     };
   }
 
-  private updateNavyBadge(actor: NavyActor, navy: RenderNavyState): void {
-    const key = `${navy.shipCount}|${navy.color}|${navy.mission}`;
+  private updateNavyBadge(
+    actor: NavyActor,
+    navy: RenderNavyState,
+    carriers: number,
+    style: NavalHullStyle
+  ): void {
+    const key = `${navy.shipCount}|${carriers}|${style}|${navy.color}|${navy.mission}`;
     if (key === actor.lastBadgeKey) return;
     actor.lastBadgeKey = key;
     actor.pickCollider.userData.locationId = navy.locationId;
@@ -593,29 +709,123 @@ export class UnitMiniatures {
     const h = actor.badgeCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    drawRoundedRect(ctx, 6, 6, w - 12, h - 12, 16);
-    ctx.fillStyle = '#effaff';
+    drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 12);
+    ctx.fillStyle = style === 'carrier' ? '#1c2b3d' : '#effaff';
     ctx.fill();
-    ctx.lineWidth = 4.5;
-    ctx.strokeStyle = '#2d4e66';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = style === 'carrier' ? '#7ec8f2' : '#2d4e66';
     ctx.stroke();
 
+    drawRoundedRect(ctx, 6, 6, 40, h - 12, 8);
     ctx.fillStyle = navy.color || '#3e85c4';
-    ctx.beginPath();
-    ctx.arc(30, h / 2, 13, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = '#243c4f';
-    ctx.font = '900 24px "Fredoka", sans-serif';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 21px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(style === 'carrier' ? '✈' : '⚓', 26, h / 2 + 1);
+
+    ctx.fillStyle = style === 'carrier' ? '#fff7e0' : '#243c4f';
+    ctx.font = '900 22px "Fredoka", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(`⚓ ${navy.shipCount}`, 52, h / 2 + 1);
+    const label = carriers > 0 ? `CV×${carriers} (${navy.shipCount})` : `${navy.shipCount}`;
+    ctx.fillText(label, 54, h / 2 + 1);
 
     actor.badgeTex.needsUpdate = true;
   }
 
   // --------------------------------------------------------------------------
-  // Cute Combat VFX (Tumbling Cartoon Cloud-Puff + Crossed Swords + Spark Pops)
+  // Animated 3D Nuclear Mushroom Cloud + Ground Shockwave VFX!
+  // --------------------------------------------------------------------------
+  private syncNukeStrikes(strikes: NukeStrikeEvent[]): void {
+    for (const strike of strikes) {
+      if (this.seenNukeIds.has(strike.id)) continue;
+      this.seenNukeIds.add(strike.id);
+      this.spawnNuclearMushroomCloud(strike);
+    }
+  }
+
+  private spawnNuclearMushroomCloud(strike: NukeStrikeEvent): void {
+    const loc = this.worldStatic?.locations[strike.targetLocationId];
+    const x = loc ? loc.centroid[0] : strike.x;
+    const z = loc ? loc.centroid[1] : strike.z;
+    const y = loc ? getLandTopY(loc) : 0.6;
+
+    const root = new THREE.Group();
+    root.position.set(x, y, z);
+
+    // Incandescent flash core
+    const flashMat = new THREE.MeshBasicMaterial({
+      color: '#fff8c9',
+      transparent: true,
+      opacity: 1,
+      depthWrite: false,
+    });
+    const flashSphere = new THREE.Mesh(new THREE.SphereGeometry(1.4, 14, 10), flashMat);
+    flashSphere.position.y = 0.8;
+    root.add(flashSphere);
+
+    // Glowing fiery stem column
+    const stemMat = createCuteToonMaterial('#ff943b', {
+      emissive: new THREE.Color('#ff5514'),
+      emissiveIntensity: 0.7,
+      transparent: true,
+      opacity: 0.95,
+    });
+    const stem = new THREE.Mesh(this.nukeStemGeo, stemMat);
+    root.add(stem);
+
+    // Billowing multi-lobe mushroom cap
+    const capGroup = new THREE.Group();
+    capGroup.position.y = 3.2;
+    const capMat = createCuteToonMaterial('#ffbd59', {
+      emissive: new THREE.Color('#e64d19'),
+      emissiveIntensity: 0.6,
+      transparent: true,
+      opacity: 0.96,
+    });
+    const mainCap = new THREE.Mesh(this.nukeCapGeo, capMat);
+    mainCap.scale.set(1.25, 0.72, 1.25);
+    capGroup.add(mainCap);
+
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const lobe = new THREE.Mesh(this.nukeCapGeo, capMat);
+      lobe.scale.setScalar(0.56);
+      lobe.position.set(Math.cos(a) * 1.25, -0.25, Math.sin(a) * 1.25);
+      capGroup.add(lobe);
+    }
+    root.add(capGroup);
+
+    // Expanding ground shockwave ring
+    const shockMat = new THREE.MeshBasicMaterial({
+      color: '#ffe89c',
+      transparent: true,
+      opacity: 0.92,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const shockwave = new THREE.Mesh(this.nukeShockGeo, shockMat);
+    shockwave.position.y = 0.18;
+    root.add(shockwave);
+
+    this.nukeGroup.add(root);
+    this.nukeClouds.push({
+      id: strike.id,
+      root,
+      stem,
+      capGroup,
+      flashSphere,
+      shockwave,
+      age: 0,
+      maxAge: 14,
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Cute Combat & Siege VFX
   // --------------------------------------------------------------------------
   private syncBattles(list: RenderBattleState[]): void {
     const activeIds = new Set<string>();
@@ -650,7 +860,6 @@ export class UnitMiniatures {
   private createBattleVfx(battle: RenderBattleState): BattleVfxActor {
     const root = new THREE.Group();
 
-    // 1. Tumbling puffy cartoon fight-cloud cluster
     const clouds: THREE.Mesh[] = [];
     for (let i = 0; i < 5; i++) {
       const m = new THREE.Mesh(this.battlePuffGeo, this.battlePuffMat);
@@ -658,9 +867,8 @@ export class UnitMiniatures {
       root.add(m);
     }
 
-    // 2. Bobbing crossed swords emblem above the cloud
     const swordsGroup = new THREE.Group();
-    swordsGroup.position.y = 1.4;
+    swordsGroup.position.y = 1.35;
     for (const sign of [-1, 1]) {
       const sword = new THREE.Group();
       const blade = new THREE.Mesh(this.swordBladeGeo, this.steelMat);
@@ -673,7 +881,6 @@ export class UnitMiniatures {
     }
     root.add(swordsGroup);
 
-    // 3. Tiny golden spark pops flying outward
     const sparks: THREE.Mesh[] = [];
     for (let i = 0; i < 6; i++) {
       const s = new THREE.Mesh(this.sparkGeo, this.sparkMat);
@@ -681,7 +888,6 @@ export class UnitMiniatures {
       root.add(s);
     }
 
-    // 4. Floating Battle Strength + Morale Badge
     const badgeCanvas = document.createElement('canvas');
     badgeCanvas.width = 256;
     badgeCanvas.height = 84;
@@ -690,8 +896,8 @@ export class UnitMiniatures {
     const badgeSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: badgeTex, transparent: true, depthTest: false })
     );
-    badgeSprite.position.set(0, 2.55, 0);
-    badgeSprite.scale.set(3.1, 1.02, 1);
+    badgeSprite.position.set(0, 2.35, 0);
+    badgeSprite.scale.set(2.85, 0.94, 1);
     badgeSprite.renderOrder = 30;
     root.add(badgeSprite);
 
@@ -722,14 +928,13 @@ export class UnitMiniatures {
     const h = vfx.badgeCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    drawRoundedRect(ctx, 6, 6, w - 12, h - 12, 18);
+    drawRoundedRect(ctx, 6, 6, w - 12, h - 12, 16);
     ctx.fillStyle = '#fff5e0';
     ctx.fill();
     ctx.lineWidth = 5;
     ctx.strokeStyle = '#99332b';
     ctx.stroke();
 
-    // Attacker (left) vs Defender (right)
     ctx.fillStyle = battle.attackerColor || '#d9534f';
     ctx.fillRect(18, 16, 98, 28);
     ctx.fillStyle = battle.defenderColor || '#428bca';
@@ -746,7 +951,6 @@ export class UnitMiniatures {
     ctx.font = '900 20px sans-serif';
     ctx.fillText('⚔', w / 2, 31);
 
-    // Dual morale bars
     const aRatio = THREE.MathUtils.clamp(battle.attackerMorale / 3.5, 0.05, 1);
     const dRatio = THREE.MathUtils.clamp(battle.defenderMorale / 3.5, 0.05, 1);
     drawRoundedRect(ctx, 18, 52, 98, 12, 5);
@@ -766,9 +970,6 @@ export class UnitMiniatures {
     vfx.badgeTex.needsUpdate = true;
   }
 
-  // --------------------------------------------------------------------------
-  // Cute Siege VFX (Mini Wooden Trebuchet + Smoke Puffs + Circular Progress Pie)
-  // --------------------------------------------------------------------------
   private syncSieges(list: RenderSiegeState[]): void {
     const activeIds = new Set<string>();
 
@@ -785,7 +986,7 @@ export class UnitMiniatures {
         this.group.add(vfx.root);
       }
 
-      vfx.root.position.set(loc.centroid[0] + 0.55, topY, loc.centroid[1] + 0.45);
+      vfx.root.position.set(loc.centroid[0] + 0.52, topY, loc.centroid[1] + 0.42);
       this.updateSiegePie(vfx, siege);
     }
 
@@ -802,7 +1003,6 @@ export class UnitMiniatures {
   private createSiegeVfx(siege: RenderSiegeState): SiegeVfxActor {
     const root = new THREE.Group();
 
-    // Cute miniature wooden trebuchet frame
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.1, 0.34), this.woodMat);
     base.position.y = 0.05;
     const postL = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.48, 0.08), this.woodMat);
@@ -820,7 +1020,6 @@ export class UnitMiniatures {
     armPivot.add(arm, counterweight);
     root.add(armPivot);
 
-    // Rising cartoon smoke puffs
     const smokePuffs: THREE.Mesh[] = [];
     for (let i = 0; i < 4; i++) {
       const p = new THREE.Mesh(this.smokeGeo, this.smokeMat);
@@ -828,7 +1027,6 @@ export class UnitMiniatures {
       root.add(p);
     }
 
-    // Floating circular progress pie
     const pieCanvas = document.createElement('canvas');
     pieCanvas.width = 128;
     pieCanvas.height = 128;
@@ -837,8 +1035,8 @@ export class UnitMiniatures {
     const pieSprite = new THREE.Sprite(
       new THREE.SpriteMaterial({ map: pieTex, transparent: true, depthTest: false })
     );
-    pieSprite.position.set(0, 1.85, 0);
-    pieSprite.scale.set(1.25, 1.25, 1);
+    pieSprite.position.set(0, 1.75, 0);
+    pieSprite.scale.set(1.15, 1.15, 1);
     pieSprite.renderOrder = 28;
     root.add(pieSprite);
 
@@ -866,7 +1064,6 @@ export class UnitMiniatures {
     const r = 46;
     ctx.clearRect(0, 0, 128, 128);
 
-    // Parchment background disc
     ctx.beginPath();
     ctx.arc(cx, cy, r + 5, 0, Math.PI * 2);
     ctx.fillStyle = '#fff6e0';
@@ -875,7 +1072,6 @@ export class UnitMiniatures {
     ctx.strokeStyle = '#4a3525';
     ctx.stroke();
 
-    // Progress pie wedge
     if (pct > 0) {
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -885,7 +1081,6 @@ export class UnitMiniatures {
       ctx.fill();
     }
 
-    // Center cream cap with percentage text
     ctx.beginPath();
     ctx.arc(cx, cy, 26, 0, Math.PI * 2);
     ctx.fillStyle = '#fff9eb';
@@ -988,20 +1183,18 @@ export class UnitMiniatures {
   }
 
   // --------------------------------------------------------------------------
-  // Per-Frame Playful Animations
+  // Per-Frame Animations
   // --------------------------------------------------------------------------
   public update(elapsed: number, dt: number, zoomFraction: number): void {
     if (!this.group.visible) return;
     const smoothPos = Math.min(1, dt * 10);
-    // Slightly boost miniature scale when zoomed out so armies remain 100% readable!
-    const unitScale = THREE.MathUtils.lerp(0.95, 1.55, zoomFraction);
+    // Sleek Paradox-proportioned unit scaling (never oversized bobbleheads!)
+    const unitScale = THREE.MathUtils.lerp(0.76, 1.24, zoomFraction);
 
-    // 1. Chibi Armies: playful bounce/hop along paths + dust puffs + gentle idle breathe
     for (const actor of this.armies.values()) {
       actor.root.position.lerp(actor.targetPos, smoothPos);
       actor.root.scale.setScalar(unitScale);
 
-      // Smoothly turn to face marching direction
       const dYaw = Math.atan2(
         Math.sin(actor.facingYaw - actor.bodyPivot.rotation.y),
         Math.cos(actor.facingYaw - actor.bodyPivot.rotation.y)
@@ -1011,52 +1204,96 @@ export class UnitMiniatures {
       if (actor.isMoving) {
         actor.hopPhase += dt * 10.5;
         const hop = Math.abs(Math.sin(actor.hopPhase));
-        actor.bodyPivot.position.y = hop * 0.42;
-        // Cute squash-and-stretch on hop!
-        const stretch = 1 + (hop - 0.35) * 0.16;
+        actor.bodyPivot.position.y = hop * 0.34;
+        const stretch = 1 + (hop - 0.35) * 0.14;
         const squash = 1 / Math.sqrt(stretch);
         actor.bodyPivot.scale.set(squash, stretch, squash);
-        actor.bodyPivot.rotation.z = Math.sin(actor.hopPhase) * 0.14;
+        actor.bodyPivot.rotation.z = Math.sin(actor.hopPhase) * 0.12;
 
         actor.dustTimer -= dt;
         if (actor.dustTimer <= 0 && hop < 0.25) {
           this.spawnDustPuff(actor.root.position.x, actor.root.position.y, actor.root.position.z);
-          actor.dustTimer = 0.22;
+          actor.dustTimer = 0.24;
         }
       } else {
-        // Gentle cheerful idle breathing
-        const idle = Math.sin(elapsed * 2.8 + actor.hopPhase) * 0.04;
-        actor.bodyPivot.position.y = THREE.MathUtils.lerp(actor.bodyPivot.position.y, Math.max(0, idle), Math.min(1, dt * 10));
-        actor.bodyPivot.scale.set(1 - idle * 0.4, 1 + idle * 0.7, 1 - idle * 0.4);
+        const idle = Math.sin(elapsed * 2.8 + actor.hopPhase) * 0.03;
+        actor.bodyPivot.position.y = THREE.MathUtils.lerp(
+          actor.bodyPivot.position.y,
+          Math.max(0, idle),
+          Math.min(1, dt * 10)
+        );
+        actor.bodyPivot.scale.set(1 - idle * 0.35, 1 + idle * 0.6, 1 - idle * 0.35);
         actor.bodyPivot.rotation.z = THREE.MathUtils.lerp(actor.bodyPivot.rotation.z, 0, Math.min(1, dt * 10));
       }
 
       if (actor.selectionRing.visible) {
-        const pulse = 1 + Math.sin(elapsed * 5) * 0.1;
-        actor.selectionRing.scale.setScalar(pulse);
+        actor.selectionRing.scale.setScalar(1 + Math.sin(elapsed * 5) * 0.1);
       }
     }
 
-    // 2. Toy Ships: gentle wave bob & roll
     for (const actor of this.navies.values()) {
       actor.root.position.lerp(actor.targetPos, smoothPos);
-      actor.root.scale.setScalar(unitScale);
+      actor.root.scale.setScalar(actor.hullStyle === 'carrier' ? unitScale * 1.15 : unitScale);
 
       const dYaw = Math.atan2(
         Math.sin(actor.facingYaw - actor.hullPivot.rotation.y),
         Math.cos(actor.facingYaw - actor.hullPivot.rotation.y)
       );
       actor.hullPivot.rotation.y += dYaw * Math.min(1, dt * 8);
-      actor.hullPivot.position.y = Math.sin(elapsed * 2.6 + actor.bobPhase) * 0.08;
-      actor.hullPivot.rotation.z = Math.sin(elapsed * 2.1 + actor.bobPhase) * 0.12;
-      actor.hullPivot.rotation.x = Math.cos(elapsed * 1.8 + actor.bobPhase) * 0.07;
+      const bobAmp = actor.hullStyle === 'carrier' ? 0.04 : 0.075;
+      actor.hullPivot.position.y = Math.sin(elapsed * 2.4 + actor.bobPhase) * bobAmp;
+      actor.hullPivot.rotation.z = Math.sin(elapsed * 2.0 + actor.bobPhase) * (actor.hullStyle === 'carrier' ? 0.05 : 0.11);
+      actor.hullPivot.rotation.x = Math.cos(elapsed * 1.7 + actor.bobPhase) * 0.04;
 
       if (actor.selectionRing.visible) {
-        actor.selectionRing.scale.setScalar(1.2 + Math.sin(elapsed * 5) * 0.1);
+        const baseR = actor.hullStyle === 'carrier' ? 1.55 : 1.15;
+        actor.selectionRing.scale.setScalar(baseR + Math.sin(elapsed * 5) * 0.1);
       }
     }
 
-    // 3. Cartoon Dust Puffs
+    // Update Nuclear Mushroom Clouds & Shockwaves!
+    for (let i = this.nukeClouds.length - 1; i >= 0; i--) {
+      const n = this.nukeClouds[i];
+      n.age += dt;
+      if (n.age >= n.maxAge) {
+        this.nukeGroup.remove(n.root);
+        this.nukeClouds.splice(i, 1);
+        continue;
+      }
+
+      const frac = n.age / n.maxAge;
+      const rise = THREE.MathUtils.clamp(n.age / 2.2, 0, 1);
+      const easedRise = 1 - (1 - rise) ** 3;
+
+      // Blinding flash fades out over first 1.2s
+      const flashAlpha = THREE.MathUtils.clamp(1 - n.age / 1.2, 0, 1);
+      n.flashSphere.visible = flashAlpha > 0.01;
+      n.flashSphere.scale.setScalar(1 + n.age * 2.4);
+      (n.flashSphere.material as THREE.MeshBasicMaterial).opacity = flashAlpha;
+
+      // Stem & mushroom cap grow rapidly, billow upward, then drift & fade cleanly
+      const fadeOut = frac > 0.65 ? 1 - (frac - 0.65) / 0.35 : 1;
+      n.stem.scale.set(0.65 + easedRise * 0.55, 0.25 + easedRise * 1.15, 0.65 + easedRise * 0.55);
+      (n.stem.material as THREE.MeshToonMaterial).opacity = 0.92 * fadeOut;
+
+      n.capGroup.position.y = 0.9 + easedRise * 3.2 + frac * 1.2;
+      n.capGroup.scale.setScalar(0.35 + easedRise * 1.05 + frac * 0.35);
+      n.capGroup.rotation.y = elapsed * 0.35;
+      n.capGroup.traverse((obj) => {
+        if (obj instanceof THREE.Mesh && obj.material instanceof THREE.MeshToonMaterial) {
+          obj.material.opacity = 0.95 * fadeOut;
+          // Shift from fiery incandescent orange -> smoky ash-amber as cloud cools
+          obj.material.emissiveIntensity = Math.max(0.08, 0.72 * (1 - frac * 1.2));
+        }
+      });
+
+      // Ground shockwave ring blasts outward over first 2.6 seconds
+      const shockFrac = THREE.MathUtils.clamp(n.age / 2.6, 0, 1);
+      n.shockwave.visible = shockFrac < 1;
+      n.shockwave.scale.setScalar(0.8 + shockFrac * 7.5);
+      (n.shockwave.material as THREE.MeshBasicMaterial).opacity = (1 - shockFrac) * 0.9;
+    }
+
     for (let i = this.dustPuffs.length - 1; i >= 0; i--) {
       const p = this.dustPuffs[i];
       p.age += dt;
@@ -1069,39 +1306,37 @@ export class UnitMiniatures {
       p.mesh.position.x += p.vx * dt;
       p.mesh.position.y += p.vy * dt;
       p.mesh.position.z += p.vz * dt;
-      p.mesh.scale.setScalar((1 - frac) * 1.15);
+      p.mesh.scale.setScalar((1 - frac) * 1.1);
     }
 
-    // 4. Battle VFX: tumbling fight cloud + bouncing crossed swords + spark pops
     for (const vfx of this.battles.values()) {
       vfx.root.scale.setScalar(unitScale);
       for (let i = 0; i < vfx.clouds.length; i++) {
         const angle = elapsed * 4.2 + (i / vfx.clouds.length) * Math.PI * 2;
-        const r = 0.42 + Math.sin(elapsed * 7 + i * 2) * 0.12;
+        const r = 0.4 + Math.sin(elapsed * 7 + i * 2) * 0.12;
         vfx.clouds[i].position.set(
           Math.cos(angle) * r,
-          0.42 + Math.abs(Math.sin(elapsed * 6 + i)) * 0.28,
+          0.4 + Math.abs(Math.sin(elapsed * 6 + i)) * 0.25,
           Math.sin(angle) * r
         );
-        vfx.clouds[i].scale.setScalar(0.8 + Math.sin(elapsed * 8 + i) * 0.25);
+        vfx.clouds[i].scale.setScalar(0.75 + Math.sin(elapsed * 8 + i) * 0.24);
       }
-      vfx.swordsGroup.position.y = 1.38 + Math.sin(elapsed * 6.5) * 0.14;
+      vfx.swordsGroup.position.y = 1.32 + Math.sin(elapsed * 6.5) * 0.14;
       vfx.swordsGroup.rotation.y = Math.sin(elapsed * 3.5) * 0.4;
 
       for (let i = 0; i < vfx.sparks.length; i++) {
         const life = (elapsed * 2.2 + i / vfx.sparks.length) % 1;
         const angle = i * 1.05 + elapsed * 1.5;
-        const dist = 0.35 + life * 0.95;
+        const dist = 0.35 + life * 0.92;
         vfx.sparks[i].position.set(
           Math.cos(angle) * dist,
-          0.55 + Math.sin(life * Math.PI) * 0.85,
+          0.52 + Math.sin(life * Math.PI) * 0.8,
           Math.sin(angle) * dist
         );
-        vfx.sparks[i].scale.setScalar(Math.max(0.01, (1 - life) * 1.1));
+        vfx.sparks[i].scale.setScalar(Math.max(0.01, (1 - life) * 1.05));
       }
     }
 
-    // 5. Siege VFX: trebuchet lobbing cycle + rising smoke puffs
     for (const vfx of this.sieges.values()) {
       vfx.root.scale.setScalar(unitScale);
       const lob = Math.sin(elapsed * 3.2);
@@ -1114,11 +1349,10 @@ export class UnitMiniatures {
           0.35 + life * 1.25,
           -0.25 + Math.cos(life * 4 + i) * 0.12
         );
-        vfx.smokePuffs[i].scale.setScalar(Math.max(0.01, Math.sin(life * Math.PI) * 1.15));
+        vfx.smokePuffs[i].scale.setScalar(Math.max(0.01, Math.sin(life * Math.PI) * 1.1));
       }
     }
 
-    // 6. Animate Marching Dotted Move Preview Arrow
     if (this.arrowCurve && this.arrowDots.length > 0) {
       const n = this.arrowDots.length;
       const offset = (elapsed * 0.85) % 1;
@@ -1130,20 +1364,15 @@ export class UnitMiniatures {
         this.arrowDots[i].scale.setScalar(pulse);
       }
       if (this.arrowTargetRing) {
-        const rp = 1 + Math.sin(elapsed * 5.5) * 0.14;
-        this.arrowTargetRing.scale.setScalar(rp);
+        this.arrowTargetRing.scale.setScalar(1 + Math.sin(elapsed * 5.5) * 0.14);
       }
     }
   }
 
   private rebuildPickables(): void {
     this.pickableUnitMeshes.length = 0;
-    for (const a of this.armies.values()) {
-      this.pickableUnitMeshes.push(a.pickCollider);
-    }
-    for (const n of this.navies.values()) {
-      this.pickableUnitMeshes.push(n.pickCollider);
-    }
+    for (const a of this.armies.values()) this.pickableUnitMeshes.push(a.pickCollider);
+    for (const n of this.navies.values()) this.pickableUnitMeshes.push(n.pickCollider);
   }
 
   private disposeArmyActor(actor: ArmyActor): void {
@@ -1177,6 +1406,11 @@ export class UnitMiniatures {
       s.pieTex.dispose();
     }
     this.sieges.clear();
+    for (const nk of this.nukeClouds) {
+      this.nukeGroup.remove(nk.root);
+    }
+    this.nukeClouds.length = 0;
+    this.seenNukeIds.clear();
     this.pickableUnitMeshes.length = 0;
   }
 
@@ -1206,10 +1440,17 @@ export class UnitMiniatures {
     this.sparkMat.dispose();
     this.smokeGeo.dispose();
     this.smokeMat.dispose();
+    this.nukeStemGeo.dispose();
+    this.nukeCapGeo.dispose();
+    this.nukeShockGeo.dispose();
     this.dustGeo.dispose();
     this.dustMat.dispose();
     this.faceMat.dispose();
     this.steelMat.dispose();
+    this.navalGreyMat.dispose();
+    this.carrierDeckMat.dispose();
+    this.deckStripeMat.dispose();
+    this.jetMat.dispose();
     this.strawMat.dispose();
     this.woodMat.dispose();
     this.sailCreamMat.dispose();

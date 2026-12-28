@@ -147,6 +147,11 @@ export function extractWorldStatic(state: GameState): WorldStaticData {
       naturalHarbor: loc.naturalHarbor,
       rgoGoodId: loc.rgoGoodId,
       isColonizable: loc.isColonizable,
+      hasLaunchpad: loc.hasLaunchpad,
+      landmarkName: loc.landmarkName,
+      stateOrRegionLabel: loc.stateOrRegionLabel,
+      isMajorCity: loc.isMajorCity,
+      countryShortLabel: loc.countryShortLabel,
     };
   }
 
@@ -217,10 +222,14 @@ export function buildSimSnapshot(state: GameState): SimSnapshot {
     wars: state.wars,
     rebelFactions: state.rebelFactions ?? [],
     greatPowerRanks: state.greatPowerRanks ?? [],
+    defconLevel: state.defconLevel ?? 5,
+    nukeStrikes: state.nukeStrikes ?? [],
     spaceBodies: state.spaceBodies ?? {},
     spaceFleets: state.spaceFleets ?? {},
     spaceBattles: state.spaceBattles ?? [],
     earthUnificationPct: state.earthUnificationPct ?? 0,
+    solarSystemUnlocked: Boolean(state.solarSystemUnlocked),
+    interstellarUnlocked: Boolean(state.interstellarUnlocked),
     spaceUnlocked: Boolean(state.spaceUnlocked),
     singularity: state.singularity,
     ios: state.ios,
@@ -301,6 +310,12 @@ export function buildRenderFrame(state: GameState): RenderFrameState {
       colonizationProgress: loc.colonizationProgress ?? 0,
       colonizerCountryId: loc.colonizerCountryId ?? null,
       institutionPct,
+      radiationLevel: loc.radiationLevel ?? 0,
+      hasLaunchpad: Boolean(
+        loc.hasLaunchpad ||
+          loc.buildings.some((b) => b.active && b.level > 0 && b.buildingId === 'launchpad'),
+      ),
+      landmarkName: loc.landmarkName,
     };
   }
 
@@ -400,10 +415,14 @@ export function buildRenderFrame(state: GameState): RenderFrameState {
     tradeArcs,
     countryColors,
     countryNames,
+    defconLevel: state.defconLevel ?? 5,
+    nukeStrikes: state.nukeStrikes ?? [],
     spaceBodies: state.spaceBodies ?? {},
     spaceFleets: state.spaceFleets ?? {},
     spaceBattles: state.spaceBattles ?? [],
     earthUnificationPct: state.earthUnificationPct ?? 0,
+    solarSystemUnlocked: Boolean(state.solarSystemUnlocked),
+    interstellarUnlocked: Boolean(state.interstellarUnlocked),
     spaceUnlocked: Boolean(state.spaceUnlocked),
     singularity: state.singularity,
     greatPowerRanks: state.greatPowerRanks ?? [],
@@ -603,7 +622,9 @@ export class SimulationEngine {
       case 'MERGE_ARMIES':
       case 'SPLIT_ARMY':
       case 'MOVE_NAVY':
-      case 'SET_NAVY_MISSION': {
+      case 'SET_NAVY_MISSION':
+      case 'BUILD_NUCLEAR_WARHEAD':
+      case 'LAUNCH_NUKE': {
         const soundHint = handleMilitaryCommand(this.state, command, rng, pid);
         if (
           isLocalPlayer &&
@@ -617,10 +638,21 @@ export class SimulationEngine {
           command.type === 'DISBAND_LEVIES' ||
           command.type === 'RECRUIT_REGULAR' ||
           command.type === 'HIRE_MERCENARIES' ||
-          command.type === 'BUILD_SHIP'
+          command.type === 'BUILD_SHIP' ||
+          command.type === 'BUILD_NUCLEAR_WARHEAD' ||
+          command.type === 'LAUNCH_NUKE'
         ) {
+          if (command.type === 'LAUNCH_NUKE') {
+            for (const loc of Object.values(this.state.locations)) {
+              if (!loc.isSea && (loc.radiationLevel ?? 0) > 0) {
+                refreshLocationPopSummaries(loc);
+              }
+            }
+            tickControlMonthly(this.state, false);
+          }
           refreshCountryDemographics(this.state, undefined, false);
           tickEconomyMonthly(this.state, false);
+          refreshGlobalMetrics(this.state);
         }
         return soundHint;
       }
@@ -670,7 +702,18 @@ export class SimulationEngine {
       case 'COLONIZE_PLANET':
       case 'BUILD_SPACE_STRUCTURE':
       case 'SINGULARITY_DECISION': {
+        const prevFleetCount = Object.values(this.state.spaceFleets ?? {}).filter(
+          (f) => f.countryId === pid,
+        ).length;
         const soundHint = handleSpaceCommand(this.state, command, rng, pid);
+        if (isLocalPlayer && command.type === 'BUILD_SPACE_FLEET') {
+          const nextFleetCount = Object.values(this.state.spaceFleets ?? {}).filter(
+            (f) => f.countryId === pid,
+          ).length;
+          if (nextFleetCount > prevFleetCount || soundHint) {
+            this.achievementTracker.builtSpaceFleet = true;
+          }
+        }
         refreshGlobalMetrics(this.state);
         return soundHint;
       }
@@ -751,10 +794,10 @@ export class SimulationEngine {
           if (command.type === 'SELECT_PLAYER_COUNTRY' && command.startPlaying) {
             this.state.paused = true;
           }
+          refreshGlobalMetrics(this.state);
           const preservedUnlocked = new Set(this.achievementTracker.unlockedIds);
           this.achievementTracker = createAchievementTracker(this.state);
           for (const id of preservedUnlocked) this.achievementTracker.unlockedIds.add(id);
-          refreshGlobalMetrics(this.state);
           evaluateAchievements(this.state, this.achievementTracker);
         }
         return { kind: 'TICK_UPDATE', soundHint: 'click' };
