@@ -838,7 +838,7 @@ describe('QA World & War — Global Geography, Naval Crossings, Diplomacy, Colon
     expect(usa.ruler.name).toBe('Donald Trump');
     expect(usa.nuclearStockpile).toBe(3700);
     expect(state.defconLevel).toBe(3);
-    expect(state.solarSystemUnlocked).toBe(true);
+    expect(state.solarSystemUnlocked).toBe(false);
     expect(state.interstellarUnlocked).toBe(false);
 
     // Verify 11 US Aircraft Carriers across active fleets & cached carrierCount

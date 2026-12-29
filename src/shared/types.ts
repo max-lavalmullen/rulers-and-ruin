@@ -241,6 +241,7 @@ export interface BuildingDef {
 }
 
 export interface BuildingInstance {
+  repairDay?: number;
   buildingId: string;
   level: number;
   staffing: number;      // 0..1 fraction of jobs filled
@@ -337,6 +338,8 @@ export interface Location {
   control: number;         // 0..100
   targetControl: number;   // 0..100
   proximity: number;       // 0..100 (100 at capital, decays by travel cost)
+  district?: import('./strategy').District;
+  districtProject?: { kind: import('./strategy').District; daysLeft: number; cost: number };
   development: number;     // 0..100
   prosperity: number;      // 0..100
   devastation: number;     // 0..100
@@ -639,12 +642,20 @@ export interface MonthlyBalance {
   courtMaintenance: number;
   interestExpense: number;
   diplomaticExpense: number;
+  publicServices?: number;
+  priorityExpense?: number;
+  programExpense?: number;
   totalIncome: number;
   totalExpense: number;
   netBalance: number;
 }
 
 export interface Country {
+  priority?: import('./strategy').Priority;
+  priorityUntil?: number;
+  constructionCostMod?: number;
+  firstAdvances?: string[];
+  eventReadyDay?: Record<string, number>;
   id: string;
   name: string;
   adjective: string;
@@ -871,6 +882,7 @@ export interface Army {
   regiments: Regiment[];
   morale: number;         // Average morale 0..maxMorale
   maxMorale: number;
+  supplyRatio?: number;
   foodSupply: number;     // Days/units of rations carried
   maxFood: number;
   isRaisedLevy: boolean;
@@ -1137,6 +1149,7 @@ export interface AdvanceDef {
 }
 
 export interface EventChoiceEffect {
+  investment?: { locationId: string; development?: number; literacy?: number; road?: number; workdays?: number };
   treasury?: number;
   stability?: number;
   legitimacy?: number;
@@ -1391,6 +1404,8 @@ export interface SpaceBattle {
 }
 
 export interface SingularityState {
+  programCountryId?: string;
+  nextDecisionDay?: number;
   unlockedAgi: boolean;
   stage: SingularityStage;
   alignmentScore: number;    // -100..+100 (positive = benevolent aligned, negative = rogue crisis risk)

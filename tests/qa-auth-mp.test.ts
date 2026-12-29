@@ -151,10 +151,10 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
       ).toEqual([]);
     }
 
-    // Extra v3 2026 Turn-0 check: reusable_rockets + frontier_llms + sol_luna + solarSystemUnlocked=true
+    // Extra v3 2026 Turn-0 check: reusable_rockets + frontier_llms + no starter colonies
     // MUST still yield ZERO Turn-0 false unlocks across key 2026 nations AND after lobby country switch!
     const eng2026 = new SimulationEngine(2026, 'usa', '2026');
-    expect(eng2026.state.solarSystemUnlocked).toBe(true);
+    expect(eng2026.state.solarSystemUnlocked).toBe(false);
     expect(eng2026.state.interstellarUnlocked).toBe(false);
     expect(eng2026.state.countries['usa'].researchedAdvanceIds).toContain('reusable_rockets');
     expect(eng2026.state.countries['usa'].researchedAdvanceIds).toContain('frontier_llms');
@@ -283,7 +283,8 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
     expect(futureEng.state.recentAchievementIds).toContain('earth_unifier');
 
     // Launch starfleet -> orbital_launch
-    const launchBodyId = futureEng.state.spaceBodies?.['luna'] ? 'luna' : Object.keys(futureEng.state.spaceBodies ?? {})[0]!;
+    usa.researchedAdvanceIds.push('lunar_bases', 'mars_starship', 'dyson_swarms', 'ftl_hyperlane_drives');
+    const launchBodyId = 'sol_earth';
     futureEng.dispatch({
       type: 'BUILD_SPACE_FLEET',
       bodyId: launchBodyId,
@@ -334,14 +335,12 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
     futureEng.dispatch({ type: 'COLONIZE_PLANET', fleetId: colonyFleet2!.id, bodyId: exoBody!.id });
     expect(futureEng.state.recentAchievementIds).toContain('interstellar_leap');
 
-    // Complete Singularity Ascension -> benevolent_singularity
+    // Set up the final decision after research, validation and alignment.
+    usa.researchedAdvanceIds.push('proto_agi', 'artificial_general_intelligence', 'recursive_self_improvement', 'singularity_core');
     futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'initiate_proto_agi' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'accelerate_compute' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'accelerate_compute' });
-    futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
+    expect(futureEng.state.singularity?.stage).toBe('proto_agi');
+    futureEng.state.dayCount += 90;
+    Object.assign(futureEng.state.singularity!, { stage: 'recursive_ascent', ascensionProgress: 100, alignmentScore: 60, computePower: 300 });
     futureEng.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'launch_ascension' });
 
     expect(futureEng.state.singularity?.stage).toBe('universal_victory');

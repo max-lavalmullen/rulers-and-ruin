@@ -1,3 +1,4 @@
+import { modernStart } from './modernStarts';
 // ============================================================================
 // Rulers & Ruin (1337–2500+) — Global Cultures, Religions & Pop Generator
 // Covers all 6 continents with 66 cultures, 13 religions, and era-scaled Pops
@@ -214,6 +215,7 @@ export function populateWorldPops(
         ? loc.dominantReligionId
         : (owner?.religionId ?? 'catholic');
 
+    const education = year >= 2026 && owner ? modernStart(owner.id).literacyOffset : 0;
     const jitter = 0.88 + hashString(loc.id) * 0.26;
 
     let basePop = loc.development * 1450 * jitter * eraPopMult;
@@ -267,7 +269,7 @@ export function populateWorldPops(
       if (rounded < 25) return;
       popCounter++;
       const meta = POP_CLASSES[popClass];
-      const litBoost = (isUrban ? 6 : 0) + eraLitBonus;
+      const litBoost = (isUrban ? 6 : 0) + eraLitBonus + education;
       const literacy = Math.max(
         1,
         Math.min(99, Number((meta.baseLiteracy + litBoost + (hashString(loc.id + popClass) - 0.5) * 6).toFixed(1)))

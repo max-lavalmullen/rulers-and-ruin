@@ -2,6 +2,7 @@
 // EU5 Institutions, Age Progression & Advance Research Trees
 // ============================================================================
 
+import { type Capacity, institutionCoverage, institutionCost, nationalCapacity, RACE_MILESTONES, researchBarrier, siteCapacity } from '../../shared/strategy';
 import { AGES } from '../../shared/constants';
 import type {
   AdvanceDef,
@@ -13,6 +14,7 @@ import type {
 } from '../../shared/types';
 import type { SimCommand } from '../../shared/protocol';
 import {
+  buildLocationsByCountry,
   clamp,
   getCountryModifierSum,
   getOwnedLocations,
@@ -137,6 +139,12 @@ function tickInstitutionsMonthly(state: GameState): SoundHint | undefined {
 
       let growth = 0;
 
+      // Connected labs can adopt new knowledge without a land border to the origin.
+      if (state.date.year >= 1995 && loc.controllerId === loc.ownerId &&
+          state.countries[loc.ownerId]?.researchedAdvanceIds.includes('global_fiber_net')) {
+        growth += Math.min(2, siteCapacity(loc).labs * 0.8);
+      }
+
       // Neighboring land locations with >= 50 presence
       let presentNeighbors = 0;
       for (const adjId of loc.adjacentIds) {
@@ -187,20 +195,7 @@ export function getInstitutionCoverage(
   institutionId: string,
 ): number {
   const owned = getOwnedLocations(state, countryId);
-  if (owned.length === 0) return 0;
-  let totalPop = 0;
-  let coveredPop = 0;
-  for (const loc of owned) {
-    const weight = Math.max(100, loc.totalPopulation);
-    totalPop += weight;
-    const spread = loc.institutions[institutionId] ?? 0;
-    if (spread >= 50) {
-      coveredPop += weight;
-    } else {
-      coveredPop += weight * (spread / 100) * 0.5;
-    }
-  }
-  return totalPop > 0 ? coveredPop / totalPop : 0;
+  return institutionCoverage(owned, institutionId);
 }
 
 export function getInstitutionEmbraceCost(
@@ -210,8 +205,7 @@ export function getInstitutionEmbraceCost(
 ): number {
   const coverage = getInstitutionCoverage(state, countryId, institutionId);
   const ownedCount = Math.max(1, getOwnedLocations(state, countryId).length);
-  const scale = Math.min(3.5, 0.7 + ownedCount * 0.08);
-  return Math.max(35, Math.round((1 - coverage * 0.85) * 180 * scale));
+  return institutionCost(coverage, ownedCount);
 }
 
 export function embraceInstitution(
@@ -266,6 +260,7 @@ export function canResearchAdvance(
   state: GameState,
   countryId: string,
   adv: AdvanceDef,
+  capacity?: Capacity,
 ): { ok: boolean; reason?: string } {
   const country = state.countries[countryId];
   if (!country) return { ok: false, reason: 'Country not found.' };
@@ -284,6 +279,10 @@ export function canResearchAdvance(
   if (adv.requiredInstitutionId && !country.embracedInstitutionIds.includes(adv.requiredInstitutionId)) {
     const instName = state.institutions[adv.requiredInstitutionId]?.name ?? adv.requiredInstitutionId;
     return { ok: false, reason: `Requires embracing ${instName}.` };
+  }
+  if (adv.ageId === 'information' || adv.ageId === 'stellar') {
+    const reason = researchBarrier(adv.id, capacity ?? nationalCapacity(state.locations, countryId));
+    if (reason) return { ok: false, reason };
   }
   return { ok: true };
 }
@@ -324,6 +323,14 @@ export function tickAdvancesMonthly(state: GameState): SoundHint | undefined {
   const instSound = tickInstitutionsMonthly(state);
   if (instSound) soundHint = instSound;
 
+  return progressResearch(state, true) ?? soundHint;
+}
+
+// Recalculate projections on the opening day and when the player changes focus.
+// Only the monthly tick may award points or complete advances.
+export function progressResearch(state: GameState, advance = false): SoundHint | undefined {
+  let soundHint: SoundHint | undefined;
+  const sites = state.date.year >= 1995 ? buildLocationsByCountry(state) : null;
   for (const country of Object.values(state.countries)) {
     const adv = country.activeResearchId ? state.advances[country.activeResearchId] : null;
 
@@ -344,20 +351,41 @@ export function tickAdvancesMonthly(state: GameState): SoundHint | undefined {
 
     const focusBonus = adv && adv.track === country.ageFocus ? 1.25 : 1.0;
 
-    // Base EU5 research rate: driven by national Literacy + Ruler skill + Universities/Innovative
+    // Diminishing returns on multiple sites. A single region can still compete.
+    const cap = sites ? nationalCapacity(sites.get(country.id) ?? [], country.id) : undefined;
+    const points = cap ? cap.labs + cap.online * 2 + cap.campuses * 2 : 0;
+    const network = state.date.year < 1995 ? 1 :
+      (0.46 + Math.min(0.54, Math.sqrt(points) * 0.13)) *
+      (country.priority === 'science' ? 1.35 : 1);
     const rawRate =
       (2.2 + country.averageLiteracy * 0.12 + trackSkill * 0.03) *
       speedMod *
       focusBonus *
-      instPenalty;
+      instPenalty * network;
     country.monthlyResearchRate = Number(rawRate.toFixed(2));
 
     if (!adv) continue;
+    if (!canResearchAdvance(state, country.id, adv, cap).ok) {
+      country.monthlyResearchRate = 0;
+      continue;
+    }
 
+    if (!advance) continue;
     const progressGain = (rawRate / Math.max(60, adv.cost)) * 100;
     country.researchProgress = clamp(country.researchProgress + progressGain, 0, 100);
 
     if (country.researchProgress >= 100) {
+      if (RACE_MILESTONES.includes(adv.id) &&
+          !Object.values(state.countries).some(c => c.researchedAdvanceIds.includes(adv.id))) {
+        (country.firstAdvances ??= []).push(adv.id);
+        country.prestige = clamp(country.prestige + 12, -100, 100);
+        country.stability = clamp(country.stability + 6, -100, 100);
+        pushNotification(state, {
+          title: 'World first · ' + adv.name,
+          body: country.name + ' leads the field, gaining 12 prestige and 6 stability.',
+          severity: country.id === state.playerCountryId ? 'good' : 'info',
+        });
+      }
       country.researchedAdvanceIds.push(adv.id);
       country.activeResearchId = null;
       country.researchProgress = 0;
@@ -374,7 +402,6 @@ export function tickAdvancesMonthly(state: GameState): SoundHint | undefined {
       }
     }
   }
-
   return soundHint;
 }
 

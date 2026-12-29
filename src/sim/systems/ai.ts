@@ -41,6 +41,8 @@ import {
   nextRandom,
 } from './utils';
 
+import { buildingCost, modernBuilding, DISTRICTS, districtCost, nationalCapacity, siteCapacity } from '../../shared/strategy';
+
 interface AIMonthlyIndex {
   locsByCountry: Map<string, Location[]>;
   warsByCountry: Map<string, War[]>;
@@ -112,7 +114,7 @@ function getCountryPotentialStrength(
 // 1. Research & Institutions
 // ----------------------------------------------------------------------------
 
-function aiManageResearch(state: GameState, country: Country): void {
+function aiManageResearch(state: GameState, country: Country, owned: Location[]): void {
   // Embrace ready institutions
   for (const instId of state.spawnedInstitutionIds) {
     if (country.embracedInstitutionIds.includes(instId)) continue;
@@ -127,10 +129,22 @@ function aiManageResearch(state: GameState, country: Country): void {
 
   // Pick next advance if idle
   if (!country.activeResearchId) {
+    const capacity = nationalCapacity(owned, country.id);
     const available = Object.values(state.advances).filter(
-      (adv) => canResearchAdvance(state, country.id, adv).ok,
+      (adv) => canResearchAdvance(state, country.id, adv, capacity).ok,
     );
     if (available.length > 0) {
+      if (state.date.year >= 1995) {
+        const orbit = ['reusable_rockets', 'orbital_colonization', 'lunar_bases', 'mars_starship', 'fusion_drives', 'ftl_hyperlane_drives'];
+        const ai = ['global_fiber_net', 'frontier_llms', 'agentic_swarms', 'gigawatt_datacenters',
+          'autonomous_drones', 'embodied_robotics', 'proto_agi', 'renewable_fusion_grid'];
+        const priority = country.ageFocus === 'diplo' ? [...orbit, ...ai] : [...ai, ...orbit];
+        const next = priority.find(id => available.some(a => a.id === id));
+        if (next) {
+          selectResearch(state, country.id, next);
+          return;
+        }
+      }
       const focused = available.filter((a) => a.track === country.ageFocus);
       const pool = focused.length > 0 ? focused : available;
       pool.sort((a, b) => a.cost - b.cost);
@@ -156,36 +170,58 @@ function aiManageEconomy(state: GameState, country: Country, owned: Location[]):
   if (country.treasury < 150 || owned.length === 0) return;
 
   const targetLoc =
-    owned.find((l) => l.isCapital && l.constructionQueue.length === 0) ??
-    owned.find((l) => l.constructionQueue.length === 0);
+    owned.find((l) => l.controllerId === country.id && l.isCapital && !l.constructionQueue.length) ??
+    owned.find((l) => l.controllerId === country.id && !l.constructionQueue.length);
   if (!targetLoc) return;
 
+  const modern = state.date.year >= 1995;
+  if (modern && !targetLoc.district && !targetLoc.districtProject) {
+    const kind = country.averageLiteracy < 60 ? 'irrigation' : country.ageFocus === 'mil' ? 'depot' : 'campus';
+    const cost = districtCost(targetLoc, kind);
+    if (country.treasury > cost + 150) {
+      targetLoc.districtProject = { kind, cost, daysLeft: DISTRICTS[kind].days };
+      country.treasury -= cost;
+    }
+  }
   const buildingDefs = Object.values(state.buildings).filter((b) => {
+    if (modern && !modernBuilding(b.id)) return false;
     if (b.coastalOnly && !targetLoc.isCoastal) return false;
     if (b.requiredAdvanceId && !country.researchedAdvanceIds.includes(b.requiredAdvanceId)) {
       return false;
     }
     const existing = targetLoc.buildings.find((inst) => inst.buildingId === b.id);
     if (existing && existing.level >= b.maxLevel) return false;
-    return b.cost <= country.treasury - 65;
+    return buildingCost(b.cost, country) <= country.treasury - 65;
   });
 
   if (buildingDefs.length === 0) return;
 
   const needFood = targetLoc.foodProduction < targetLoc.foodConsumption;
+  let priority: string | undefined;
+  if (modern) {
+    const cap = nationalCapacity(owned, country.id);
+    const site = siteCapacity(targetLoc);
+    if (!cap.pads && country.researchedAdvanceIds.includes('reusable_rockets')) priority = 'launchpad';
+    else if (cap.online < 3) {
+      priority = site.labs <= site.online ? 'research_lab' : site.grid <= site.online ? 'power_plant' : 'data_center';
+    }
+    if (priority && !buildingDefs.some(b => b.id === priority)) return;
+  }
   const preferred =
+    buildingDefs.find(b => b.id === priority) ??
     (needFood ? buildingDefs.find((b) => b.modifiers.foodCapacity || b.modifiers.foodProduction) : null) ??
     buildingDefs.find((b) => b.category === 'economy' || b.category === 'production') ??
     buildingDefs[0]!;
 
-  country.treasury -= preferred.cost;
+  const cost = buildingCost(preferred.cost, country);
+  country.treasury -= cost;
   targetLoc.constructionQueue.push({
     id: makeId(state, 'con'),
     buildingId: preferred.id,
     locationId: targetLoc.id,
     daysRemaining: preferred.buildDays,
     totalDays: preferred.buildDays,
-    costPaid: preferred.cost,
+    costPaid: cost,
   });
 }
 
@@ -507,7 +543,7 @@ export function tickAIMonthly(state: GameState): void {
 
     // Economy, research & diplomacy staggered cleanly across 3-month cadence
     if (onCadence) {
-      aiManageResearch(state, country);
+      aiManageResearch(state, country, owned);
       aiManageEconomy(state, country, owned);
       aiManageDiplomacy(state, index, country, owned);
     }

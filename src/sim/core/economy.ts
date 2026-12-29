@@ -19,6 +19,7 @@ import type {
   TradeRoute,
 } from '../../shared/types';
 import type { SimCommand } from '../../shared/protocol';
+import { SHIP_UPKEEP, buildingCost, modernBuilding, DISTRICTS, PRIORITIES, districtCost } from '../../shared/strategy';
 import { addNotification, clamp } from './clock';
 import { recomputeCountryProximity } from './control';
 import { computeCountryModifiers, type ResolvedCountryModifiers } from './modifiers';
@@ -32,11 +33,33 @@ export function tickConstructionDaily(state: GameState): 'build' | undefined {
   let playerCompleted = false;
 
   for (const loc of Object.values(state.locations)) {
-    if (loc.isSea || loc.constructionQueue.length === 0) continue;
+    if (loc.isSea || (!loc.districtProject && !loc.constructionQueue.length)) continue;
+    if (!loc.ownerId || loc.controllerId !== loc.ownerId) continue;
+    const owner = state.countries[loc.ownerId];
+    const work = owner?.priority === 'works' && state.dayCount % 2 === 0 ? 2 : 1;
+    const project = loc.districtProject;
+    if (project && (project.daysLeft -= work) <= 0) {
+      const def = DISTRICTS[project.kind];
+      loc.district = project.kind;
+      delete loc.districtProject;
+      loc.development = Math.min(100, loc.development + def.dev);
+      if (project.kind === 'depot') {
+        loc.roadLevel = Math.min(3, loc.roadLevel + 1);
+        if (owner) recomputeCountryProximity(state, owner);
+      }
+      if (project.kind === 'campus') {
+        for (const pop of loc.pops) pop.literacy = Math.min(100, pop.literacy + 8);
+      }
+      if (loc.ownerId === state.playerCountryId) {
+        playerCompleted = true;
+        addNotification(state, { title: def.name + ' completed in ' + loc.name,
+          body: def.effect, countryId: loc.ownerId, locationId: loc.id, severity: 'good' });
+      }
+    }
 
     for (let i = loc.constructionQueue.length - 1; i >= 0; i--) {
       const item = loc.constructionQueue[i];
-      item.daysRemaining -= 1;
+      item.daysRemaining -= work;
 
       if (item.daysRemaining <= 0) {
         loc.constructionQueue.splice(i, 1);
@@ -311,13 +334,17 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     }
 
     // Gather local building passive modifiers
-    let localRgoBonus = 0;
+    let localRgoBonus = loc.district === 'irrigation' ? (loc.terrain === 'desert' ? 0.7 : 0.35) : 0;
     let localFoodBonus = 0;
     let localFoodCapBonus = 0;
-    let localTaxBonus = 0;
+    let localTaxBonus = loc.district === 'depot' ? 0.2 : 0;
     let localTradeCap = 0;
 
     for (const inst of loc.buildings) {
+      if (!inst.active && !occupied && inst.repairDay !== undefined && state.dayCount >= inst.repairDay) {
+        inst.active = true;
+        delete inst.repairDay;
+      }
       if (!inst.active || inst.level <= 0) continue;
       const def = state.buildings[inst.buildingId];
       if (!def) continue;
@@ -370,7 +397,7 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
 
     for (const inst of loc.buildings) {
       const def = state.buildings[inst.buildingId];
-      if (!def || inst.level <= 0) continue;
+      if (!def || inst.level <= 0 || !inst.active) continue;
 
       const jobsNeeded = Math.max(1, def.employmentSize * inst.level);
       let jobsFilled = 0;
@@ -420,7 +447,6 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
 
       const maint = def.maintenance * inst.level * 0.45;
       inst.profitability = Number((outputValue - inputCost - maint).toFixed(2));
-      inst.active = true;
 
       buildingMaintHere += maint;
       if (inst.profitability > 0) {
@@ -468,7 +494,14 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
       1.08 *
       seasonFoodMult *
       Math.max(0.4, 1 + (mods?.foodOutput ?? 0) - loc.devastation * 0.005);
-    const foodProd = rgoFood + subsistenceFood + localFoodBonus;
+    // Mechanized farms and distributed food supply replace part of subsistence
+    // production. Occupation, damage and poor market access can still cut deliveries.
+    const modernFood = country?.researchedAdvanceIds.includes('green_revolution')
+      ? foodCons * (0.65 + 0.24 * accessFactor + (country.priority === 'works' ? 0.1 : 0)) *
+        (occupied ? 0.4 : 1) * Math.max(0, 1 - loc.devastation / 100 - radPenalty)
+      : 0;
+    const foodProd = rgoFood + subsistenceFood + localFoodBonus + modernFood +
+      (loc.district === 'irrigation' ? 30 + foodCons * 0.25 : 0);
 
     loc.foodProduction = Number(foodProd.toFixed(2));
     loc.foodConsumption = Number(foodCons.toFixed(2));
@@ -728,6 +761,12 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
   }
 
   // 8. Finalize Country Monthly Budgets, Loans, Inflation & Great Power Score
+  const fleetUpkeep = new Map<string, number>();
+  for (const f of Object.values(state.spaceFleets ?? {})) {
+    const cost = f.corvettes * SHIP_UPKEEP.corvette + f.cruisers * SHIP_UPKEEP.cruiser +
+      f.dreadnoughts * SHIP_UPKEEP.dreadnought + f.colonyShips * SHIP_UPKEEP.colony_ship;
+    fleetUpkeep.set(f.countryId, (fleetUpkeep.get(f.countryId) ?? 0) + cost);
+  }
   const taxIncomeSnapshot = new Map<string, number>();
   for (const country of Object.values(state.countries)) {
     const acc = getAcc(country.id);
@@ -738,6 +777,7 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     const acc = getAcc(country.id);
     const mods = modsByCountry.get(country.id) ?? computeCountryModifiers(state, country);
 
+    country.constructionCostMod = mods.buildingCostMod;
     const crownIncome = (country.crownPower / 100) * acc.crownBaseWealth * 0.28 + 0.6;
     let vassalIncome = 0;
     for (const subId of country.subjects) {
@@ -772,7 +812,17 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
       acc.goldIncome +
       vassalIncome +
       mintingIncome;
+    // Standing commitments grow with the revenue base. Leave a larger share
+    // discretionary for small economies where fixed upkeep is significant.
+    const modern = state.date.year >= 1995;
+    const receipts = Math.max(0, totalIncome - mintingIncome);
+    const publicServices = modern ? receipts * (0.42 + 0.36 * receipts / (receipts + 200)) : 0;
+    const priorityExpense = modern ? receipts * PRIORITIES[country.priority ?? 'balanced'].share : 0;
+    const programExpense = (fleetUpkeep.get(country.id) ?? 0) + receipts *
+      ((state.singularity?.programCountryId === country.id ? 0.03 : 0) +
+       (country.researchedAdvanceIds.includes('orbital_colonization') ? 0.02 : 0));
     const totalExpense =
+      publicServices + priorityExpense + programExpense +
       armyMaintenance +
       navyMaintenance +
       fortMaintenance +
@@ -796,6 +846,9 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
       courtMaintenance: Number(courtMaintenance.toFixed(2)),
       interestExpense: Number(interestExpense.toFixed(2)),
       diplomaticExpense: Number(diplomaticExpense.toFixed(2)),
+      publicServices: Number(publicServices.toFixed(2)),
+      priorityExpense: Number(priorityExpense.toFixed(2)),
+      programExpense: Number(programExpense.toFixed(2)),
       totalIncome: Number(totalIncome.toFixed(2)),
       totalExpense: Number(totalExpense.toFixed(2)),
       netBalance: Number(netBalance.toFixed(2)),
@@ -828,7 +881,7 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
         country.inflation = Number(clamp(country.inflation + 0.4, 0, 50).toFixed(2));
         if (country.id === state.playerCountryId) {
           addNotification(state, {
-            title: 'Royal Loan Taken',
+            title: modern ? 'Emergency borrowing' : 'Royal Loan Taken',
             body: `The treasury ran short; bankers extended a loan of ${country.loanSize} ducats.`,
             severity: 'warning',
             countryId: country.id,
@@ -861,11 +914,40 @@ export function handleEconomyCommand(
   if (!player) return { handled: false };
 
   switch (command.type) {
+    case 'SET_PRIORITY': {
+      if (state.date.year < 1995 || !Object.hasOwn(PRIORITIES, command.priority) ||
+          (player.priorityUntil ?? 0) > state.dayCount || (player.priority ?? 'balanced') === command.priority)
+        return { handled: true };
+      player.priority = command.priority;
+      player.priorityUntil = state.dayCount + 365;
+      tickEconomyMonthly(state, false);
+      return { handled: true, soundHint: 'coin' };
+    }
+    case 'DEVELOP_DISTRICT':
+    case 'CANCEL_DISTRICT': {
+      const loc = state.locations[command.locationId];
+      if (!loc || state.date.year < 1995 || loc.isSea || loc.ownerId !== player.id ||
+          loc.controllerId !== player.id) return { handled: true };
+      if (command.type === 'CANCEL_DISTRICT') {
+        if (!loc.districtProject) return { handled: true };
+        player.treasury += Math.floor(loc.districtProject.cost / 2);
+        delete loc.districtProject;
+        return { handled: true, soundHint: 'coin' };
+      }
+      const kind = command.district;
+      if (loc.district || loc.districtProject || !Object.hasOwn(DISTRICTS, kind)) return { handled: true };
+      const cost = districtCost(loc, kind);
+      if (player.treasury < cost) return { handled: true };
+      player.treasury -= cost;
+      loc.districtProject = { kind, cost, daysLeft: DISTRICTS[kind].days };
+      return { handled: true, soundHint: 'build' };
+    }
     case 'BUILD_BUILDING': {
       const loc = state.locations[command.locationId];
       const def = state.buildings[command.buildingId];
       if (!loc || !def || loc.isSea) return { handled: true };
       if (loc.ownerId !== player.id || loc.controllerId !== player.id) return { handled: true };
+      if (state.date.year >= 1995 && !modernBuilding(def.id)) return { handled: true };
       if (def.coastalOnly && !loc.isCoastal) return { handled: true };
       if (def.requiredAdvanceId && !player.researchedAdvanceIds.includes(def.requiredAdvanceId)) {
         return { handled: true };
@@ -875,11 +957,7 @@ export function handleEconomyCommand(
       const queuedCount = loc.constructionQueue.filter((q) => q.buildingId === def.id).length;
       if ((existing?.level ?? 0) + queuedCount >= def.maxLevel) return { handled: true };
 
-      const mods = computeCountryModifiers(state, player);
-      const cost = Math.max(
-        10,
-        Math.round(def.cost * (1 + mods.buildingCostMod) * (1 + player.inflation * 0.008)),
-      );
+      const cost = buildingCost(def.cost, player);
       if (player.treasury < cost) return { handled: true };
 
       player.treasury = Number((player.treasury - cost).toFixed(2));

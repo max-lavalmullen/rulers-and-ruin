@@ -506,17 +506,17 @@ export const SPACE_BODY_SEEDS: SpaceSeed[] = [
 export function createInitialSpaceBodies(playerCountryId?: string): Record<string, CelestialBody> {
   const bodies: Record<string, CelestialBody> = {};
   for (const seed of SPACE_BODY_SEEDS) {
-    const isEarthOrLuna = seed.id === 'sol_earth' || seed.id === 'sol_luna';
+    const hasStation = seed.id === 'sol_earth' && Boolean(playerCountryId);
     bodies[seed.id] = {
       ...seed,
       position: [...seed.position],
       adjacentIds: [...seed.adjacentIds],
-      ownerId: isEarthOrLuna && playerCountryId ? playerCountryId : null,
-      population: seed.id === 'sol_earth' ? 8_000_000 : seed.id === 'sol_luna' ? 25_000 : 0,
+      ownerId: hasStation && playerCountryId ? playerCountryId : null,
+      population: hasStation ? 120 : 0,
       hasDysonRing: false,
-      hasOrbitalShipyard: isEarthOrLuna,
+      hasOrbitalShipyard: hasStation,
       hasAgiSanctum: false,
-      colonizationProgress: isEarthOrLuna ? 100 : 0,
+      colonizationProgress: hasStation ? 100 : 0,
     };
   }
   return bodies;
@@ -529,7 +529,7 @@ export function createInitialSpaceFleets(playerCountryId?: string): Record<strin
       id: 'sf_vanguard_1',
       name: 'Artemis Vanguard I',
       countryId: playerCountryId,
-      bodyId: 'sol_luna',
+      bodyId: 'sol_earth',
       targetPath: [],
       moveProgress: 0,
       corvettes: 3,

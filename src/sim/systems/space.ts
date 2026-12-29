@@ -5,6 +5,7 @@
 // - AI Singularity Ascension Chain & Total Universal Victory
 // ============================================================================
 
+import { DECISION_COST, SHIP_TECH, STRUCTURE_TECH, decisionBarrier, nationalCapacity, siteCapacity } from '../../shared/strategy';
 import { SPACE_SHIP_STATS, SPACE_STRUCTURE_COSTS } from '../../shared/constants';
 import type {
   CelestialBody,
@@ -129,37 +130,6 @@ export function findSpacePath(
   return [targetBodyId];
 }
 
-function getStarterBodyId(state: GameState, countryId: string): string | null {
-  const bodies = state.spaceBodies ?? {};
-  const owned = Object.values(bodies).find((b) => b.ownerId === countryId);
-  if (owned) return owned.id;
-  if (bodies['sol_earth']) return 'sol_earth';
-  if (bodies['sol_luna']) return 'sol_luna';
-  if (bodies['luna']) return 'luna';
-  const firstSolar = Object.values(bodies).find((b) => b.tier === 'solar');
-  return firstSolar?.id ?? Object.keys(bodies)[0] ?? null;
-}
-
-// ----------------------------------------------------------------------------
-// Space Commands
-// ----------------------------------------------------------------------------
-
-function ensureStarterSpaceStockpile(state: GameState, countryId: string): void {
-  if (!isSolarSystemUnlocked(state)) return;
-  const country = state.countries[countryId];
-  if (!country) return;
-  if (country.modifiers.some((m) => m.id === 'space_starter_grant')) return;
-  country.spaceMinerals = Math.max(country.spaceMinerals ?? 0, 350);
-  country.spaceEnergy = Math.max(country.spaceEnergy ?? 0, 120);
-  country.spaceCompute = Math.max(country.spaceCompute ?? 0, 40);
-  country.modifiers.push({
-    id: 'space_starter_grant',
-    name: 'Orbital Launch Stockpile',
-    source: 'Space Program',
-    effects: {},
-  });
-}
-
 export function buildSpaceFleet(
   state: GameState,
   countryId: string,
@@ -175,17 +145,22 @@ export function buildSpaceFleet(
     return {
       ok: false,
       message:
-        'Solar System launches are locked. Research Reusable Rockets (Starbase) to begin orbital missions!',
+        'Research Orbital Colonization and operate a launchpad to begin orbital missions!',
     };
   }
 
-  const bodies = state.spaceBodies!;
-  const targetBody =
-    bodies[bodyId] ??
-    (getStarterBodyId(state, countryId) ? bodies[getStarterBodyId(state, countryId)!] : undefined);
-  if (!targetBody) {
-    return { ok: false, message: 'No celestial staging point available.' };
+  const targetBody = state.spaceBodies![bodyId];
+  if (!targetBody || targetBody.ownerId !== countryId || !targetBody.hasOrbitalShipyard) {
+    return { ok: false, message: 'Select a world with your own orbital shipyard.' };
   }
+  if (bodyId === 'sol_earth' && !nationalCapacity(state.locations, countryId).pads) {
+    return { ok: false, message: 'Restore a controlled launchpad on Earth.' };
+  }
+  const tech = SHIP_TECH[shipClass];
+  if (!country.researchedAdvanceIds.includes(tech)) {
+    return { ok: false, message: 'Research ' + state.advances[tech]?.name + ' first.' };
+  }
+  if (!Number.isInteger(count) || count < 1 || count > 10) return { ok: false, message: 'Invalid ship count.' };
 
   if (targetBody.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
     return {
@@ -194,25 +169,11 @@ export function buildSpaceFleet(
     };
   }
 
-  // Allow launching from Earth's orbital staging (Earth/Luna/Sol) or any owned body.
-  const isStarterLaunch =
-    targetBody.ownerId === countryId ||
-    targetBody.id === 'sol_earth' ||
-    targetBody.id === 'sol_luna' ||
-    targetBody.id === 'luna' ||
-    targetBody.id === 'earth_orbit' ||
-    targetBody.tier === 'solar';
-  if (!isStarterLaunch) {
-    return { ok: false, message: `You must own ${targetBody.name} or launch from Sol orbit.` };
-  }
-
   const qty = clamp(Math.floor(count), 1, 10);
   const stats = SPACE_SHIP_STATS[shipClass];
   const ducatCost = stats.costDucats * qty;
   const mineralCost = stats.costMinerals * qty;
 
-  // Ensure countries with Space Unlocked start with a usable mineral reserve
-  ensureStarterSpaceStockpile(state, countryId);
   const availMinerals = country.spaceMinerals ?? 0;
 
   if (country.treasury < ducatCost) {
@@ -330,6 +291,10 @@ export function colonizePlanet(
   if (!body || !country) {
     return { ok: false, message: 'Celestial body not found.' };
   }
+  if (body.type === 'star' || bodyId === 'sol_earth') return { ok: false, message: 'This orbit cannot be colonized.' };
+  if (body.tier === 'solar' && bodyId !== 'sol_luna' && !country.researchedAdvanceIds.includes('mars_starship')) {
+    return { ok: false, message: 'Research Mars Starship Fleet to settle beyond Luna.' };
+  }
   if (body.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
     return {
       ok: false,
@@ -404,7 +369,10 @@ export function buildSpaceStructure(
   }
 
   const spec = SPACE_STRUCTURE_COSTS[structure];
-  ensureStarterSpaceStockpile(state, countryId);
+  const tech = STRUCTURE_TECH[structure];
+  if (!country.researchedAdvanceIds.includes(tech)) {
+    return { ok: false, message: 'Research ' + state.advances[tech]?.name + ' first.' };
+  }
   const minerals = country.spaceMinerals ?? 0;
   if (country.treasury < spec.ducats) {
     return { ok: false, message: `Need ${spec.ducats} ducats for ${spec.name}.` };
@@ -457,16 +425,18 @@ export function handleSingularityDecision(
     return { ok: false, message: 'Universal Singularity Ascension has already been achieved!' };
   }
 
+  const barrier = decisionBarrier(country, sing, state.dayCount, decisionId, nationalCapacity(state.locations, countryId), state.spaceBodies);
+  if (barrier) return { ok: false, message: barrier };
+
   switch (decisionId) {
     case 'initiate_proto_agi': {
       if (sing.stage !== 'dormant') {
         return { ok: false, message: 'Proto-AGI research has already been initiated.' };
       }
-      const cost = 400;
-      if (country.treasury < cost) {
-        return { ok: false, message: `Need ${cost} ducats to initialize Proto-AGI clusters.` };
-      }
+      const cost = DECISION_COST[decisionId];
+      sing.nextDecisionDay = state.dayCount + 90;
       country.treasury -= cost;
+      sing.programCountryId = countryId;
       sing.unlockedAgi = true;
       sing.stage = 'proto_agi';
       sing.ascensionProgress = Math.max(sing.ascensionProgress, 15);
@@ -485,10 +455,8 @@ export function handleSingularityDecision(
       if (sing.stage === 'dormant') {
         return { ok: false, message: 'Initialize Proto-AGI first.' };
       }
-      const cost = 350;
-      if (country.treasury < cost) {
-        return { ok: false, message: `Need ${cost} ducats to fund Alignment & Safety protocols.` };
-      }
+      const cost = DECISION_COST[decisionId];
+      sing.nextDecisionDay = state.dayCount + 90;
       country.treasury -= cost;
       sing.alignmentScore = clamp(sing.alignmentScore + 28, -100, 100);
       sing.ascensionProgress = clamp(sing.ascensionProgress + 12, 0, 100);
@@ -504,10 +472,8 @@ export function handleSingularityDecision(
       if (sing.stage === 'dormant') {
         return { ok: false, message: 'Initialize Proto-AGI first.' };
       }
-      const cost = 300;
-      if (country.treasury < cost) {
-        return { ok: false, message: `Need ${cost} ducats to overclock recursive compute.` };
-      }
+      const cost = DECISION_COST[decisionId];
+      sing.nextDecisionDay = state.dayCount + 90;
       country.treasury -= cost;
       sing.ascensionProgress = clamp(sing.ascensionProgress + 24, 0, 100);
       sing.alignmentScore = clamp(sing.alignmentScore - 18, -100, 100);
@@ -541,16 +507,15 @@ export function handleSingularityDecision(
       if (sing.stage !== 'rogue_crisis') {
         return { ok: false, message: 'No Rogue AI Crisis is active.' };
       }
-      const cost = 500;
-      if (country.treasury < cost) {
-        return { ok: false, message: `Need ${cost} ducats to deploy Alignment Containment.` };
-      }
+      const cost = DECISION_COST[decisionId];
+      sing.nextDecisionDay = state.dayCount + 90;
       country.treasury -= cost;
-      sing.stage = 'agi_awakened';
+      sing.stage = country.researchedAdvanceIds.includes('artificial_general_intelligence') ? 'agi_awakened' : 'proto_agi';
+      sing.ascensionProgress = Math.min(45, sing.ascensionProgress);
       sing.alignmentScore = Math.max(20, sing.alignmentScore + 55);
       // Clear rogue_ai rebel factions
       if (state.rebelFactions) {
-        state.rebelFactions = state.rebelFactions.filter((r) => r.type !== 'rogue_ai');
+        state.rebelFactions = state.rebelFactions.filter((r) => r.type !== 'rogue_ai' || r.countryId !== countryId);
       }
 
       pushNotification(state, {
@@ -563,22 +528,6 @@ export function handleSingularityDecision(
     }
 
     case 'launch_ascension': {
-      if (sing.stage === 'rogue_crisis') {
-        return { ok: false, message: 'Contain the Rogue AI Crisis before launching Ascension!' };
-      }
-      if (sing.stage === 'dormant' || sing.stage === 'proto_agi') {
-        return {
-          ok: false,
-          message: 'Reach AGI Awakened or Recursive Ascent stage before launching Universal Ascension.',
-        };
-      }
-      if (sing.ascensionProgress < 75 && sing.computePower < 250) {
-        return {
-          ok: false,
-          message: `Reach 75% Ascension Progress (currently ${Math.floor(sing.ascensionProgress)}%) or 250 Compute Power first.`,
-        };
-      }
-
       completeUniversalVictory(state, sing, countryId);
       return {
         ok: true,
@@ -595,6 +544,10 @@ function advanceSingularityStage(
   countryId: string,
 ): void {
   if (sing.stage === 'rogue_crisis' || sing.stage === 'universal_victory') return;
+
+  const tech = state.countries[countryId].researchedAdvanceIds;
+  if (!tech.includes('artificial_general_intelligence')) sing.ascensionProgress = Math.min(34, sing.ascensionProgress);
+  else if (!tech.includes('recursive_self_improvement')) sing.ascensionProgress = Math.min(69, sing.ascensionProgress);
 
   if (sing.stage === 'proto_agi' && sing.ascensionProgress >= 35) {
     sing.stage = 'agi_awakened';
@@ -885,16 +838,15 @@ function onOrbitalVictory(
 
 export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
   ensureSpaceState(state);
+  return updateSpaceProduction(state, true);
+}
+
+export function updateSpaceProduction(state: GameState, advance = false): SoundHint | undefined {
   let soundHint: SoundHint | undefined;
+  const bodies = Object.values(state.spaceBodies ?? {});
 
-  const bodies = Object.values(state.spaceBodies!);
-
-  // Starter space resources when player unlocks Tier 1 Solar System (already true in 2026!)
   const solarReady = isSolarSystemUnlocked(state);
   const player = state.countries[state.playerCountryId];
-  if (solarReady && player) {
-    ensureStarterSpaceStockpile(state, player.id);
-  }
 
   // Aggregate space resource production per country
   const energyByC: Record<string, number> = {};
@@ -902,28 +854,27 @@ export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
   const mineralsByC: Record<string, number> = {};
 
   for (const body of bodies) {
-    if (!body.ownerId) continue;
+    if (!body.ownerId || !solarReady) continue;
     energyByC[body.ownerId] = (energyByC[body.ownerId] ?? 0) + body.energyOutput;
     computeByC[body.ownerId] = (computeByC[body.ownerId] ?? 0) + body.computeOutput;
     mineralsByC[body.ownerId] = (mineralsByC[body.ownerId] ?? 0) + body.mineralsOutput;
     // Grow colony populations
-    if (body.population > 0) {
+    if (advance && body.population > 0) {
       body.population = Math.round(body.population * 1.008);
     }
   }
 
   // Include Earth high-tech compute buildings (data_center, agi_sanctum, research_lab)
   for (const loc of Object.values(state.locations)) {
-    if (loc.isSea || !loc.ownerId) continue;
+    if (loc.isSea || !loc.ownerId || loc.ownerId !== loc.controllerId) continue;
+    const site = siteCapacity(loc);
+    computeByC[loc.ownerId] = (computeByC[loc.ownerId] ?? 0) + site.online * 12 + site.labs * 5;
     for (const b of loc.buildings) {
       if (!b.active) continue;
-      if (b.buildingId === 'data_center') {
-        computeByC[loc.ownerId] = (computeByC[loc.ownerId] ?? 0) + 12 * b.level;
-      } else if (b.buildingId === 'agi_sanctum') {
-        computeByC[loc.ownerId] = (computeByC[loc.ownerId] ?? 0) + 45 * b.level;
-      } else if (b.buildingId === 'research_lab') {
-        computeByC[loc.ownerId] = (computeByC[loc.ownerId] ?? 0) + 5 * b.level;
-      } else if (b.buildingId === 'launchpad' || b.buildingId === 'orbital_elevator') {
+      if (b.buildingId === 'agi_sanctum') {
+        computeByC[loc.ownerId] += 45 * b.level;
+      } else if (solarReady && loc.ownerId === state.playerCountryId &&
+          (b.buildingId === 'launchpad' || b.buildingId === 'orbital_elevator')) {
         mineralsByC[loc.ownerId] = (mineralsByC[loc.ownerId] ?? 0) + 18 * b.level;
         energyByC[loc.ownerId] = (energyByC[loc.ownerId] ?? 0) + 15 * b.level;
       }
@@ -944,36 +895,28 @@ export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
     if (country.researchedAdvanceIds.includes('proto_agi')) aiAdvCompute += 25;
     if (country.researchedAdvanceIds.includes('artificial_general_intelligence')) aiAdvCompute += 40;
 
-    if (e > 0 || c > 0 || m > 0 || computeBonus > 0 || aiAdvCompute > 0 || solarReady) {
+    country.spaceCompute = Math.max(0, Math.round(c + computeBonus + aiAdvCompute));
+    if (advance && solarReady && country.id === state.playerCountryId) {
       country.spaceEnergy = Math.round(
         (country.spaceEnergy ?? 0) * 0.2 +
           e +
-          (solarReady && country.id === state.playerCountryId ? 25 : 0),
+          25,
       );
-      country.spaceCompute = Math.round(c + computeBonus + aiAdvCompute);
       country.spaceMinerals = Math.round(
         (country.spaceMinerals ?? 0) +
           m +
-          (solarReady && country.id === state.playerCountryId ? 30 : 0),
+          30,
       );
     }
   }
 
+  if (!advance) return;
   // Update Singularity progress for the player
   const sing = state.singularity!;
   if (player) {
-    sing.computePower = Math.max(sing.computePower, player.spaceCompute ?? 0);
-    if (
-      !sing.unlockedAgi &&
-      (player.researchedAdvanceIds.includes('proto_agi') ||
-        player.researchedAdvanceIds.includes('artificial_general_intelligence'))
-    ) {
-      sing.unlockedAgi = true;
-      if (sing.stage === 'dormant') {
-        sing.stage = 'proto_agi';
-        sing.ascensionProgress = Math.max(sing.ascensionProgress, 10);
-      }
-    }
+    if (sing.programCountryId && sing.programCountryId !== player.id) return;
+    sing.computePower = player.spaceCompute ?? 0;
+    if (sing.stage !== 'dormant' && nationalCapacity(state.locations, player.id).online < 3) return;
 
     if (
       sing.stage === 'proto_agi' ||
@@ -985,11 +928,6 @@ export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
       const prevStage = sing.stage;
       advanceSingularityStage(state, sing, player.id);
       if (sing.stage !== prevStage) soundHint = 'advance';
-
-      if (sing.stage === 'recursive_ascent' && sing.ascensionProgress >= 100) {
-        completeUniversalVictory(state, sing, player.id);
-        soundHint = 'advance';
-      }
     }
   }
 
@@ -1005,6 +943,10 @@ export function handleSpaceCommand(
   countryId: string,
   cmd: SimCommand,
 ): SystemCommandResult | null {
+  if (['BUILD_SPACE_FLEET', 'MOVE_SPACE_FLEET', 'COLONIZE_PLANET', 'BUILD_SPACE_STRUCTURE'].includes(cmd.type) &&
+      (!isSolarSystemUnlocked(state) || !state.countries[countryId]?.researchedAdvanceIds.includes('orbital_colonization'))) {
+    return { ok: false, message: 'Establish orbital industry first.' };
+  }
   switch (cmd.type) {
     case 'BUILD_SPACE_FLEET':
       return buildSpaceFleet(state, countryId, cmd.bodyId, cmd.shipClass, cmd.count ?? 1);

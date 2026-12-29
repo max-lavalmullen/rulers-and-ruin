@@ -10,6 +10,7 @@
 // - Navies: Sea A*, Patrol Maritime Presence, Blockades, Naval Combat, Transport
 // ============================================================================
 
+import { supplyCapacity, supplyDemand } from '../../shared/strategy';
 import {
   AGES,
   getGovernmentDef,
@@ -983,6 +984,7 @@ function executeNuclearDetonation(
       b.level = Math.max(1, b.level - 1);
     } else if (i % 2 === 0) {
       b.active = false;
+      b.repairDay = state.dayCount + 90;
     }
   }
 
@@ -1811,7 +1813,8 @@ function computeArmyCombatValues(state: GameState, army: Army) {
     const catMult =
       reg.category === 'regular' ? 1.15 : reg.category === 'mercenary' ? 1.1 : 0.85;
     const expMult = 1 + reg.experience / 250;
-    const scale = (reg.strength / 1000) * catMult * expMult * discipline;
+    const scale = (reg.strength / 1000) * catMult * expMult * discipline *
+      (0.55 + 0.45 * (army.supplyRatio ?? 1));
 
     if (reg.unitType === 'infantry') inf += reg.strength;
     else if (reg.unitType === 'cavalry') cav += reg.strength;
@@ -2457,6 +2460,22 @@ function completeOccupation(state: GameState, siege: Siege, loc: Location): void
 
 function tickArmiesDaily(state: GameState): void {
   const speedBonusCache = new Map<string, number>();
+  // Freeze demand before movement so splitting a stack or changing iteration
+  // order cannot create extra capacity. Include units already fighting.
+  if (state.date.year >= 1995) {
+    const loads = new Map<string, number>();
+    for (const army of Object.values(state.armies)) {
+      const key = army.ownerId + '/' + army.locationId;
+      loads.set(key, (loads.get(key) ?? 0) + supplyDemand(army));
+    }
+    for (const army of Object.values(state.armies)) {
+      const loc = state.locations[army.locationId];
+      const c = state.countries[army.ownerId];
+      const demand = loads.get(army.ownerId + '/' + army.locationId) ?? 0;
+      army.supplyRatio = c && loc && !loc.isSea && demand > 0
+        ? Math.min(1, supplyCapacity(loc, c) / demand) : 1;
+    }
+  }
 
   for (const army of Object.values(state.armies)) {
     if (army.inBattleId) continue;
@@ -2495,7 +2514,7 @@ function tickArmiesDaily(state: GameState): void {
         const roadBonus = 1 + nextLoc.roadLevel * 0.2;
         const spearheadBoost = army.order === 'spearhead' ? 1.14 : 1.0;
         const retreatBoost = army.isRetreating ? 1.45 : 1.0;
-        const dailyStep = (0.14 * slowest * bonus * roadBonus * spearheadBoost * retreatBoost) / terrainCost;
+        const dailyStep = ((0.6 + 0.4 * (army.supplyRatio ?? 1)) * 0.14 * slowest * bonus * roadBonus * spearheadBoost * retreatBoost) / terrainCost;
 
         army.moveProgress += dailyStep;
         if (army.moveProgress >= 1.0) {
@@ -2523,7 +2542,7 @@ function tickArmiesDaily(state: GameState): void {
       if (army.order === 'entrench_defense' || army.order === 'garrison') {
         army.entrenchment = clamp((army.entrenchment ?? 0) + 3.5 * (ownerDoc?.entrenchRate ?? 1), 0, 100);
       } else if (army.order === 'spearhead' || army.order === 'frontline_attack') {
-        army.planningBonus = clamp((army.planningBonus ?? 0) + 3.0 * (ownerDoc?.planningRate ?? 1), 0, 100);
+        army.planningBonus = clamp((army.planningBonus ?? 0) + 3.0 * (army.supplyRatio ?? 1) * (ownerDoc?.planningRate ?? 1), 0, 100);
       } else {
         // Gentle baseline dig-in while holding position
         army.entrenchment = clamp((army.entrenchment ?? 0) + 1.0 * (ownerDoc?.entrenchRate ?? 1), 0, 45);
@@ -2789,7 +2808,8 @@ export function tickMilitaryMonthly(state: GameState): void {
     if (!loc || !country) continue;
 
     // Attrition from starvation, winter in hostile land, or severe disease
-    let attritionRate = 0;
+    const supply = army.supplyRatio ?? 1;
+    let attritionRate = (1 - supply) * 0.045;
     if (army.foodSupply <= 0.5) attritionRate += 0.05;
     if (state.season === 'winter' && loc.controllerId !== army.ownerId) attritionRate += 0.025;
     if (loc.diseaseIntensity > 20) attritionRate += (loc.diseaseIntensity / 100) * 0.03;
@@ -2812,7 +2832,8 @@ export function tickMilitaryMonthly(state: GameState): void {
       reg.morale = Math.min(reg.maxMorale, reg.morale + reg.maxMorale * (inFriendly ? 0.25 : 0.12));
 
       if (inFriendly && reg.category !== 'levy' && reg.strength < reg.maxStrength) {
-        const need = Math.min(reg.maxStrength - reg.strength, 65);
+        const need = Math.min(reg.maxStrength - reg.strength,
+          Math.floor((country.priority === 'logistics' ? 95 : 65) * supply ** 2));
         if (reg.category === 'mercenary') {
           reg.strength += need;
         } else if (country.manpower >= need) {

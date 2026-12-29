@@ -397,7 +397,11 @@ export function tickPopsMonthly(state: GameState, rng: () => number): void {
       }
 
       // Natural growth / starvation
-      const deltaFloat = p.size * baseMonthlyGrowth;
+      // Modern cities have slower natural growth. Keep famine and war losses intact.
+      const growth = state.date.year >= 1995 && baseMonthlyGrowth > 0
+        ? baseMonthlyGrowth * (0.2 + (100 - loc.literacy) / 160)
+        : baseMonthlyGrowth;
+      const deltaFloat = p.size * growth;
       let delta = Math.trunc(deltaFloat);
       const frac = Math.abs(deltaFloat - delta);
       if (rng() < frac) {
@@ -417,7 +421,7 @@ export function tickPopsMonthly(state: GameState, rng: () => number): void {
         98,
       );
       const litDiff = targetLit - p.literacy;
-      const litStep = litDiff * 0.018 + (litDiff > 0 ? bldg.literacyGrowth * 0.12 : 0);
+      const litStep = litDiff * (state.date.year >= 1995 && loc.district !== 'campus' ? 0.004 : 0.018) + (litDiff > 0 ? bldg.literacyGrowth * 0.12 : 0);
       p.literacy = clamp(p.literacy + litStep, 0, 100);
 
       // Satisfaction convergence

@@ -3,6 +3,8 @@
 // Terrain banner, Control/Proximity, RGO, Food/Granary, Pops, Buildings, Fort
 // ============================================================================
 
+import { RegionPlan } from './StrategicPlanning';
+import { buildingCost, modernBuilding } from '../shared/strategy';
 import React, { useMemo, useState } from 'react';
 import {
   Anchor,
@@ -128,17 +130,18 @@ export const LocationInspector: React.FC = () => {
 
   const terrainColor = TERRAIN_COLORS[loc.terrain] ?? '#b7d687';
   const buildableDefs = Object.values(worldStatic.buildings).filter((b) => {
+    if (snapshot.date.year >= 1995 && !modernBuilding(b.id)) return false;
     if (b.coastalOnly && !loc.isCoastal) return false;
     if (b.requiredAdvanceId && player && !player.researchedAdvanceIds.includes(b.requiredAdvanceId)) {
       return false;
     }
     const existing = loc.buildings.find((inst) => inst.buildingId === b.id);
-    if (existing && existing.level >= b.maxLevel) return false;
+    if ((existing?.level ?? 0) + loc.constructionQueue.filter(q => q.buildingId === b.id).length >= b.maxLevel) return false;
     return true;
   });
 
-  const roadUpgradeCost = 25 + loc.roadLevel * 25;
-  const fortUpgradeCost = 60 + loc.fortLevel * 50;
+  const roadUpgradeCost = Math.round((35 + loc.roadLevel * 30) * (1 + player.inflation * 0.008));
+  const fortUpgradeCost = Math.round((75 + loc.fortLevel * 65) * (1 + player.inflation * 0.008));
 
   return (
     <section className="pointer-events-auto parchment-panel animate-cozy-pop fixed bottom-3 left-[76px] z-20 flex max-h-[68vh] w-[368px] flex-col overflow-hidden">
@@ -610,6 +613,7 @@ export const LocationInspector: React.FC = () => {
               )}
             </div>
 
+            {isOwnedByPlayer && snapshot.date.year >= 1995 && <RegionPlan loc={loc} player={player} />}
             {/* Buildings + Instant "+ Build" Picker */}
             <div className="parchment-card space-y-1.5 p-2">
               <div className="flex items-center justify-between">
@@ -644,6 +648,7 @@ export const LocationInspector: React.FC = () => {
                       >
                         {def?.name ?? inst.buildingId}{' '}
                         <span className="text-[#8c5a18]">Lv.{inst.level}</span>
+                        {!inst.active && <span className="text-[#983e31]"> · Offline {inst.repairDay && Math.max(0, inst.repairDay - snapshot.dayCount) + ' days'}</span>}
                       </div>
                     );
                   })}
@@ -682,7 +687,8 @@ export const LocationInspector: React.FC = () => {
               {showBuildPicker && isOwnedByPlayer && (
                 <div className="mt-1 max-h-40 space-y-1 overflow-y-auto rounded-xl border-2 border-[#cbb28b] bg-[#fdf3dc] p-1.5">
                   {buildableDefs.map((b) => {
-                    const canAfford = (player?.treasury ?? 0) >= b.cost;
+                    const cost = buildingCost(b.cost, player);
+                    const canAfford = player.treasury >= cost && loc.controllerId === player.id;
                     return (
                       <button
                         key={b.id}
@@ -706,7 +712,7 @@ export const LocationInspector: React.FC = () => {
                           </div>
                         </div>
                         <span className="ml-2 shrink-0 rounded-md bg-[#fce3a4] px-1.5 py-0.5 font-display text-[10px] font-bold text-[#3d2410]">
-                          {b.cost}d
+                          {cost}d
                         </span>
                       </button>
                     );

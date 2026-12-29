@@ -6,6 +6,9 @@
 // - Event Trigger Engine & Full Choice Effect Resolver
 // ============================================================================
 
+import { refreshLocationPopSummaries } from '../core/pops';
+import { recomputeCountryProximity } from '../core/control';
+import { budgetHearing, domesticEventFilter, regionalEvents } from './modernEvents';
 import { getGovernmentDef } from '../../shared/constants';
 import type {
   ActiveEvent,
@@ -744,6 +747,24 @@ function applyEventEffect(
   const country = state.countries[countryId];
   if (!country) return;
 
+  const investment = effect.investment;
+  if (investment) {
+    const loc = state.locations[investment.locationId];
+    if (!loc || loc.ownerId !== countryId || loc.controllerId !== countryId) return;
+    if (investment.workdays) {
+      if (!loc.districtProject) return;
+      loc.districtProject.daysLeft = Math.max(1, loc.districtProject.daysLeft - investment.workdays);
+    }
+    if (investment.development) loc.development = Math.min(100, loc.development + investment.development);
+    if (investment.road) {
+      loc.roadLevel = Math.min(3, loc.roadLevel + investment.road);
+      recomputeCountryProximity(state, country);
+    }
+    if (investment.literacy) {
+      for (const p of loc.pops) p.literacy = Math.min(100, p.literacy + investment.literacy);
+      refreshLocationPopSummaries(loc);
+    }
+  }
   if (effect.treasury) country.treasury += effect.treasury;
   if (effect.stability) country.stability = clamp(country.stability + effect.stability, -100, 100);
   if (effect.legitimacy) country.legitimacy = clamp(country.legitimacy + effect.legitimacy, 0, 100);
@@ -858,16 +879,22 @@ function tryTriggerPlayerEvent(state: GameState): SoundHint | undefined {
   if (pendingForPlayer >= 2) return undefined;
 
   // ~13% chance per month (~1.5 charming events per year)
-  if (nextRandom(state) > 0.13) return undefined;
+  const hearing = budgetHearing(state);
+  if (!hearing && nextRandom(state) > 0.13) return undefined;
+  const relevant = domesticEventFilter(state);
 
   const playerGov = player.governmentType ?? 'feudal_monarchy';
   const playerGovDef = getGovernmentDef(playerGov);
-  const allEvents: EventDef[] = [...state.events, ...CONSTITUTIONAL_EVOLUTION_EVENTS];
+  const allEvents: EventDef[] = hearing ? [hearing] : [...state.events, ...CONSTITUTIONAL_EVOLUTION_EVENTS, ...regionalEvents(state)];
 
   const MEDIEVAL_EVENT_RE =
     /\b(feudal|knight|guild|monastery|baron|serf|crusade|joust|alchemist|inquisit|heretic|tournament|royal marriage|vassalage|plague doctor|flagellant)\b/i;
 
   const eligible: EventDef[] = allEvents.filter((ev) => {
+    if (state.date.year >= 1995 && (ev.minYear ?? 0) < 1990 && !ev.id.startsWith('evo_') &&
+        ev.id !== 'evt_atom_moon_landing') return false;
+    if (!relevant(ev.id) || state.activeEvents.some(e => e.eventId === ev.id && e.countryId === playerId)) return false;
+    if ((player.eventReadyDay?.[ev.id] ?? 0) > state.dayCount) return false;
     if (ev.oncePerGame && state.firedEventIds.includes(ev.id)) return false;
     if (ev.minYear !== undefined && state.date.year < ev.minYear) return false;
     if (ev.maxYear !== undefined && state.date.year > ev.maxYear) return false;
@@ -911,6 +938,8 @@ function tryTriggerPlayerEvent(state: GameState): SoundHint | undefined {
 
   if (picked.oncePerGame) {
     state.firedEventIds.push(picked.id);
+  } else if (state.date.year >= 1995) {
+    (player.eventReadyDay ??= {})[picked.id] = state.dayCount + 3 * 365;
   }
 
   const active: ActiveEvent = {

@@ -55,6 +55,8 @@ import {
   refreshGlobalMetrics,
   tickColonizationMonthly,
 } from './colonization';
+import { progressResearch } from '../systems/advances';
+import { updateSpaceProduction } from '../systems/space';
 import { tickControlMonthly } from './control';
 import {
   handleEconomyCommand,
@@ -500,6 +502,10 @@ export class SimulationEngine {
     tickControlMonthly(state, true);
     refreshCountryDemographics(state, undefined, false);
     tickEconomyMonthly(state, false);
+    if (state.date.year >= 1995) {
+      progressResearch(state);
+      updateSpaceProduction(state);
+    }
     refreshGlobalMetrics(state);
 
     return state;
@@ -606,6 +612,7 @@ export class SimulationEngine {
         : 0;
     const econRes = handleEconomyCommand(this.state, command);
     if (econRes.handled) {
+      if (command.type === 'SET_PRIORITY') progressResearch(this.state);
       if (
         isLocalPlayer &&
         command.type === 'BUILD_BUILDING' &&
@@ -758,6 +765,7 @@ export class SimulationEngine {
       case 'SELECT_RESEARCH':
       case 'EMBRACE_INSTITUTION': {
         const soundHint = handleAdvancesCommand(this.state, command, rng);
+        progressResearch(this.state);
         refreshGlobalMetrics(this.state);
         return soundHint;
       }
@@ -804,23 +812,7 @@ export class SimulationEngine {
       case 'SELECT_PLAYER_COUNTRY':
       case 'SET_PLAYER_COUNTRY': {
         if (this.state.countries[command.countryId]) {
-          const prevPlayerId = this.state.playerCountryId;
           this.state.playerCountryId = command.countryId;
-
-          // Before campaign clock starts (lobby nation selection), transfer
-          // starter orbital base (e.g. sol_luna) & vanguard fleet to the chosen nation.
-          if (this.state.dayCount === 0 && prevPlayerId !== command.countryId) {
-            for (const body of Object.values(this.state.spaceBodies ?? {})) {
-              if (body.ownerId === prevPlayerId) {
-                body.ownerId = command.countryId;
-              }
-            }
-            for (const fleet of Object.values(this.state.spaceFleets ?? {})) {
-              if (fleet.countryId === prevPlayerId) {
-                fleet.countryId = command.countryId;
-              }
-            }
-          }
 
           syncCountryAIFlags(this.state);
           if (command.type === 'SELECT_PLAYER_COUNTRY' && command.startPlaying) {

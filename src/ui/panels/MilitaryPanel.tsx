@@ -655,6 +655,12 @@ export const MilitaryPanel: React.FC = () => {
                     </div>
                   </div>
 
+                  {snapshot.date.year >= 1995 && (
+                    <div className={`rounded-lg px-2 py-1 text-[10px] font-bold ${(army.supplyRatio ?? 1) < 1 ? 'bg-[#ffe1cc] text-[#91382f]' : 'bg-[#e2f2df] text-[#386c53]'}`}>
+                      Supply {Math.round((army.supplyRatio ?? 1) * 100)}% · {Math.round((0.55 + 0.45 * (army.supplyRatio ?? 1)) * 100)}% combat power
+                      {(army.supplyRatio ?? 1) < 1 && <div>Spread units out, improve roads or mobilize. Armor and spearheads need more supply.</div>}
+                    </div>
+                  )}
                   {/* Morale, Rations, Entrenchment & Planning Bars */}
                   <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px] font-bold">
                     <div>

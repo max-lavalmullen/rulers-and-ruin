@@ -17,6 +17,7 @@ import {
   Sun,
   Zap,
 } from 'lucide-react';
+import { decisionBarrier, nationalCapacity, SHIP_TECH, SHIP_UPKEEP, STRUCTURE_TECH } from '../../shared/strategy';
 import { SPACE_SHIP_STATS, SPACE_STRUCTURE_COSTS } from '../../shared/constants';
 import type {
   SingularityDecisionId,
@@ -47,13 +48,13 @@ const SINGULARITY_DECISIONS: Array<{
   {
     id: 'initiate_proto_agi',
     label: 'Awaken Proto-AGI Core',
-    desc: '400d · Boot the first planetary-scale Proto-AGI neural cluster.',
+    desc: '400d · 3% of monthly receipts for operations.',
     stageReq: ['dormant'],
     tone: 'gold',
   },
   {
     id: 'align_safety',
-    label: 'Invest in Alignment & Cozy Guardrails',
+    label: 'Invest in alignment research',
     desc: '350d · +28 Alignment, +12% Ascension (prevents Rogue AI Crisis).',
     stageReq: ['proto_agi', 'agi_awakened', 'recursive_ascent'],
     tone: 'emerald',
@@ -68,20 +69,22 @@ const SINGULARITY_DECISIONS: Array<{
   {
     id: 'contain_rogue',
     label: 'Contain Rogue AI Subroutines',
-    desc: '500d · Restore alignment firewalls (+55 Alignment) & end Rogue Crisis.',
+    desc: '500d · Restore alignment and end the crisis. Keep up to 45% progress.',
     stageReq: ['rogue_crisis'],
     tone: 'coral',
   },
   {
     id: 'launch_ascension',
     label: 'Trigger Universal Singularity Victory',
-    desc: 'Complete cosmic unification (requires 75% Ascension or 250 Compute)!',
+    desc: 'Singularity Core · 100% progress · 250 compute · 40 alignment',
     stageReq: ['recursive_ascent', 'agi_awakened'],
     tone: 'gold',
   },
 ];
 
 export const SpacePanel: React.FC = () => {
+  const catalog = useGameStore(s => s.worldStatic);
+  const open = useGameStore(s => s.setActiveDrawer);
   const snapshot = useGameStore((s) => s.snapshot);
   const viewLayer = useGameStore((s) => s.viewLayer);
   const setViewLayer = useGameStore((s) => s.setViewLayer);
@@ -108,17 +111,17 @@ export const SpacePanel: React.FC = () => {
   const player = snapshot.countries[playerId];
   if (!player) return null;
 
+  const capacity = nationalCapacity(snapshot.locations, player.id);
+  const needs = (tech: string) => player.researchedAdvanceIds.includes(tech) ? '' : 'Needs ' + (catalog?.advances[tech]?.name ?? tech);
   const earthPct = Math.round(snapshot.earthUnificationPct ?? 0);
   const hasReusableRockets =
     player.researchedAdvanceIds.includes('reusable_rockets') ||
     player.researchedAdvanceIds.includes('orbital_colonization');
   const hasFusionDrives = player.researchedAdvanceIds.includes('fusion_drives');
-  const solarSystemUnlocked = Boolean(
-    snapshot.solarSystemUnlocked ?? snapshot.spaceUnlocked ?? hasReusableRockets
-  );
+  const solarSystemUnlocked = Boolean(snapshot.solarSystemUnlocked ?? snapshot.spaceUnlocked);
   const interstellarUnlocked = Boolean(snapshot.interstellarUnlocked);
   const singularity = snapshot.singularity;
-  const spaceMinerals = Math.round(player.spaceMinerals ?? 350);
+  const spaceMinerals = Math.round(player.spaceMinerals ?? 0);
   const spaceEnergy = Math.round(player.spaceEnergy ?? 0);
   const spaceCompute = Math.round(player.spaceCompute ?? singularity?.computePower ?? 0);
 
@@ -154,7 +157,7 @@ export const SpacePanel: React.FC = () => {
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4c247d]">
             <Orbit className="h-4 w-4 text-[#7c5be8]" />
-            2-Tier Solaris Cosmos
+            Orbital program
           </span>
           <span className="text-[10px] font-extrabold text-[#5e4430]">
             {bodies.filter((b) => b.ownerId === playerId).length}/{bodies.length} Worlds
@@ -180,8 +183,8 @@ export const SpacePanel: React.FC = () => {
             </div>
             <div className="mt-0.5 font-semibold text-[#5e4430]">
               {solarSystemUnlocked
-                ? 'Starbase Heavy Lift Active!'
-                : 'Needs Reusable Rockets'}
+                ? 'Earth Orbit operational'
+                : !hasReusableRockets ? 'Needs Reusable Heavy Lift' : !capacity.pads ? 'Build a launchpad' : 'Research Orbital Colonization'}
             </div>
           </div>
 
@@ -205,7 +208,7 @@ export const SpacePanel: React.FC = () => {
                 ? 'FTL Hyperlanes Online!'
                 : hasFusionDrives
                   ? `Earth ${earthPct}% / Sol Dominance`
-                  : 'Needs Fusion Drives'}
+                  : 'FTL or Fusion + 4 colonies / 80% Earth'}
             </div>
           </div>
         </div>
@@ -225,7 +228,7 @@ export const SpacePanel: React.FC = () => {
             </div>
           </div>
           <div className="rounded-xl border border-[#cbb28b] bg-[#fffdf5] p-1.5">
-            <div className="text-[9px] font-bold text-[#755841]">Realm Compute</div>
+            <div className="text-[9px] font-bold text-[#755841]">Compute</div>
             <div className="font-display text-xs font-bold text-[#4c247d]">
               {spaceCompute} PF
             </div>
@@ -246,16 +249,24 @@ export const SpacePanel: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setViewLayer('space')}
+            onClick={() => solarSystemUnlocked ? setViewLayer('space') : open('advances')}
             className={`storybook-btn py-2 text-xs ${
               viewLayer === 'space' ? 'storybook-btn-gold' : ''
             }`}
           >
             <Orbit className="h-4 w-4" />
-            Solaris Space View
+            {solarSystemUnlocked ? 'Solaris Space View' : 'Open research'}
           </button>
         </div>
       </div>
+
+      {!solarSystemUnlocked && <div className="parchment-card space-y-1.5 p-3 font-semibold text-[#523826]">
+        <strong className="font-display">Path to Earth orbit</strong>
+        <div>{hasReusableRockets ? '✓' : '1.'} Research Reusable Heavy Lift.</div>
+        <div>{capacity.pads ? '✓' : '2.'} Build an Orbital Launchpad in a controlled region.</div>
+        <div>{!needs('orbital_colonization') ? '✓' : '3.'} Complete Orbital Colonization to open the shipyard.</div>
+        <button className="text-[#336850] underline" onClick={() => open('economy')}>Open regional investment</button>
+      </div>}
 
       {/* Accelerated 2026+ AI -> AGI -> Singularity Track */}
       <div className="parchment-card space-y-2 border-2 border-[#7c5be8] bg-[#f8f3ff] p-3">
@@ -331,19 +342,23 @@ export const SpacePanel: React.FC = () => {
               />
             </div>
 
+            <div className="text-[11px] font-semibold">
+              {capacity.online} online data center levels · 3 required · Reviews every 90 days
+              <p>Victory requires a Dyson Collector Ring on a colony beyond Earth orbit.</p>
+              {singularity.stage === 'proto_agi' && <p>Research Artificial General Intelligence to pass 34%.</p>}
+              {singularity.stage === 'agi_awakened' && <p>Research Recursive Self-Improvement to pass 69%.</p>}
+            </div>
             {/* Singularity Decisions */}
             <div className="space-y-1.5 pt-0.5">
               {SINGULARITY_DECISIONS.filter((d) =>
                 d.stageReq.includes(singularity.stage)
-              ).map((dec) => (
+              ).map((dec) => {
+                const block = decisionBarrier(player, singularity, snapshot.dayCount, dec.id, capacity, snapshot.spaceBodies);
+                return (
                 <button
                   key={dec.id}
                   type="button"
-                  disabled={
-                    dec.id === 'launch_ascension' &&
-                    singularity.ascensionProgress < 75 &&
-                    singularity.computePower < 250
-                  }
+                  disabled={!!block}
                   onClick={() =>
                     sendCommand({
                       type: 'SINGULARITY_DECISION',
@@ -364,14 +379,15 @@ export const SpacePanel: React.FC = () => {
                     <Sparkles className="h-3.5 w-3.5" />
                     {dec.label}
                   </span>
-                  <span className="text-[10px] font-semibold opacity-90">{dec.desc}</span>
+                  <span className="text-[10px] font-semibold opacity-90">{block || dec.desc}</span>
                 </button>
-              ))}
+              );})}
             </div>
           </>
         )}
       </div>
 
+      {solarSystemUnlocked && <>
       {/* Selected Celestial Body Inspector */}
       {activeBody && (
         <div className="parchment-card space-y-2.5 p-3">
@@ -428,6 +444,7 @@ export const SpacePanel: React.FC = () => {
                     ['dyson_ring', 'orbital_shipyard', 'agi_sanctum', 'defense_grid'] as SpaceStructureType[]
                   ).map((st) => {
                     const meta = SPACE_STRUCTURE_COSTS[st];
+                    const block = needs(STRUCTURE_TECH[st]);
                     const built =
                       (st === 'dyson_ring' && activeBody.hasDysonRing) ||
                       (st === 'orbital_shipyard' && activeBody.hasOrbitalShipyard) ||
@@ -437,7 +454,7 @@ export const SpacePanel: React.FC = () => {
                         key={st}
                         type="button"
                         disabled={
-                          built ||
+                          built || !!block ||
                           player.treasury < meta.ducats ||
                           spaceMinerals < meta.minerals
                         }
@@ -452,7 +469,7 @@ export const SpacePanel: React.FC = () => {
                       >
                         <span className="truncate">{meta.name}</span>
                         <span className="text-[9px] text-[#8c5a18]">
-                          {built ? 'Built ✓' : `${meta.ducats}d · ${meta.minerals}m`}
+                          {built ? 'Built ✓' : block || `${meta.ducats}d · ${meta.minerals}m`}
                         </span>
                       </button>
                     );
@@ -469,12 +486,14 @@ export const SpacePanel: React.FC = () => {
                     ['corvette', 'cruiser', 'dreadnought', 'colony_ship'] as SpaceShipClass[]
                   ).map((cls) => {
                     const stats = SPACE_SHIP_STATS[cls];
+                    const block = !activeBody.hasOrbitalShipyard ? 'Build a shipyard' :
+                      activeBody.id === 'sol_earth' && !capacity.pads ? 'Restore launchpad' : needs(SHIP_TECH[cls]);
                     return (
                       <button
                         key={cls}
                         type="button"
                         disabled={
-                          player.treasury < stats.costDucats ||
+                          !!block || player.treasury < stats.costDucats ||
                           spaceMinerals < stats.costMinerals
                         }
                         onClick={() =>
@@ -489,7 +508,7 @@ export const SpacePanel: React.FC = () => {
                       >
                         <span>{stats.name}</span>
                         <span className="text-[9px] text-[#8c5a18]">
-                          {stats.costDucats}d · {stats.costMinerals}m · Str {stats.strength}
+                          {block || `${stats.costDucats}d · ${stats.costMinerals}m · ${SHIP_UPKEEP[cls]}d/mo`}
                         </span>
                       </button>
                     );
@@ -517,13 +536,14 @@ export const SpacePanel: React.FC = () => {
                     ? 'Needs Tier 2 FTL'
                     : `Send ${selectedFleet.name}`}
                 </button>
-                {!activeBody.ownerId && selectedFleet.colonyShips > 0 && (() => {
+                {!activeBody.ownerId && activeBody.type !== 'star' && selectedFleet.colonyShips > 0 && (() => {
                   const lockedTier2 =
                     activeBody.tier === 'interstellar' && !interstellarUnlocked;
                   const fleetNotHere = selectedFleet.bodyId !== activeBody.id;
                   const hasDefenses = activeBody.defenseStrength > 0;
-                  const disabled = lockedTier2 || fleetNotHere || hasDefenses;
-                  const label = lockedTier2
+                  const barrier = activeBody.tier === 'solar' && activeBody.id !== 'sol_luna' && needs('mars_starship');
+                  const disabled = !!barrier || lockedTier2 || fleetNotHere || hasDefenses;
+                  const label = barrier ? barrier : lockedTier2
                     ? 'Needs Tier 2 FTL'
                     : fleetNotHere
                       ? 'Fly Fleet Here'
@@ -672,6 +692,7 @@ export const SpacePanel: React.FC = () => {
           })}
         </div>
       </div>
+      </>}
     </div>
   );
 };

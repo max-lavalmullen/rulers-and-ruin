@@ -658,6 +658,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setViewLayer: (layer) => {
+    if (layer === 'space' && !get().snapshot?.spaceUnlocked) return set({ activeDrawer: 'space' });
     soundEngine.play('page');
     set((state) => ({
       viewLayer: layer,
@@ -671,6 +672,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   setMapMode: (mode) => {
+    if (mode === 'space' && !get().snapshot?.spaceUnlocked) return set({ activeDrawer: 'space' });
     soundEngine.play('click');
     set({
       mapMode: mode,

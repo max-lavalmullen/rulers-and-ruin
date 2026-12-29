@@ -3,6 +3,7 @@
 // Floats smoothly over the live 3D storybook Earth diorama map
 // ============================================================================
 
+import { openingBrief } from './StrategicPlanning';
 import React, { useMemo, useState } from 'react';
 import {
   BookOpen,
@@ -465,7 +466,7 @@ export const TitleAndLobby: React.FC = () => {
                   <BookOpen className="h-3 w-3" />
                   {bookmarkMeta.year} Chronicle
                 </div>
-                {activeCountry.description}
+                {bookmarkMeta.year === 2026 ? openingBrief(activeCountry) : activeCountry.description}
               </div>
 
               {activeSituations.length > 0 && (

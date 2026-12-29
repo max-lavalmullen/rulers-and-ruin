@@ -265,9 +265,10 @@ export const START_BOOKMARKS: StartBookmarkDef[] = [
       'brazil',
       'south_korea',
       'australia',
+      'niger',
     ],
     description:
-      'Compute clusters hum across six continents, orbital launchpads warm up, and whoever unifies Earth & masters AGI claims the cosmos.',
+      'Develop your regions, sustain armies overseas and compete to establish permanent orbital industry and general AI.',
   },
 ];
 
@@ -804,7 +805,6 @@ export const GOVERNMENT_DEFS: Record<GovernmentType, GovernmentDef> = {
     popLabels: FUTURE_POP_LABELS,
     cabinetRoles: ['Orbital Envoy', 'Strategic AI Command', 'Compute Steward'],
     requiresAdvanceId: 'agentic_swarms',
-    minYear: 2026,
     canTransitionFrom: [
       'constitutional_monarchy',
       'presidential_republic',

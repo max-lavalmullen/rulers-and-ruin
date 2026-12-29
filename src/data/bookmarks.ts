@@ -1,3 +1,4 @@
+import { modernStart } from './modernStarts';
 // ============================================================================
 // Rulers & Ruin — 7 Historical & Modern Start Date Bookmarks (1337 -> 2026)
 // Applies exact 50-state US & 50m world borders, real 2026 leaders, superpower
@@ -51,22 +52,9 @@ function getEraStartingTech(bookmarkId: StartDateId): {
 
   const advances = ADVANCES_LIST.filter((adv) => {
     const aIdx = AGE_ORDER.indexOf(adv.ageId);
+    if (bookmarkId === '2026' && adv.id === 'orbital_rocketry') return false;
     if (aIdx < ageIdx) return true;
     if (aIdx === ageIdx && adv.prerequisites.length === 0) return true;
-    // In 2026: Frontier LLMs & Reusable Rockets (Starbase Mechazilla) are LIVE at Turn 0!
-    // Unlocks Tier 1 Sol System immediately while keeping Agentic Swarms / AGI / FTL right ahead.
-    if (
-      bookmarkId === '2026' &&
-      [
-        'global_fiber_net',
-        'automated_logistics',
-        'autonomous_drones',
-        'frontier_llms',
-        'reusable_rockets',
-      ].includes(adv.id)
-    ) {
-      return true;
-    }
     return false;
   }).map((a) => a.id);
 
@@ -804,7 +792,7 @@ export function buildBookmarkWorld(
       effectiveDef,
       idx++,
       bookmarkId,
-      tech.advances,
+      bookmarkId === '2026' ? [...tech.advances, ...modernStart(cid).advances] : tech.advances,
       tech.institutions
     );
     applyBookmarkRuler(bookmarkId, country);

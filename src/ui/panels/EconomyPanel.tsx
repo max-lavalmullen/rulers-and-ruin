@@ -13,6 +13,8 @@ import {
   Route,
   X,
 } from 'lucide-react';
+import { NationalBudget, RegionPlan } from '../StrategicPlanning';
+import { buildingCost, modernBuilding } from '../../shared/strategy';
 import { getGovernmentDef } from '../../shared/constants';
 import { useGameStore } from '../../store/gameStore';
 import { formatDucats } from '../formatters';
@@ -44,6 +46,9 @@ export const EconomyPanel: React.FC = () => {
   const targetLoc =
     ownedLocations.find((l) => l.id === selectedLocId) ?? ownedLocations[0] ?? null;
 
+  const modern = snapshot.date.year >= 1995;
+  const roadCost = Math.round((35 + (targetLoc?.roadLevel ?? 0) * 30) * (1 + player.inflation * 0.008));
+  const fortCost = Math.round((75 + (targetLoc?.fortLevel ?? 0) * 65) * (1 + player.inflation * 0.008));
   const constructions = ownedLocations.flatMap((l) =>
     l.constructionQueue.map((c) => ({
       ...c,
@@ -53,12 +58,16 @@ export const EconomyPanel: React.FC = () => {
   );
 
   const buildableDefs = Object.values(worldStatic.buildings).filter((def) => {
+    if (modern && !modernBuilding(def.id)) return false;
     if (buildingFilter !== 'all' && def.category !== buildingFilter) return false;
     if (targetLoc && def.coastalOnly && !targetLoc.isCoastal) return false;
     if (def.requiredAdvanceId && !player.researchedAdvanceIds.includes(def.requiredAdvanceId)) {
       return false;
     }
     return true;
+  }).sort((a, b) => {
+    const priority = ['power_plant', 'research_lab', 'data_center', 'launchpad'];
+    return Number(priority.includes(b.id)) - Number(priority.includes(a.id));
   });
 
   return (
@@ -95,6 +104,11 @@ export const EconomyPanel: React.FC = () => {
             <div className="text-[10px] font-extrabold uppercase text-[#cc4b41]">
               Expenses (-{b.totalExpense.toFixed(1)})
             </div>
+            {modern && <>
+              <Row label="Public services" val={`-${(b.publicServices ?? 0).toFixed(2)}`} />
+              <Row label="Space & AI" val={`-${(b.programExpense ?? 0).toFixed(2)}`} />
+              <Row label="Priority" val={`-${(b.priorityExpense ?? 0).toFixed(2)}`} />
+            </>}
             <Row label="Army Maint." val={`-${b.armyMaintenance.toFixed(2)}`} />
             <Row label="Navy Maint." val={`-${b.navyMaintenance.toFixed(2)}`} />
             <Row label="Forts" val={`-${b.fortMaintenance.toFixed(2)}`} />
@@ -105,6 +119,7 @@ export const EconomyPanel: React.FC = () => {
         </div>
       </div>
 
+      {modern && <NationalBudget snapshot={snapshot} player={player} />}
       {/* Minting & Loans */}
       <div className="parchment-card space-y-2.5 p-3">
         <div className="flex items-center justify-between">
@@ -205,7 +220,7 @@ export const EconomyPanel: React.FC = () => {
           <div className="flex items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4a3525]">
               <Building2 className="h-4 w-4 text-[#c4834b]" />
-              Realm Builder
+              {modern ? 'Regional investment' : 'Realm Builder'}
             </span>
             <select
               value={targetLoc.id}
@@ -220,12 +235,13 @@ export const EconomyPanel: React.FC = () => {
             </select>
           </div>
 
+          {modern && <RegionPlan loc={targetLoc} player={player} />}
           {/* Quick Road & Fort Upgrade */}
           <div className="grid grid-cols-2 gap-2">
             <button
               disabled={
                 targetLoc.roadLevel >= 3 ||
-                player.treasury < 25 + targetLoc.roadLevel * 25
+                player.treasury < roadCost
               }
               onClick={() =>
                 sendCommand({ type: 'UPGRADE_ROAD', locationId: targetLoc.id })
@@ -235,12 +251,12 @@ export const EconomyPanel: React.FC = () => {
               <Route className="h-3.5 w-3.5" />
               {targetLoc.roadLevel >= 3
                 ? 'Max Road (Lv.3)'
-                : `Road Lv.${targetLoc.roadLevel}→${targetLoc.roadLevel + 1} (${25 + targetLoc.roadLevel * 25}d)`}
+                : `Road Lv.${targetLoc.roadLevel}→${targetLoc.roadLevel + 1} (${roadCost}d)`}
             </button>
             <button
               disabled={
                 targetLoc.fortLevel >= 4 ||
-                player.treasury < 60 + targetLoc.fortLevel * 50
+                player.treasury < fortCost
               }
               onClick={() =>
                 sendCommand({ type: 'UPGRADE_FORT', locationId: targetLoc.id })
@@ -250,13 +266,13 @@ export const EconomyPanel: React.FC = () => {
               <Castle className="h-3.5 w-3.5" />
               {targetLoc.fortLevel >= 4
                 ? 'Max Fort (Lv.4)'
-                : `Fort Lv.${targetLoc.fortLevel}→${targetLoc.fortLevel + 1} (${60 + targetLoc.fortLevel * 50}d)`}
+                : `Fort Lv.${targetLoc.fortLevel}→${targetLoc.fortLevel + 1} (${fortCost}d)`}
             </button>
           </div>
 
           {/* Category Filter */}
           <div className="flex flex-wrap gap-1">
-            {['all', 'economy', 'production', 'military', 'government', 'culture', 'infrastructure'].map(
+            {['all', 'economy', 'production', 'military', 'naval', 'government', 'culture', 'infrastructure'].map(
               (cat) => (
                 <button
                   key={cat}
@@ -277,8 +293,9 @@ export const EconomyPanel: React.FC = () => {
           <div className="max-h-56 space-y-1.5 overflow-y-auto pr-1">
             {buildableDefs.map((def) => {
               const existing = targetLoc.buildings.find((i) => i.buildingId === def.id);
-              const maxed = Boolean(existing && existing.level >= def.maxLevel);
-              const canAfford = player.treasury >= def.cost;
+              const maxed = (existing?.level ?? 0) + targetLoc.constructionQueue.filter(q => q.buildingId === def.id).length >= def.maxLevel;
+              const cost = buildingCost(def.cost, player);
+              const canAfford = player.treasury >= cost && targetLoc.controllerId === player.id;
               return (
                 <div
                   key={def.id}
@@ -306,7 +323,7 @@ export const EconomyPanel: React.FC = () => {
                     }
                     className="storybook-btn storybook-btn-gold shrink-0 px-2.5 py-1 text-[11px]"
                   >
-                    {maxed ? 'Max' : `${def.cost}d`}
+                    {maxed ? 'Max' : `${cost}d`}
                   </button>
                 </div>
               );

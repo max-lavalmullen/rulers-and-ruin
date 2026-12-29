@@ -11,6 +11,8 @@ import {
   Lock,
   Sparkles,
 } from 'lucide-react';
+import { TechnologyRace } from '../StrategicPlanning';
+import { institutionCost, institutionCoverage, nationalCapacity, researchBarrier } from '../../shared/strategy';
 import { AGES } from '../../shared/constants';
 import type { AgeFocus, AgeId } from '../../shared/types';
 import { useGameStore } from '../../store/gameStore';
@@ -48,6 +50,7 @@ export const AdvancesPanel: React.FC = () => {
     ? Math.min(100, Math.max(0, Math.round(player.researchProgress)))
     : 0;
 
+  const capacity = nationalCapacity(snapshot.locations, player.id);
   const institutions = Object.values(worldStatic.institutions);
 
   return (
@@ -95,7 +98,9 @@ export const AdvancesPanel: React.FC = () => {
             </div>
             {activeAdv && (
               <div className="text-[10px] font-bold text-[#755841]">
-                {researchPct}% (Cost {activeAdv.cost})
+                {researchPct}% · {player.monthlyResearchRate > 0
+                  ? Math.ceil((100 - player.researchProgress) * activeAdv.cost / (100 * player.monthlyResearchRate)) + ' months'
+                  : 'Paused'}
               </div>
             )}
           </div>
@@ -139,6 +144,7 @@ export const AdvancesPanel: React.FC = () => {
         </div>
       </div>
 
+      {snapshot.date.year >= 1995 && <TechnologyRace snapshot={snapshot} player={player} />}
       {/* ADVANCES TREE */}
       {viewMode === 'advances' && (
         <div className="space-y-2.5">
@@ -208,12 +214,17 @@ export const AdvancesPanel: React.FC = () => {
                     const instMet =
                       !adv.requiredInstitutionId ||
                       player.embracedInstitutionIds.includes(adv.requiredInstitutionId);
-                    const canPick = !researched && prereqsMet && instMet;
+                    const blocked =
+                      activeAgeMeta.startYear > snapshot.date.year ? 'Available from ' + activeAgeMeta.startYear :
+                      !prereqsMet ? 'Requires ' + adv.prerequisites.filter(id => !player.researchedAdvanceIds.includes(id)).map(id => worldStatic.advances[id].name).join(', ') :
+                      !instMet ? 'Embrace ' + worldStatic.institutions[adv.requiredInstitutionId!].name :
+                      researchBarrier(adv.id, capacity);
+                    const canPick = !researched && !blocked;
 
                     return (
                       <button
                         key={adv.id}
-                        disabled={!canPick && !isResearching}
+                        disabled={!canPick}
                         onClick={() =>
                           sendCommand({ type: 'SELECT_RESEARCH', advanceId: adv.id })
                         }
@@ -248,6 +259,7 @@ export const AdvancesPanel: React.FC = () => {
                         </div>
                         <div className="text-[10px] font-semibold text-[#755841]">
                           {adv.description}
+                          {!researched && blocked && <div className="mt-1 font-bold text-[#923d28]">{blocked}</div>}
                         </div>
                         <div className="flex flex-wrap gap-1">
                           {Object.entries(adv.effects).map(([k, v]) => (
@@ -280,14 +292,10 @@ export const AdvancesPanel: React.FC = () => {
           {institutions.map((inst) => {
             const spawned = snapshot.spawnedInstitutionIds.includes(inst.id);
             const embraced = player.embracedInstitutionIds.includes(inst.id);
-            const avgSpread =
-              ownedLocations.length > 0
-                ? ownedLocations.reduce(
-                    (acc, l) => acc + (l.institutions[inst.id] ?? 0),
-                    0
-                  ) / ownedLocations.length
-                : 0;
-            const canEmbrace = spawned && !embraced && avgSpread >= 10;
+            const coverage = institutionCoverage(ownedLocations, inst.id);
+            const avgSpread = coverage * 100;
+            const cost = institutionCost(coverage, ownedLocations.length);
+            const canEmbrace = spawned && !embraced && coverage >= 0.2 && player.treasury >= cost;
 
             return (
               <div
@@ -302,7 +310,7 @@ export const AdvancesPanel: React.FC = () => {
                       {inst.name}
                     </div>
                     <div className="text-[10px] font-bold text-[#755841]">
-                      Era {inst.spawnYear}+ · {spawned ? `Spread ${Math.round(avgSpread)}%` : 'Not Spawned Yet'}
+                      Era {inst.spawnYear}+ · {spawned ? `Coverage ${Math.floor(avgSpread)}%` : 'Not Spawned Yet'}
                     </div>
                   </div>
                   {embraced ? (
@@ -320,7 +328,7 @@ export const AdvancesPanel: React.FC = () => {
                       }
                       className="storybook-btn storybook-btn-gold px-2.5 py-1 text-[10px]"
                     >
-                      Embrace
+                      {avgSpread < 20 ? 'Needs 20%' : 'Embrace · ' + cost + 'd'}
                     </button>
                   )}
                 </div>

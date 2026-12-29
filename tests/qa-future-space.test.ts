@@ -15,6 +15,14 @@ import {
   findSpacePath,
 } from '../src/sim/systems/index';
 
+// Fixtures for isolated endgame tests. Campaign progression without grants
+// is exercised separately in modern-strategy.test.ts.
+function expandCompute(s: GameState) {
+  for (const b of s.locations.washington.buildings) {
+    if (['data_center', 'power_plant', 'research_lab'].includes(b.buildingId)) b.level = 3;
+  }
+}
+
 function assertFinite(val: number, label: string): void {
   expect(Number.isFinite(val), `${label} must be finite, got ${val}`).toBe(true);
 }
@@ -263,7 +271,7 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
   // PLAYTHROUGH E: 2026 Earth -> Accelerated AI Tech -> 2-Tier Solaris Space
   // ==========================================================================
   describe('Playthrough E: 2026 Modern Earth, 83-Tech Accelerated AI/Space Tree & 2-Tier Solaris Conquest', () => {
-    it('E1. 2026 bookmark loads real powers, leaders, Starbase Tier 1 Sol unlock (without Earth conquest), and lobby country transfer', () => {
+    it('E1. 2026 bookmark loads real powers, leaders, launch capability and a clean lobby selection', () => {
       const engine = new SimulationEngine(2026, 'usa', '2026');
       const state = engine.state;
 
@@ -339,20 +347,20 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
         }
       }
 
-      // 2-Tier Space status at 2026 Turn 0: Tier 1 Sol UNLOCKED via reusable_rockets, Tier 2 Interstellar LOCKED!
+      // Reusable rockets alone do not establish an orbital industry.
       expect(state.earthUnificationPct ?? 0).toBeGreaterThan(0);
       expect(state.earthUnificationPct ?? 0).toBeLessThan(50);
-      expect(state.solarSystemUnlocked, 'Tier 1 Sol System must be unlocked at 2026 Turn 0').toBe(true);
-      expect(state.spaceUnlocked, 'spaceUnlocked back-compat flag is true when Tier 1 is unlocked').toBe(true);
+      expect(state.solarSystemUnlocked).toBe(false);
+      expect(state.spaceUnlocked).toBe(false);
       expect(state.interstellarUnlocked, 'Tier 2 Interstellar must remain locked at 2026 Turn 0').toBe(false);
 
-      // Switching player country in lobby transfers starter Earth Orbit/Luna & Artemis Vanguard I
+      // No country inherits someone else's colony or fleet in the lobby.
       engine.dispatch({ type: 'SELECT_PLAYER_COUNTRY', countryId: 'china', startPlaying: false });
       expect(state.playerCountryId).toBe('china');
       const chinaSpaceBodies = Object.values(state.spaceBodies ?? {}).filter((b) => b.ownerId === 'china');
       const chinaSpaceFleets = Object.values(state.spaceFleets ?? {}).filter((f) => f.countryId === 'china');
-      expect(chinaSpaceBodies.length).toBeGreaterThanOrEqual(2);
-      expect(chinaSpaceFleets.length).toBeGreaterThanOrEqual(1);
+      expect(chinaSpaceBodies).toHaveLength(0);
+      expect(chinaSpaceFleets).toHaveLength(0);
 
       assertCleanState(state, '2026 fresh v3');
     });
@@ -437,6 +445,7 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
         if (!usa.embracedInstitutionIds.includes(inst.id)) usa.embracedInstitutionIds.push(inst.id);
       }
 
+      expandCompute(state);
       usa.researchedAdvanceIds = [];
       for (const advId of topoOrder) {
         const adv = state.advances[advId]!;
@@ -466,17 +475,20 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       }
     });
 
-    it('E3. 2-Tier Space Unlocks: 1914 stays locked; 2026 Tier 1 Sol unlocked immediately; Tier 2 Interstellar locked until FTL or Fusion + Dominance', () => {
+    it('E3. 2-Tier Space Unlocks: 1914 stays locked; 2026 Tier 1 requires orbital industry; Tier 2 Interstellar locked until FTL or Fusion + Dominance', () => {
       // Pre-space era (1914) -> both tiers locked
       const eng1914 = new SimulationEngine(1914, 'usa', '1914');
       expect(eng1914.state.solarSystemUnlocked).toBe(false);
       expect(eng1914.state.interstellarUnlocked).toBe(false);
       expect(eng1914.state.spaceUnlocked).toBe(false);
 
-      // 2026 -> Tier 1 Sol unlocked at Turn 0, Tier 2 locked
+      // Completing the orbital program unlocks only Tier 1.
       const engine = new SimulationEngine(2026, 'usa', '2026');
       const state = engine.state;
       const usa = state.countries['usa']!;
+      expect(state.solarSystemUnlocked).toBe(false);
+      usa.researchedAdvanceIds.push('orbital_colonization');
+      refreshGlobalMetrics(state);
       expect(state.solarSystemUnlocked).toBe(true);
       expect(state.interstellarUnlocked).toBe(false);
 
@@ -496,6 +508,7 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       expect(state.interstellarUnlocked, 'Tier 2 stays locked at 75% Earth + <4 Sol colonies').toBe(false);
 
       // Claiming 4 non-Earth Sol bodies (Luna + Mars + Ceres + Europa) with fusion_drives unlocks Tier 2!
+      state.spaceBodies!.sol_luna.ownerId = 'usa';
       state.spaceBodies!['sol_mars']!.ownerId = 'usa';
       state.spaceBodies!['sol_ceres']!.ownerId = 'usa';
       state.spaceBodies!['sol_europa']!.ownerId = 'usa';
@@ -505,12 +518,12 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       // Also verify FTL Hyperlane Drives alone unlocks Tier 2 on a fresh 2026 state
       const engFtl = new SimulationEngine(2026, 'usa', '2026');
       expect(engFtl.state.interstellarUnlocked).toBe(false);
-      engFtl.state.countries['usa']!.researchedAdvanceIds.push('ftl_hyperlane_drives');
+      engFtl.state.countries['usa']!.researchedAdvanceIds.push('orbital_colonization', 'ftl_hyperlane_drives');
       refreshGlobalMetrics(engFtl.state);
       expect(engFtl.state.interstellarUnlocked, 'Tier 2 unlocks cleanly upon researching ftl_hyperlane_drives').toBe(true);
     });
 
-    it('E4. 22-Body 2-Tier Graph Integrity, Strict Tier 2 Lock Enforcement & Immediate 2026 Tier 1 Sol Conquest (NO Earth conquest required)', () => {
+    it('E4. 22-Body 2-Tier Graph Integrity, Strict Tier 2 Lock Enforcement & Tier 1 Sol Conquest (NO Earth conquest required)', () => {
       const engine = new SimulationEngine(2026, 'usa', '2026');
       const state = engine.state;
       const usa = state.countries['usa']!;
@@ -557,7 +570,10 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
         }
       }
 
-      // 2. While Tier 2 is LOCKED (2026 Turn 0, USA only holds ~10% of Earth!), interstellar is strictly blocked
+      // Found a lunar colony from Earth before attempting interstellar expansion.
+      usa.researchedAdvanceIds.push('orbital_colonization', 'lunar_bases');
+      refreshGlobalMetrics(state);
+      engine.dispatch({ type: 'BUILD_SPACE_FLEET', bodyId: 'sol_earth', shipClass: 'colony_ship', count: 2 });
       expect(state.solarSystemUnlocked).toBe(true);
       expect(state.interstellarUnlocked).toBe(false);
       expect(findSpacePath(state, 'sol_luna', 'sys_aurelia')).toEqual([]);
@@ -584,8 +600,16 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       });
       expect(Object.keys(state.spaceFleets!).length).toBe(fleetCountBefore);
 
-      // 3. Immediate Tier 1 Sol Operations in 2026 WITHOUT conquering Earth!
-      // Build Dyson Ring immediately on sol_luna using starter stockpile (before monthly tick)
+      engine.dispatch({ type: 'MOVE_SPACE_FLEET', fleetId: starterFleet.id, targetBodyId: 'sol_luna' });
+      for (let day = 0; day < 8; day++) engine.stepDay();
+      engine.dispatch({ type: 'COLONIZE_PLANET', fleetId: starterFleet.id, bodyId: 'sol_luna' });
+      expect(state.spaceBodies!.sol_luna.ownerId).toBe('usa');
+      engine.dispatch({ type: 'BUILD_SPACE_STRUCTURE', bodyId: 'sol_luna', structure: 'dyson_ring' });
+      expect(state.spaceBodies!.sol_luna.hasDysonRing).toBe(false);
+      usa.researchedAdvanceIds.push('dyson_swarms', 'plasma_propulsion', 'mars_starship', 'solar_dreadnoughts',
+        'orbital_kinetic_shields', 'artificial_general_intelligence');
+      usa.spaceMinerals = 5000;
+      engine.dispatch({ type: 'BUILD_SPACE_STRUCTURE', bodyId: 'sol_luna', structure: 'orbital_shipyard' });
       const lunaBeforeEnergy = state.spaceBodies!['sol_luna']!.energyOutput;
       const lunaBeforeCompute = state.spaceBodies!['sol_luna']!.computeOutput;
       engine.dispatch({
@@ -691,7 +715,9 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       usa.spaceMinerals = 20000;
 
       // Unlock Tier 2 via FTL Hyperlane Drives
-      usa.researchedAdvanceIds.push('ftl_hyperlane_drives');
+      usa.researchedAdvanceIds.push('orbital_colonization', 'ftl_hyperlane_drives', 'solar_dreadnoughts', 'lunar_bases');
+      state.spaceBodies!.sol_pluto.ownerId = 'usa';
+      state.spaceBodies!.sol_pluto.hasOrbitalShipyard = true;
       refreshGlobalMetrics(state);
       expect(state.interstellarUnlocked).toBe(true);
 
@@ -780,6 +806,8 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       expect(state.singularity).toBeDefined();
       expect(state.singularity!.stage).toBe('dormant');
 
+      expandCompute(state);
+      usa.researchedAdvanceIds.push('proto_agi', 'artificial_general_intelligence', 'recursive_self_improvement', 'singularity_core');
       // 1. Initiate Proto-AGI
       const initRes = engine.dispatch({
         type: 'SINGULARITY_DECISION',
@@ -790,9 +818,15 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       expect(state.singularity!.stage).toBe('proto_agi');
       expect(state.singularity!.ascensionProgress).toBeGreaterThanOrEqual(15);
 
+      const beforeRepeat = usa.treasury;
+      engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'accelerate_compute' });
+      expect(usa.treasury).toBe(beforeRepeat);
+      expect(state.singularity!.ascensionProgress).toBe(15);
+
       // 2. Trigger Rogue AI Crisis by overclocking compute until alignment <= -40
       let safetyLimit = 0;
       while (state.singularity!.stage !== 'rogue_crisis' && safetyLimit < 10) {
+        state.dayCount += 90;
         engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'accelerate_compute' });
         safetyLimit += 1;
       }
@@ -822,19 +856,23 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
 
       // 4. Advance safely agi_awakened -> recursive_ascent using align_safety
       state.singularity!.ascensionProgress = 45;
-      while (state.singularity!.stage !== 'recursive_ascent') {
+      for (let round = 0; round < 5 && state.singularity!.ascensionProgress < 100; round++) {
+        state.dayCount += 90;
         const res = engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
         expect(res.soundHint).toBe('advance');
       }
       expect(state.singularity!.stage).toBe('recursive_ascent');
       expect(state.singularity!.ascensionProgress).toBeGreaterThanOrEqual(70);
 
-      if (state.singularity!.ascensionProgress < 75) {
-        engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'align_safety' });
-      }
-      expect(state.singularity!.ascensionProgress).toBeGreaterThanOrEqual(75);
+      expect(state.singularity!.ascensionProgress).toBe(100);
+      state.dayCount += 90;
+      state.singularity!.computePower = 250;
 
-      // 5. Launch Total Universal Victory!
+      // 5. Even a complete AI program still needs an off-world power source.
+      engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'launch_ascension' });
+      expect(state.singularity!.victorCountryId).toBeNull();
+      state.spaceBodies!.sol_luna.ownerId = 'usa';
+      state.spaceBodies!.sol_luna.hasDysonRing = true;
       const victoryRes = engine.dispatch({
         type: 'SINGULARITY_DECISION',
         decisionId: 'launch_ascension',
@@ -878,8 +916,11 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       const aiTechCompute = state.singularity!.computePower;
       expect(aiTechCompute).toBeGreaterThan(baseCompute);
 
+      expandCompute(state);
+      usa.researchedAdvanceIds.push('proto_agi');
       // Overclocking via accelerate_compute adds +45 and persists across next month
       engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'initiate_proto_agi' });
+      state.dayCount += 90;
       engine.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'accelerate_compute' });
       expect(state.singularity!.computePower).toBe(aiTechCompute + 45);
 

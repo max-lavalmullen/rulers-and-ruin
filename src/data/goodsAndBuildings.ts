@@ -927,7 +927,7 @@ export const BUILDINGS_LIST: BuildingDef[] = [
     buildDays: 320,
     maintenance: 2.8,
     maxLevel: 2,
-    requiredAdvanceId: 'orbital_colonization',
+    requiredAdvanceId: 'reusable_rockets',
     employmentClass: 'burghers',
     employmentSize: 600,
     inputs: { steel: 2.0, oil: 1.6, electronics: 1.2 },

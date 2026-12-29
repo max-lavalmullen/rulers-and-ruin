@@ -322,6 +322,7 @@ export const GovernmentPanel: React.FC = () => {
                         {def.description}
                       </div>
                       <div className="mt-0.5 text-[9.5px] font-bold text-[#755841]">
+                        {def.id === 'technocracy' ? 'Agentic AI Swarms · ' : ''}
                         {def.minYear ? `Era ${def.minYear}+ · ` : ''}
                         {def.isDemocratic
                           ? `Elections every ${def.electionCycleYears}y · `

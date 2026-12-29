@@ -1,3 +1,4 @@
+import { modernStart } from './modernStarts';
 // ============================================================================
 // Rulers & Ruin (1337–2500+) — Global Data Hub & Multi-Bookmark World Builder
 // ============================================================================
@@ -157,8 +158,15 @@ function seedInitialBuildings(locations: Record<string, Location>, year: number)
       }
       if (year >= 2026 && (loc.isCapital || loc.isMarketCenter || loc.isMajorCity)) {
         addBuilding(loc, 'airport', 1);
-        addBuilding(loc, 'research_lab', 1);
-        addBuilding(loc, 'data_center', 1);
+        const start = modernStart(loc.ownerId);
+        if (!start.rebuilding && (loc.isCapital || start.advanced)) addBuilding(loc, 'research_lab');
+        // Seed a second cluster at the two leading launch powers.
+        if (loc.isCapital && start.advanced) addBuilding(loc, 'data_center');
+        if (['san_francisco', 'shanghai'].includes(loc.id)) {
+          addBuilding(loc, 'power_plant');
+          addBuilding(loc, 'research_lab');
+          addBuilding(loc, 'data_center');
+        }
       }
       if (year >= 2026 && loc.hasLaunchpad) {
         addBuilding(loc, 'launchpad', 1);
@@ -502,11 +510,7 @@ export function createInitialWorldState(
   const playerOwnedCount = landTiles.filter((l) => l.ownerId === resolvedPlayerId).length;
   const earthUnificationPct = Number(((playerOwnedCount / Math.max(1, landTiles.length)) * 100).toFixed(1));
   const playerCountry = countries[resolvedPlayerId];
-  const solarSystemUnlocked = Boolean(
-    playerCountry &&
-      (playerCountry.researchedAdvanceIds.includes('reusable_rockets') ||
-        playerCountry.researchedAdvanceIds.includes('orbital_colonization'))
-  );
+  const solarSystemUnlocked = false;
   const interstellarUnlocked = Boolean(
     playerCountry && playerCountry.researchedAdvanceIds.includes('ftl_hyperlane_drives')
   );
@@ -542,8 +546,8 @@ export function createInitialWorldState(
     rebelFactions: [],
     greatPowerRanks,
 
-    spaceBodies: createInitialSpaceBodies(resolvedPlayerId),
-    spaceFleets: createInitialSpaceFleets(resolvedPlayerId),
+    spaceBodies: createInitialSpaceBodies(),
+    spaceFleets: createInitialSpaceFleets(),
     spaceBattles: createInitialSpaceBattles(),
     earthUnificationPct,
     solarSystemUnlocked,
@@ -551,7 +555,7 @@ export function createInitialWorldState(
     spaceUnlocked,
     defconLevel,
     nukeStrikes: [],
-    singularity: createInitialSingularityState(bm.id === '2026' ? 60 : 12),
+    singularity: createInitialSingularityState(0),
 
     ios,
     situations,

@@ -159,7 +159,7 @@ export const LeftNavAndDrawer: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3">
+          <div key={activeDrawer} className="flex-1 overflow-y-auto p-3">
             {activeDrawer === 'government' && <GovernmentPanel />}
             {activeDrawer === 'economy' && <EconomyPanel />}
             {activeDrawer === 'markets' && <MarketsPanel />}
