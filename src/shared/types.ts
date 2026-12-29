@@ -645,12 +645,22 @@ export interface MonthlyBalance {
   publicServices?: number;
   priorityExpense?: number;
   programExpense?: number;
+  renewalDiscount?: number;
+  renewalNeed?: number;
+  renewalExpense?: number;
+  colonyExpense?: number;
   totalIncome: number;
   totalExpense: number;
   netBalance: number;
 }
 
 export interface Country {
+  orbitalProgram?: boolean;
+  nextExpeditionDay?: number;
+  interstellarProgram?: boolean;
+  maintenancePolicy?: import('./strategy').MaintenancePolicy;
+  maintenanceBacklog?: number;
+  maintenanceUntil?: number;
   priority?: import('./strategy').Priority;
   priorityUntil?: number;
   constructionCostMod?: number;
@@ -883,6 +893,8 @@ export interface Army {
   morale: number;         // Average morale 0..maxMorale
   maxMorale: number;
   supplyRatio?: number;
+  supplyRoute?: string[];
+  supplyBottleneck?: string;
   foodSupply: number;     // Days/units of rations carried
   maxFood: number;
   isRaisedLevy: boolean;

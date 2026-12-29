@@ -5,7 +5,7 @@
 // - AI Singularity Ascension Chain & Total Universal Victory
 // ============================================================================
 
-import { DECISION_COST, SHIP_TECH, STRUCTURE_TECH, decisionBarrier, nationalCapacity, siteCapacity } from '../../shared/strategy';
+import { reliability, SHIP_UPKEEP, DECISION_COST, SHIP_TECH, STRUCTURE_TECH, decisionBarrier, nationalCapacity, siteCapacity } from '../../shared/strategy';
 import { SPACE_SHIP_STATS, SPACE_STRUCTURE_COSTS } from '../../shared/constants';
 import type {
   CelestialBody,
@@ -84,12 +84,13 @@ export function findSpacePath(
   state: GameState,
   startBodyId: string,
   targetBodyId: string,
+  countryId = state.playerCountryId,
 ): string[] {
   if (startBodyId === targetBodyId) return [];
   const bodies = state.spaceBodies;
   if (!bodies || !bodies[startBodyId] || !bodies[targetBodyId]) return [];
 
-  const allowInterstellar = isInterstellarUnlocked(state);
+  const allowInterstellar = state.countries[countryId]?.interstellarProgram;
   if (!allowInterstellar && bodies[targetBodyId]!.tier === 'interstellar') {
     return [];
   }
@@ -141,7 +142,7 @@ export function buildSpaceFleet(
   const country = state.countries[countryId];
   if (!country) return { ok: false, message: 'Country not found.' };
 
-  if (!isSolarSystemUnlocked(state)) {
+  if (!country.orbitalProgram) {
     return {
       ok: false,
       message:
@@ -150,7 +151,7 @@ export function buildSpaceFleet(
   }
 
   const targetBody = state.spaceBodies![bodyId];
-  if (!targetBody || targetBody.ownerId !== countryId || !targetBody.hasOrbitalShipyard) {
+  if (!targetBody || (bodyId !== 'sol_earth' && (targetBody.ownerId !== countryId || !targetBody.hasOrbitalShipyard))) {
     return { ok: false, message: 'Select a world with your own orbital shipyard.' };
   }
   if (bodyId === 'sol_earth' && !nationalCapacity(state.locations, countryId).pads) {
@@ -162,7 +163,7 @@ export function buildSpaceFleet(
   }
   if (!Number.isInteger(count) || count < 1 || count > 10) return { ok: false, message: 'Invalid ship count.' };
 
-  if (targetBody.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+  if (targetBody.tier === 'interstellar' && !state.countries[countryId]?.interstellarProgram) {
     return {
       ok: false,
       message: `Interstellar operations at ${targetBody.name} require Tier 2 Interstellar Propulsion (Fusion Drives / Solar dominance).`,
@@ -249,7 +250,7 @@ export function moveSpaceFleet(
   }
   const target = state.spaceBodies![targetBodyId];
   if (!target) return { ok: false, message: 'Celestial destination not found.' };
-  if (target.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+  if (target.tier === 'interstellar' && !state.countries[countryId]?.interstellarProgram) {
     return {
       ok: false,
       message: `Interstellar hyperlane to ${target.name} is locked! Research Fusion Drives & achieve Solar/Earth dominance to unlock Tier 2 Interstellar travel.`,
@@ -261,7 +262,7 @@ export function moveSpaceFleet(
     return { ok: true, message: `${fleet.name} holding orbit at ${target.name}.` };
   }
 
-  const path = findSpacePath(state, fleet.bodyId, targetBodyId);
+  const path = findSpacePath(state, fleet.bodyId, targetBodyId, countryId);
   if (path.length === 0) {
     return { ok: false, message: `No hyperlane route to ${target.name}.` };
   }
@@ -295,7 +296,7 @@ export function colonizePlanet(
   if (body.tier === 'solar' && bodyId !== 'sol_luna' && !country.researchedAdvanceIds.includes('mars_starship')) {
     return { ok: false, message: 'Research Mars Starship Fleet to settle beyond Luna.' };
   }
-  if (body.tier === 'interstellar' && !isInterstellarUnlocked(state)) {
+  if (body.tier === 'interstellar' && !state.countries[countryId]?.interstellarProgram) {
     return {
       ok: false,
       message: `Cannot colonize interstellar world ${body.name} until Tier 2 Interstellar travel is unlocked.`,
@@ -622,6 +623,7 @@ function startOrJoinSpaceBattle(
   arriving: SpaceFleet,
   body: CelestialBody,
 ): boolean {
+  if (body.id === 'sol_earth') return false;
   const battles = state.spaceBattles!;
   const existing = battles.find((b) => b.bodyId === body.id);
   if (existing) {
@@ -641,8 +643,7 @@ function startOrJoinSpaceBattle(
       f.id !== arriving.id &&
       f.bodyId === body.id &&
       f.strength > 0 &&
-      (areAtWar(state, arriving.countryId, f.countryId) ||
-        (body.ownerId !== null && body.ownerId !== arriving.countryId && f.countryId === body.ownerId)),
+      areAtWar(state, arriving.countryId, f.countryId),
   );
 
   if (enemyFleet) {
@@ -813,6 +814,8 @@ function onOrbitalVictory(
   battle: SpaceBattle,
   body: CelestialBody,
 ): void {
+  if (body.ownerId !== null && body.ownerId !== battle.defenderId) return;
+  if (body.ownerId && !areAtWar(state,battle.attackerId,body.ownerId)) return;
   body.defenseStrength = 0;
   if (body.ownerId !== null && body.ownerId !== battle.attackerId) {
     body.ownerId = battle.attackerId;
@@ -838,14 +841,16 @@ function onOrbitalVictory(
 
 export function tickSpaceMonthly(state: GameState): SoundHint | undefined {
   ensureSpaceState(state);
-  return updateSpaceProduction(state, true);
+  const sound = updateSpaceProduction(state, true);
+  planSpaceMissions(state);
+  return sound;
 }
 
 export function updateSpaceProduction(state: GameState, advance = false): SoundHint | undefined {
   let soundHint: SoundHint | undefined;
   const bodies = Object.values(state.spaceBodies ?? {});
 
-  const solarReady = isSolarSystemUnlocked(state);
+
   const player = state.countries[state.playerCountryId];
 
   // Aggregate space resource production per country
@@ -854,7 +859,7 @@ export function updateSpaceProduction(state: GameState, advance = false): SoundH
   const mineralsByC: Record<string, number> = {};
 
   for (const body of bodies) {
-    if (!body.ownerId || !solarReady) continue;
+    if (!body.ownerId || !state.countries[body.ownerId]?.orbitalProgram || body.id==='sol_earth') continue;
     energyByC[body.ownerId] = (energyByC[body.ownerId] ?? 0) + body.energyOutput;
     computeByC[body.ownerId] = (computeByC[body.ownerId] ?? 0) + body.computeOutput;
     mineralsByC[body.ownerId] = (mineralsByC[body.ownerId] ?? 0) + body.mineralsOutput;
@@ -873,7 +878,7 @@ export function updateSpaceProduction(state: GameState, advance = false): SoundH
       if (!b.active) continue;
       if (b.buildingId === 'agi_sanctum') {
         computeByC[loc.ownerId] += 45 * b.level;
-      } else if (solarReady && loc.ownerId === state.playerCountryId &&
+      } else if (state.countries[loc.ownerId]?.orbitalProgram &&
           (b.buildingId === 'launchpad' || b.buildingId === 'orbital_elevator')) {
         mineralsByC[loc.ownerId] = (mineralsByC[loc.ownerId] ?? 0) + 18 * b.level;
         energyByC[loc.ownerId] = (energyByC[loc.ownerId] ?? 0) + 15 * b.level;
@@ -882,9 +887,12 @@ export function updateSpaceProduction(state: GameState, advance = false): SoundH
   }
 
   for (const country of Object.values(state.countries)) {
-    const e = energyByC[country.id] ?? 0;
-    const c = computeByC[country.id] ?? 0;
-    const m = mineralsByC[country.id] ?? 0;
+    // Base station yields are available to every established program.
+    const station = country.orbitalProgram ? state.spaceBodies?.sol_earth : undefined;
+    const ownStation = station?.ownerId === country.id;
+    const e = (energyByC[country.id] ?? 0) + (station ? ownStation ? station.energyOutput : 40 : 0);
+    const c = (computeByC[country.id] ?? 0) + (station ? ownStation ? station.computeOutput : 65 : 0);
+    const m = (mineralsByC[country.id] ?? 0) + (station?.mineralsOutput ?? 0);
     const computeBonus = getCountryModifierSum(state, country.id, 'spaceCompute');
     // Accelerated 2026+ AI / LLM -> AGI compute bonuses from researched advances
     let aiAdvCompute = 0;
@@ -895,8 +903,8 @@ export function updateSpaceProduction(state: GameState, advance = false): SoundH
     if (country.researchedAdvanceIds.includes('proto_agi')) aiAdvCompute += 25;
     if (country.researchedAdvanceIds.includes('artificial_general_intelligence')) aiAdvCompute += 40;
 
-    country.spaceCompute = Math.max(0, Math.round(c + computeBonus + aiAdvCompute));
-    if (advance && solarReady && country.id === state.playerCountryId) {
+    country.spaceCompute = Math.max(0, Math.round((c + computeBonus + aiAdvCompute) * reliability(country)));
+    if (advance && country.orbitalProgram) {
       country.spaceEnergy = Math.round(
         (country.spaceEnergy ?? 0) * 0.2 +
           e +
@@ -944,7 +952,7 @@ export function handleSpaceCommand(
   cmd: SimCommand,
 ): SystemCommandResult | null {
   if (['BUILD_SPACE_FLEET', 'MOVE_SPACE_FLEET', 'COLONIZE_PLANET', 'BUILD_SPACE_STRUCTURE'].includes(cmd.type) &&
-      (!isSolarSystemUnlocked(state) || !state.countries[countryId]?.researchedAdvanceIds.includes('orbital_colonization'))) {
+      (!state.countries[countryId]?.orbitalProgram || !state.countries[countryId]?.researchedAdvanceIds.includes('orbital_colonization'))) {
     return { ok: false, message: 'Establish orbital industry first.' };
   }
   switch (cmd.type) {
@@ -960,5 +968,122 @@ export function handleSpaceCommand(
       return handleSingularityDecision(state, countryId, cmd.decisionId);
     default:
       return null;
+  }
+}
+
+// One expedition at a time per AI. Existing ships survive a change of target.
+// Orders use the same builders, treasury, travel and settlement checks as the player.
+export function planSpaceMissions(state: GameState) {
+  const bodies = Object.values(state.spaceBodies ?? {});
+  const earth = state.spaceBodies?.sol_earth;
+  if (!earth) return;
+  const reserved = new Set<string>();
+  for (const f of Object.values(state.spaceFleets ?? {})) {
+    if (f.colonyShips && f.targetPath.length) reserved.add(f.targetPath[f.targetPath.length - 1]);
+  }
+  for (const c of Object.values(state.countries)) {
+    if (!c.isAI || c.id === state.playerCountryId || !c.orbitalProgram) continue;
+    const tech = c.researchedAdvanceIds;
+    if (!tech.includes('lunar_bases')) continue;
+    const fleets = Object.values(state.spaceFleets!).filter((f) => f.countryId === c.id);
+    if (
+      fleets.some((f) => f.targetPath.length) ||
+      state.spaceBattles?.some((b) => b.attackerId === c.id || b.defenderId === c.id)
+    )
+      continue;
+    const colonies = bodies.filter((b) => b.id !== 'sol_earth' && b.ownerId === c.id);
+    const reserve = Math.max(180, c.monthlyBalance.totalExpense * 2);
+    const available = c.treasury - reserve;
+    const ark = fleets.find((f) => f.colonyShips);
+    const canSettle = (body: CelestialBody) =>
+      body.id !== 'sol_earth' &&
+      body.type !== 'star' &&
+      !body.ownerId &&
+      (body.id === 'sol_luna' || tech.includes('mars_starship')) &&
+      (body.tier === 'solar' || c.interstellarProgram);
+    if (ark) {
+      const here = state.spaceBodies![ark.bodyId];
+      if (here && canSettle(here) && colonizePlanet(state, c.id, ark.id, here.id).ok) {
+        c.nextExpeditionDay = state.dayCount + 1095;
+        if (state.solarSystemUnlocked)
+          pushNotification(state, {
+            title: c.name + ' settles ' + here.name,
+            body: 'The expedition has established a permanent colony.',
+            severity: 'info',
+            countryId: c.id,
+          });
+        continue;
+      }
+    }
+    if (available < 0 || c.monthlyBalance.netBalance < 0) continue;
+    const base = colonies.find((b) => !b.hasOrbitalShipyard);
+    if (
+      base &&
+      available >= SPACE_STRUCTURE_COSTS.orbital_shipyard.ducats &&
+      buildSpaceStructure(state, c.id, base.id, 'orbital_shipyard').ok
+    )
+      continue;
+    const collector = colonies.find((b) => !b.hasDysonRing);
+    if (
+      collector &&
+      tech.includes('dyson_swarms') &&
+      available >= SPACE_STRUCTURE_COSTS.dyson_ring.ducats &&
+      buildSpaceStructure(state, c.id, collector.id, 'dyson_ring').ok
+    )
+      continue;
+    if ((c.nextExpeditionDay ?? 0) > state.dayCount) continue;
+
+    const yards = [earth, ...colonies.filter((b) => b.hasOrbitalShipyard)];
+    const targets = bodies.filter((b) => canSettle(b) && !reserved.has(b.id));
+    if (!targets.length) continue;
+    const from = ark
+      ? [state.spaceBodies![ark.bodyId]]
+      : yards.filter((b) => b.id !== 'sol_earth' || nationalCapacity(state.locations, c.id).pads > 0);
+    const routes = from
+      .flatMap((origin) =>
+        targets.map((target) => {
+          const path = findSpacePath(state, origin.id, target.id, c.id);
+          const threat = path.reduce((sum, id) => {
+            const b = state.spaceBodies![id];
+            return sum + (!b.ownerId || areAtWar(state, c.id, b.ownerId) ? b.defenseStrength : 0);
+          }, 0);
+          return {
+            origin,
+            target,
+            threat,
+            hops: path.length,
+            score: path.length * 12 + threat - target.mineralsOutput * 0.2,
+          };
+        }),
+      )
+      .filter((route) => ark || tech.includes('hyperlane_navigation') || route.hops <= 3)
+      .sort((a, b) => a.score - b.score);
+    if (!routes.length) continue;
+    const { origin, target, threat } = routes[0];
+    const escort = tech.includes('solar_dreadnoughts')
+      ? 'dreadnought'
+      : tech.includes('plasma_propulsion')
+        ? 'cruiser'
+        : 'corvette';
+    const stats = SPACE_SHIP_STATS[escort];
+    let fleet = fleets.find((f) => f.bodyId === origin.id);
+    const count = Math.max(0, Math.ceil((threat * 2.1 - (fleet?.strength ?? 0)) / stats.strength));
+    const colony = SPACE_SHIP_STATS.colony_ship;
+    if (
+      !ark &&
+      (count > 10 ||
+        available < colony.costDucats + count * stats.costDucats ||
+        (c.spaceMinerals ?? 0) < colony.costMinerals + count * stats.costMinerals ||
+        c.monthlyBalance.netBalance < 4 + SHIP_UPKEEP[escort] * count)
+    )
+      continue;
+    if (!ark) {
+      if (count && !buildSpaceFleet(state, c.id, origin.id, escort, count).ok) continue;
+      if (!buildSpaceFleet(state, c.id, origin.id, 'colony_ship').ok) continue;
+      fleet = Object.values(state.spaceFleets!).find(
+        (f) => f.countryId === c.id && f.bodyId === origin.id && f.colonyShips,
+      );
+    }
+    if (fleet && moveSpaceFleet(state, c.id, fleet.id, target.id).ok) reserved.add(target.id);
   }
 }

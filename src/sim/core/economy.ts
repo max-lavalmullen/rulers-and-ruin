@@ -19,7 +19,7 @@ import type {
   TradeRoute,
 } from '../../shared/types';
 import type { SimCommand } from '../../shared/protocol';
-import { SHIP_UPKEEP, buildingCost, modernBuilding, DISTRICTS, PRIORITIES, districtCost } from '../../shared/strategy';
+import { MAINTENANCE, SHIP_UPKEEP, buildingCost, modernBuilding, DISTRICTS, PRIORITIES, districtCost } from '../../shared/strategy';
 import { addNotification, clamp } from './clock';
 import { recomputeCountryProximity } from './control';
 import { computeCountryModifiers, type ResolvedCountryModifiers } from './modifiers';
@@ -290,6 +290,8 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
 
   // Track country-level revenue buckets
   interface CountryEconomyAcc {
+    regions: number;
+    districts: number;
     taxIncome: number;
     crownBaseWealth: number;
     goldIncome: number;
@@ -303,6 +305,8 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     let acc = econByCountry.get(cid);
     if (!acc) {
       acc = {
+        regions: 0,
+        districts: 0,
         taxIncome: 0,
         crownBaseWealth: 0,
         goldIncome: 0,
@@ -542,6 +546,8 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     // 3e. Country Taxes, Estate Wealth, Gold & Maintenance
     if (country) {
       const acc = getAcc(country.id);
+      acc.regions++;
+      if (loc.district && !occupied) acc.districts++;
       acc.buildingMaintenance += buildingMaintHere;
       acc.fortMaintenance += loc.fortLevel * 0.85;
 
@@ -761,6 +767,13 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
   }
 
   // 8. Finalize Country Monthly Budgets, Loans, Inflation & Great Power Score
+  const colonies = new Map<string,number>();
+  for(const b of Object.values(state.spaceBodies??{})){
+    if(!b.ownerId || b.id==='sol_earth')continue;
+    const support=(b.tier==='solar'?8:20)+Math.min(24,b.population/60000)
+      +(b.hasOrbitalShipyard?5:0)+(b.hasDysonRing?12:0)+(b.hasAgiSanctum?9:0);
+    colonies.set(b.ownerId,(colonies.get(b.ownerId)??0)+support);
+  }
   const fleetUpkeep = new Map<string, number>();
   for (const f of Object.values(state.spaceFleets ?? {})) {
     const cost = f.corvettes * SHIP_UPKEEP.corvette + f.cruisers * SHIP_UPKEEP.cruiser +
@@ -802,7 +815,8 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     const fortMaintenance = acc.fortMaintenance * inflationCostMult;
     const buildingMaintenance = acc.buildingMaintenance * inflationCostMult;
 
-    const annualInterestRate = Math.max(0.015, 0.04 * (1 - mods.interestReduction));
+    const refinancing = state.date.year >= 1995 ? Math.max(0,country.loans-3)*0.006 : 0;
+    const annualInterestRate = Math.max(0.015, 0.04 * (1 - mods.interestReduction) + refinancing);
     const interestExpense = (country.loans * country.loanSize * annualInterestRate) / 12;
 
     const totalIncome =
@@ -821,7 +835,22 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
     const programExpense = (fleetUpkeep.get(country.id) ?? 0) + receipts *
       ((state.singularity?.programCountryId === country.id ? 0.03 : 0) +
        (country.researchedAdvanceIds.includes('orbital_colonization') ? 0.02 : 0));
+    // Aging infrastructure consumes more of a mature tax base. Small budgets
+    // have less installed infrastructure and a smaller percentage commitment.
+    const aging = clamp((state.date.year-2027)/10,0,1);
+    const renewalDiscount = 0.4 * acc.districts / Math.max(1, acc.regions);
+    const renewalNeed = aging * receipts * (0.035 + 0.1 * receipts / (receipts + 350)) * (1 - renewalDiscount);
+    const colonyExpense = (colonies.get(country.id)??0) * inflationCostMult;
+    const upkeep = MAINTENANCE[country.maintenancePolicy??'maintain'];
+    const renewalExpense = renewalNeed * upkeep.share;
+    if(applyTreasuryDelta && renewalNeed>0){
+      const before=country.maintenanceBacklog??0;
+      country.maintenanceBacklog=clamp(before+upkeep.change,0,100);
+      if(country.id===state.playerCountryId && before<40 && country.maintenanceBacklog>=40)
+        addNotification(state,{title:'Deferred repairs are disrupting services',body:'Research, compute and supply are down 20%. Fund an overhaul in Economy.',severity:'warning',countryId:country.id});
+    }
     const totalExpense =
+      renewalExpense + colonyExpense +
       publicServices + priorityExpense + programExpense +
       armyMaintenance +
       navyMaintenance +
@@ -849,6 +878,10 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
       publicServices: Number(publicServices.toFixed(2)),
       priorityExpense: Number(priorityExpense.toFixed(2)),
       programExpense: Number(programExpense.toFixed(2)),
+      renewalDiscount,
+      renewalNeed: Number(renewalNeed.toFixed(2)),
+      renewalExpense: Number(renewalExpense.toFixed(2)),
+      colonyExpense: Number(colonyExpense.toFixed(2)),
       totalIncome: Number(totalIncome.toFixed(2)),
       totalExpense: Number(totalExpense.toFixed(2)),
       netBalance: Number(netBalance.toFixed(2)),
@@ -914,6 +947,15 @@ export function handleEconomyCommand(
   if (!player) return { handled: false };
 
   switch (command.type) {
+    case 'SET_MAINTENANCE': {
+      if (!(player.monthlyBalance.renewalNeed ?? 0) || !Object.hasOwn(MAINTENANCE, command.policy) ||
+          (player.maintenanceUntil ?? 0) > state.dayCount || (player.maintenancePolicy ?? 'maintain') === command.policy)
+        return { handled: true };
+      player.maintenancePolicy = command.policy;
+      player.maintenanceUntil = state.dayCount + 365;
+      tickEconomyMonthly(state,false);
+      return { handled:true,soundHint:'coin' };
+    }
     case 'SET_PRIORITY': {
       if (state.date.year < 1995 || !Object.hasOwn(PRIORITIES, command.priority) ||
           (player.priorityUntil ?? 0) > state.dayCount || (player.priority ?? 'balanced') === command.priority)

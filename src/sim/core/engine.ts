@@ -1,3 +1,4 @@
+import { updateSupply } from '../systems/supply';
 // ============================================================================
 // Rulers & Ruin Master Simulation Engine
 // Combines sim/core/* and sim/systems/* across 7 start bookmarks (1337–2026),
@@ -505,6 +506,7 @@ export class SimulationEngine {
     if (state.date.year >= 1995) {
       progressResearch(state);
       updateSpaceProduction(state);
+      updateSupply(state);
     }
     refreshGlobalMetrics(state);
 

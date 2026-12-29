@@ -10,7 +10,7 @@ import type {
   Location,
   Pop,
 } from '../../shared/types';
-import { nationalCapacity } from '../../shared/strategy';
+import { level } from '../../shared/strategy';
 import { addNotification, clamp } from './clock';
 import { recomputeCountryProximity } from './control';
 import { refreshLocationPopSummaries } from './pops';
@@ -437,45 +437,39 @@ export function refreshGlobalMetrics(state: GameState): void {
     }
   }
 
-  // Count owned Sol System bodies (excluding Earth & Sun) for Tier 2 dominance check
-  let ownedSolarBodies = 0;
-  if (player) {
-    for (const body of Object.values(state.spaceBodies)) {
-      if (
-        body.tier === 'solar' &&
-        body.ownerId === player.id &&
-        body.id !== 'sol_earth' &&
-        body.id !== 'sol_sun' &&
-        body.type !== 'star'
-      ) {
-        ownedSolarBodies += 1;
-      }
-    }
-  }
-
-  const advs = player?.researchedAdvanceIds ?? [];
-  const hasReusableRockets = advs.includes('reusable_rockets');
-  const hasOrbitalColonization = advs.includes('orbital_colonization');
-  const hasFusionDrives = advs.includes('fusion_drives');
-  const hasFtlDrives = advs.includes('ftl_hyperlane_drives');
-  // Earth control cannot substitute for spaceflight. Once established, the
-  // orbital yard survives loss of the launch site, but launches need a live pad.
+  // Each country operates its own Earth launch facilities. The Earth marker
+  // represents the local player's orbital station, never exclusive sovereignty.
   const prevSolar = Boolean(state.solarSystemUnlocked);
   const prevInterstellar = Boolean(state.interstellarUnlocked);
   const earth = state.spaceBodies.sol_earth;
-  const established = Boolean(player && earth?.ownerId === player.id && earth.hasOrbitalShipyard);
-  const nextSolar = Boolean(player && hasReusableRockets && hasOrbitalColonization &&
-    (established || nationalCapacity(state.locations, player.id).pads > 0));
-  const nextInterstellar = nextSolar && (hasFtlDrives ||
-    (hasFusionDrives && (unificationPct >= 80 || ownedSolarBodies >= 4)));
-
+  const pads = new Set<string>();
+  for (const loc of Object.values(state.locations)) {
+    if (loc.ownerId && loc.ownerId === loc.controllerId && level(loc,'launchpad')) pads.add(loc.ownerId);
+  }
+  for (const c of Object.values(state.countries)) {
+    const tech = c.researchedAdvanceIds;
+    if (!tech.includes('orbital_colonization') || !tech.includes('reusable_rockets')) continue;
+    if (!c.orbitalProgram) {
+      const legacy = earth?.ownerId === c.id && earth.hasOrbitalShipyard;
+      if (!legacy && !pads.has(c.id)) continue;
+      c.orbitalProgram = true;
+      if (!legacy) {
+        c.spaceMinerals = Math.max(350, c.spaceMinerals ?? 0);
+        c.spaceEnergy = Math.max(120, c.spaceEnergy ?? 0);
+      }
+    }
+    const colonies = Object.values(state.spaceBodies).filter(b=>b.ownerId===c.id &&
+      b.tier==='solar' && b.id!=='sol_earth' && b.type!=='star').length;
+    c.interstellarProgram = tech.includes('ftl_hyperlane_drives') ||
+      (tech.includes('fusion_drives') && (colonies>=4 || (c.id===player?.id && unificationPct>=80)));
+  }
+  const nextSolar = Boolean(player?.orbitalProgram);
+  const nextInterstellar = Boolean(player?.interstellarProgram);
   if (nextSolar && player && earth && !earth.ownerId) {
     earth.ownerId = player.id;
     earth.population = 120;
     earth.colonizationProgress = 100;
     earth.hasOrbitalShipyard = true;
-    player.spaceMinerals = Math.max(350, player.spaceMinerals ?? 0);
-    player.spaceEnergy = Math.max(120, player.spaceEnergy ?? 0);
   }
 
   state.solarSystemUnlocked = nextSolar;

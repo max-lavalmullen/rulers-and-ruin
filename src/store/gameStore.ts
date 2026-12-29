@@ -1406,7 +1406,11 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       }
       if (cloudExt.subscribeToMultiplayerCommands) {
         mpCmdsUnsubscribe = cloudExt.subscribeToMultiplayerCommands(room.code, (cmds) => {
-          const fresh = cmds.filter((c) => !processedMpCmdIds.has(c.id));
+          const current = get().mpRoom;
+          if (current?.code !== room.code || current.hostUid !== user.uid || current.status !== 'playing') return;
+          const fresh = cmds.filter((c) =>
+            !processedMpCmdIds.has(c.id) && current.players[c.uid]?.countryId === c.countryId &&
+            c.uid !== user.uid && c.countryId !== current.players[user.uid]?.countryId);
           if (fresh.length === 0) return;
           for (const c of fresh) processedMpCmdIds.add(c.id);
           if (workerInstance) {

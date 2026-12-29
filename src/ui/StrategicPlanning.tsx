@@ -1,6 +1,10 @@
+import { startingIndicators } from '../data/modernStarts';
 import { GraduationCap, Droplets, Truck, Target } from 'lucide-react';
 import {
   DISTRICTS,
+  MAINTENANCE,
+  reliability,
+  type MaintenancePolicy,
   PRIORITIES,
   RACE_MILESTONES,
   districtCost,
@@ -35,6 +39,7 @@ export function NationalBudget({ snapshot, player }: { snapshot: SimSnapshot; pl
   const sites = Object.values(snapshot.locations).filter(
     (l) => !l.isSea && l.ownerId === player.id && l.controllerId === player.id,
   );
+  const baseline = snapshot.bookmarkId === '2026' && startingIndicators(player.id);
   const goal = Math.max(1, Math.ceil(sites.length / 10));
   const built = sites.filter((l) => l.district).length;
   return (
@@ -82,6 +87,88 @@ export function NationalBudget({ snapshot, player }: { snapshot: SimSnapshot; pl
           </div>
           <div>Build districts in separate regions. Falling short costs money or public support.</div>
         </div>
+      )}
+      {!!player.monthlyBalance.renewalNeed && (
+        <div className="space-y-1.5 border-t border-[#c9ab78] pt-2">
+          <div className="flex justify-between font-display text-sm font-bold">
+            Infrastructure renewal
+            <span>{(player.maintenanceBacklog ?? 0).toFixed(1)}% backlog</span>
+          </div>
+          <div>
+            Controlled districts cut renewal costs by{' '}
+            {((player.monthlyBalance.renewalDiscount ?? 0) * 100).toFixed(1)}%. Develop every region for 40%
+            savings.
+          </div>
+          <div>
+            Research, compute and supply operate at {(100 * reliability(player)).toFixed(1)}% capacity.
+            Deferring repairs saves money now and reduces capacity each month.
+          </div>
+          <div className="grid grid-cols-3 gap-1">
+            {(Object.keys(MAINTENANCE) as MaintenancePolicy[]).map((policy) => {
+              const m = MAINTENANCE[policy];
+              const active = (player.maintenancePolicy ?? 'maintain') === policy;
+              return (
+                <button
+                  key={policy}
+                  disabled={active || (player.maintenanceUntil ?? 0) > snapshot.dayCount}
+                  onClick={() => send({ type: 'SET_MAINTENANCE', policy })}
+                  className={
+                    'rounded-lg border p-1.5 text-[10px] ' +
+                    (active
+                      ? 'border-[#386c53] bg-[#e2f2df]'
+                      : 'border-[#d9b981] bg-[#fff9ec] disabled:opacity-60')
+                  }
+                >
+                  <div className="font-bold">
+                    {active ? '✓ ' : ''}
+                    {m.name}
+                  </div>
+                  <div>{(player.monthlyBalance.renewalNeed! * m.share).toFixed(1)}d/mo</div>
+                  <div>
+                    {m.change > 0 ? '+' : ''}
+                    {m.change} pts/mo
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          <div>
+            {(player.maintenanceUntil ?? 0) > snapshot.dayCount
+              ? player.maintenanceUntil! - snapshot.dayCount + ' days until review.'
+              : 'Funding changes commit for one year.'}{' '}
+            Each loan after the third adds 0.6 percentage points to annual interest.
+          </div>
+          {player.monthlyBalance.netBalance < 0 && (
+            <div className="font-bold text-[#91382f]">
+              Cash reserves cover{' '}
+              {Math.floor(Math.max(0, player.treasury) / -player.monthlyBalance.netBalance)} months at this
+              deficit.
+            </div>
+          )}
+        </div>
+      )}
+      {baseline && (
+        <details className="rounded-lg bg-[#f1e4c8] p-2">
+          <summary className="cursor-pointer">Starting conditions · {player.name}</summary>
+          <div>
+            Internet use ·{' '}
+            {baseline.internet != null ? baseline.internet + '% (2023)' : 'Scenario estimate'}
+          </div>
+          <div>
+            Electricity access ·{' '}
+            {baseline.electricity != null ? baseline.electricity + '% (2023)' : 'Scenario estimate'}
+          </div>
+          <div>
+            Adult literacy ·{' '}
+            {baseline.literacy != null
+              ? baseline.literacy + '% (' + baseline.year + ')'
+              : 'Scenario estimate'}
+          </div>
+          <div className="mt-1 text-[#835f3b]">
+            World Bank development indicators inform opening technology and education. Local conditions
+            change during play.
+          </div>
+        </details>
       )}
       {sites
         .filter((l) => l.districtProject)
@@ -182,8 +269,8 @@ export function TechnologyRace({ snapshot, player }: { snapshot: SimSnapshot; pl
           {cap.online}/{cap.servers} data center levels online · {cap.pads} launchpads
         </b>
         <p>
-          Each level needs one local power and lab level. A campus provides one of each. Proto-AGI needs three
-          online levels nationwide.
+          Each level needs one local power and lab level. A campus provides one of each. Proto-AGI needs
+          three online levels nationwide.
         </p>
       </div>
       {RACE_MILESTONES.map((id) => {

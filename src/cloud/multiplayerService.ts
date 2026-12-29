@@ -402,6 +402,7 @@ export async function updateMultiplayerPlayer(
         throw new Error('You are not a member of this multiplayer room.');
       }
 
+      if (room.status !== 'lobby') throw new Error('Country selections are locked once play begins.');
       if (patch.countryId) {
         const conflict = Object.values(room.players).find(
           (p) => p.uid !== uid && p.countryId === patch.countryId,

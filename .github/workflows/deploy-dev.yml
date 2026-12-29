@@ -35,6 +35,15 @@ jobs:
       - name: Run unit & security tests
         run: npm test -- --testTimeout=90000 --maxWorkers=2
 
+      - name: Set up Java for the Firestore emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Test signed-in rooms against local Firebase emulators
+        run: npm run test:multiplayer
+
       - name: Build dev bundle (owner-gated)
         env:
           VITE_APP_ENV: dev

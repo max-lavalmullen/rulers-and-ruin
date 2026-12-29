@@ -1,3 +1,17 @@
+import indicators from './modernIndicators.json';
+
+interface IndicatorRow {
+  iso: string;
+  internet?: number;
+  electricity?: number;
+  literacy?: number;
+  year?: number;
+}
+
+export function startingIndicators(id: string): IndicatorRow | undefined {
+  return (indicators as Record<string, IndicatorRow>)[id];
+}
+
 // Scenario balance, not a statistical ranking. These advantages are applied once.
 // After the opening, every country uses the same research and construction rules.
 const frontier = new Set(['usa', 'china', 'great_britain', 'france']);
@@ -66,12 +80,19 @@ const infrastructureGap = new Set([
 ]);
 
 export function modernStart(id: string) {
-  const rebuilding = infrastructureGap.has(id);
-  const advanced = industrial.has(id);
+  const row = startingIndicators(id);
+  const connected = row?.internet;
+  const grid = row?.electricity;
+  // National access constrains initial networks. Sector expertise is a separate scenario input.
+  const rebuilding =
+    (connected ?? 100) < 30 ||
+    (grid ?? 100) < 50 ||
+    ((connected == null || grid == null) && infrastructureGap.has(id));
+  const advanced = !rebuilding && industrial.has(id) && (connected ?? 100) >= 55 && (grid ?? 100) >= 80;
   return {
     rebuilding,
     advanced,
-    literacyOffset: rebuilding ? -42 : advanced ? 3 : -8,
+    literacyOffset: row?.literacy != null ? row.literacy - 82 : rebuilding ? -42 : advanced ? 3 : -8,
     advances: [
       ...(!rebuilding ? ['global_fiber_net'] : []),
       ...(advanced ? ['automated_logistics', 'autonomous_drones'] : []),

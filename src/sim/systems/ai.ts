@@ -135,7 +135,7 @@ function aiManageResearch(state: GameState, country: Country, owned: Location[])
     );
     if (available.length > 0) {
       if (state.date.year >= 1995) {
-        const orbit = ['reusable_rockets', 'orbital_colonization', 'lunar_bases', 'mars_starship', 'fusion_drives', 'ftl_hyperlane_drives'];
+        const orbit = ['orbital_rocketry','reusable_rockets','automated_logistics', 'orbital_colonization', 'lunar_bases', 'mars_starship', 'fusion_drives', 'ftl_hyperlane_drives'];
         const ai = ['global_fiber_net', 'frontier_llms', 'agentic_swarms', 'gigawatt_datacenters',
           'autonomous_drones', 'embodied_robotics', 'proto_agi', 'renewable_fusion_grid'];
         const priority = country.ageFocus === 'diplo' ? [...orbit, ...ai] : [...ai, ...orbit];
@@ -167,9 +167,22 @@ function aiManageEconomy(state: GameState, country: Country, owned: Location[]):
     }
   }
 
+  if ((country.monthlyBalance.renewalNeed??0)>0 && (country.maintenanceUntil??0)<=state.dayCount) {
+    const stressed=country.monthlyBalance.netBalance<0 && country.treasury<country.monthlyBalance.totalExpense*3;
+    const backlog=country.maintenanceBacklog??0;
+    const policy=stressed&&backlog<48?'defer':backlog>15&&country.treasury>country.monthlyBalance.totalExpense*6?'renew':'maintain';
+    if(policy!==(country.maintenancePolicy??'maintain')){
+      country.maintenancePolicy=policy;
+      country.maintenanceUntil=state.dayCount+365;
+    }
+  }
   if (country.treasury < 150 || owned.length === 0) return;
 
+  const developing = state.date.year >= 2028 && country.monthlyBalance.netBalance > 0 &&
+    country.treasury > country.monthlyBalance.totalExpense * 4;
   const targetLoc =
+    (developing ? owned.find(l=>l.controllerId===country.id && !l.constructionQueue.length &&
+      !l.district && !l.districtProject) : null) ??
     owned.find((l) => l.controllerId === country.id && l.isCapital && !l.constructionQueue.length) ??
     owned.find((l) => l.controllerId === country.id && !l.constructionQueue.length);
   if (!targetLoc) return;

@@ -102,6 +102,7 @@ export type SimCommand =
   | { type: 'SET_SPEED'; speed: SimSpeed }
   | { type: 'STEP_DAYS'; days: number }
   // Economy & Construction
+  | { type: 'SET_MAINTENANCE'; policy: import('./strategy').MaintenancePolicy }
   | { type: 'SET_PRIORITY'; priority: import('./strategy').Priority }
   | { type: 'DEVELOP_DISTRICT'; locationId: string; district: import('./strategy').District }
   | { type: 'CANCEL_DISTRICT'; locationId: string }

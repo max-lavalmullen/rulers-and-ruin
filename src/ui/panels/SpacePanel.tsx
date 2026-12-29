@@ -134,6 +134,10 @@ export const SpacePanel: React.FC = () => {
         ? interstellarBodies
         : bodies;
 
+  const rivals = Object.values(snapshot.countries).filter(c=>c.id!==playerId&&c.orbitalProgram).map(c=>({
+    country:c, colonies:bodies.filter(b=>b.ownerId===c.id&&b.id!=='sol_earth'),
+    expedition:fleets.find(f=>f.countryId===c.id&&f.colonyShips>0),
+  })).sort((a,b)=>b.colonies.length-a.colonies.length);
   const myFleets = fleets.filter((f) => f.countryId === playerId);
   const activeBody =
     (selectedSpaceBodyId && snapshot.spaceBodies?.[selectedSpaceBodyId]) ||
@@ -260,6 +264,19 @@ export const SpacePanel: React.FC = () => {
         </div>
       </div>
 
+      {rivals.length>0 && <div className="parchment-card space-y-1.5 p-3">
+        <div className="font-display text-sm font-bold">Rival programs · {rivals.length}</div>
+        <div className="max-h-36 overflow-y-auto">
+          {rivals.map(({country,colonies,expedition})=>{
+            const destination=expedition?.targetPath[expedition.targetPath.length-1]??expedition?.bodyId;
+            return <div key={country.id} className="border-b border-[#e2cdab] py-1 text-[11px]">
+              <div className="flex justify-between font-bold"><span>{country.name}</span><span>{country.interstellarProgram?'Interstellar':'Orbital'}</span></div>
+              {colonies.length>0 && <div>{colonies.map(b=>b.name).join(' · ')}</div>}
+              {destination && <div className="font-bold text-[#604080]">Expedition → {snapshot.spaceBodies?.[destination]?.name}</div>}
+            </div>
+          })}
+        </div>
+      </div>}
       {!solarSystemUnlocked && <div className="parchment-card space-y-1.5 p-3 font-semibold text-[#523826]">
         <strong className="font-display">Path to Earth orbit</strong>
         <div>{hasReusableRockets ? '✓' : '1.'} Research Reusable Heavy Lift.</div>

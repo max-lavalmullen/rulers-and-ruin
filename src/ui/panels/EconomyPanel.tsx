@@ -106,6 +106,8 @@ export const EconomyPanel: React.FC = () => {
             </div>
             {modern && <>
               <Row label="Public services" val={`-${(b.publicServices ?? 0).toFixed(2)}`} />
+              <Row label="Infrastructure" val={`-${(b.renewalExpense ?? 0).toFixed(2)}`} />
+              <Row label="Colony support" val={`-${(b.colonyExpense ?? 0).toFixed(2)}`} />
               <Row label="Space & AI" val={`-${(b.programExpense ?? 0).toFixed(2)}`} />
               <Row label="Priority" val={`-${(b.priorityExpense ?? 0).toFixed(2)}`} />
             </>}

@@ -2,7 +2,7 @@
 // EU5 Institutions, Age Progression & Advance Research Trees
 // ============================================================================
 
-import { type Capacity, institutionCoverage, institutionCost, nationalCapacity, RACE_MILESTONES, researchBarrier, siteCapacity } from '../../shared/strategy';
+import { reliability, type Capacity, institutionCoverage, institutionCost, nationalCapacity, RACE_MILESTONES, researchBarrier, siteCapacity } from '../../shared/strategy';
 import { AGES } from '../../shared/constants';
 import type {
   AdvanceDef,
@@ -356,7 +356,7 @@ export function progressResearch(state: GameState, advance = false): SoundHint |
     const points = cap ? cap.labs + cap.online * 2 + cap.campuses * 2 : 0;
     const network = state.date.year < 1995 ? 1 :
       (0.46 + Math.min(0.54, Math.sqrt(points) * 0.13)) *
-      (country.priority === 'science' ? 1.35 : 1);
+      (country.priority === 'science' ? 1.35 : 1) * reliability(country);
     const rawRate =
       (2.2 + country.averageLiteracy * 0.12 + trackSkill * 0.03) *
       speedMod *

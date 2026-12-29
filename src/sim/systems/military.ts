@@ -10,7 +10,7 @@
 // - Navies: Sea A*, Patrol Maritime Presence, Blockades, Naval Combat, Transport
 // ============================================================================
 
-import { supplyCapacity, supplyDemand } from '../../shared/strategy';
+import { updateSupply } from './supply';
 import {
   AGES,
   getGovernmentDef,
@@ -2460,22 +2460,7 @@ function completeOccupation(state: GameState, siege: Siege, loc: Location): void
 
 function tickArmiesDaily(state: GameState): void {
   const speedBonusCache = new Map<string, number>();
-  // Freeze demand before movement so splitting a stack or changing iteration
-  // order cannot create extra capacity. Include units already fighting.
-  if (state.date.year >= 1995) {
-    const loads = new Map<string, number>();
-    for (const army of Object.values(state.armies)) {
-      const key = army.ownerId + '/' + army.locationId;
-      loads.set(key, (loads.get(key) ?? 0) + supplyDemand(army));
-    }
-    for (const army of Object.values(state.armies)) {
-      const loc = state.locations[army.locationId];
-      const c = state.countries[army.ownerId];
-      const demand = loads.get(army.ownerId + '/' + army.locationId) ?? 0;
-      army.supplyRatio = c && loc && !loc.isSea && demand > 0
-        ? Math.min(1, supplyCapacity(loc, c) / demand) : 1;
-    }
-  }
+  updateSupply(state);
 
   for (const army of Object.values(state.armies)) {
     if (army.inBattleId) continue;

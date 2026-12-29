@@ -162,7 +162,7 @@ export function supplyCapacity(loc: DynamicLocation, c: Country) {
   const hubs = (loc.isCapital ? 12 : 0) + (loc.district === 'depot' ? 18 : 0) + level(loc, 'airport') * 4;
   const local = 5 + loc.roadLevel * 5 + loc.development / 4 + hubs;
   return (
-    local *
+    local * reliability(c) *
     (1 - loc.devastation / 150) *
     (c.priority === 'logistics' ? 1.4 : 1) *
     (1 + c.modifiers.reduce((sum, m) => sum + (m.effects.supplyCapacity ?? 0), 0)) *
@@ -210,4 +210,15 @@ export function modernBuilding(id: string) {
     'cathedral',
     'weaver_workshop',
   ].includes(id);
+}
+
+export const MAINTENANCE = {
+  defer: { name: 'Defer repairs', share: 0.4, change: 2 },
+  maintain: { name: 'Routine upkeep', share: 1, change: -0.5 },
+  renew: { name: 'Overhaul', share: 1.5, change: -4 },
+};
+export type MaintenancePolicy = keyof typeof MAINTENANCE;
+
+export function reliability(c: Country) {
+  return 1 - (c.maintenanceBacklog ?? 0) * 0.005;
 }

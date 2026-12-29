@@ -658,7 +658,17 @@ export const MilitaryPanel: React.FC = () => {
                   {snapshot.date.year >= 1995 && (
                     <div className={`rounded-lg px-2 py-1 text-[10px] font-bold ${(army.supplyRatio ?? 1) < 1 ? 'bg-[#ffe1cc] text-[#91382f]' : 'bg-[#e2f2df] text-[#386c53]'}`}>
                       Supply {Math.round((army.supplyRatio ?? 1) * 100)}% · {Math.round((0.55 + 0.45 * (army.supplyRatio ?? 1)) * 100)}% combat power
-                      {(army.supplyRatio ?? 1) < 1 && <div>Spread units out, improve roads or mobilize. Armor and spearheads need more supply.</div>}
+                      {army.supplyRoute && (army.supplyRoute.length === 0
+                        ? <div>Cut off · Restore capital access, secure ports or free transports. Local deliveries cover at most 15%.</div>
+                        : <details onClick={(event)=>event.stopPropagation()}>
+                            <summary className="cursor-pointer">
+                              {army.supplyRoute.some(id => snapshot.locations[id]?.isSea) ? 'Sea convoy' : 'Land corridor'}
+                              {army.supplyBottleneck === 'convoys' ? ' · More transports needed' : army.supplyBottleneck && ' · Bottleneck at ' + snapshot.locations[army.supplyBottleneck]?.name}
+                            </summary>
+                            <div>{army.supplyRoute.map(id=>snapshot.locations[id]?.name ?? id).join(' → ')}</div>
+                            <div>Roads and terminals increase throughput. Hostile blockades close sea zones.</div>
+                          </details>)}
+
                     </div>
                   )}
                   {/* Morale, Rations, Entrenchment & Planning Bars */}
