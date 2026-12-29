@@ -1,6 +1,7 @@
 // Scenario balance, not a statistical ranking. These advantages are applied once.
 // After the opening, every country uses the same research and construction rules.
 const frontier = new Set(['usa', 'china', 'great_britain', 'france']);
+const carrierGroups = new Set([...frontier, 'india']);
 const launch = new Set(['usa', 'china']);
 const spaceIndustry = new Set([
   'usa',
@@ -74,6 +75,7 @@ export function modernStart(id: string) {
     advances: [
       ...(!rebuilding ? ['global_fiber_net'] : []),
       ...(advanced ? ['automated_logistics', 'autonomous_drones'] : []),
+      ...(carrierGroups.has(id) ? ['aircraft_carriers'] : []),
       ...(spaceIndustry.has(id) ? ['orbital_rocketry'] : []),
       ...(frontier.has(id) ? ['frontier_llms'] : []),
       ...(launch.has(id) ? ['reusable_rockets'] : []),

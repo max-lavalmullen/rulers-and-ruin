@@ -285,7 +285,11 @@ function aiManageDiplomacy(
         !country.allies.includes(id) &&
         !country.subjects.includes(id) &&
         country.overlordId !== id &&
-        !areAtWar(state, country.id, id),
+        !areAtWar(state, country.id, id) &&
+        // In modern campaigns a shared border alone is no cause for annexation.
+        // Scripted flashpoints already have claims and skip this fabrication step.
+        (state.date.year < 1995 || country.rivals.includes(id) ||
+          calculateOpinion(state, country.id, id) <= -60),
     );
     if (candidate) {
       performDiplomacyAction(state, country.id, candidate, 'fabricate_cb');

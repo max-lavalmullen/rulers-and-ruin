@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SimulationEngine } from '../src/sim/core/engine';
 import { domesticEventFilter, budgetHearing, regionalEvents } from '../src/sim/systems/modernEvents';
 import { nationalCapacity, supplyDemand } from '../src/shared/strategy';
+import { tickAIMonthly } from '../src/sim/systems/ai';
 import { canResearchAdvance } from '../src/sim/systems/advances';
 
 describe('2026 national strategy', () => {
@@ -21,6 +22,8 @@ describe('2026 national strategy', () => {
     const c = s.countries.niger;
     expect(c.researchedAdvanceIds).not.toContain('frontier_llms');
     expect(c.researchedAdvanceIds).not.toContain('orbital_rocketry');
+    expect(c.researchedAdvanceIds).not.toContain('aircraft_carriers');
+    expect(s.countries.usa.researchedAdvanceIds).toContain('aircraft_carriers');
     const cash = c.treasury;
     e.dispatch({ type: 'SINGULARITY_DECISION', decisionId: 'initiate_proto_agi' });
     e.dispatch({ type: 'BUILD_SPACE_FLEET', bodyId: 'sol_earth', shipClass: 'corvette' });
@@ -35,6 +38,27 @@ describe('2026 national strategy', () => {
     expect(c.spaceCompute).toBe(0);
     expect(c.spaceMinerals).toBe(0);
     expect(c.monthlyResearchRate).toBeLessThan(s.countries.usa.monthlyResearchRate);
+  });
+
+  it('requires hostility to fabricate a modern claim against a neighbor', () => {
+    const s = new SimulationEngine(2026, 'niger', '2026').state;
+    const neighbor = s.countries.nigeria;
+    neighbor.allies = ['mali', 'chad'];
+    neighbor.casusBellis = [];
+    neighbor.diplomats = 5;
+    neighbor.treasury = 2000;
+    const hasClaim = () => neighbor.casusBellis.some((cb) => cb.targetCountryId === 'niger');
+    for (let month = 1; month <= 3; month++) {
+      s.date.month = month;
+      tickAIMonthly(s);
+    }
+    expect(hasClaim()).toBe(false);
+    neighbor.rivals.push('niger');
+    for (let month = 4; month <= 6; month++) {
+      s.date.month = month;
+      tickAIMonthly(s);
+    }
+    expect(hasClaim()).toBe(true);
   });
 
   it('filters national discoveries by capability and ownership even after their dates', () => {

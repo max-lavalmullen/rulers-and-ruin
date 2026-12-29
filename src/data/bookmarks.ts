@@ -52,7 +52,7 @@ function getEraStartingTech(bookmarkId: StartDateId): {
 
   const advances = ADVANCES_LIST.filter((adv) => {
     const aIdx = AGE_ORDER.indexOf(adv.ageId);
-    if (bookmarkId === '2026' && adv.id === 'orbital_rocketry') return false;
+    if (bookmarkId === '2026' && ['orbital_rocketry', 'aircraft_carriers'].includes(adv.id)) return false;
     if (aIdx < ageIdx) return true;
     if (aIdx === ageIdx && adv.prerequisites.length === 0) return true;
     return false;
