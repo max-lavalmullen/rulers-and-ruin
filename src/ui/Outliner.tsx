@@ -308,7 +308,13 @@ export const Outliner: React.FC = () => {
                   onClick={() => setActiveDrawer('government')}
                   className="flex w-full items-center gap-2 rounded-lg border border-[#e3cfa6] bg-[#fffcf3] px-2 py-1 text-left hover:border-[#4a3525]"
                 >
-                  <PortraitAvatar seed={slot.portraitSeed} size={24} estateId={slot.estateId} />
+                  <PortraitAvatar
+                    seed={slot.portraitSeed}
+                    size={24}
+                    estateId={slot.estateId}
+                    governmentType={player.governmentType}
+                    year={snapshot.date.year}
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11px] font-bold text-[#4a3525]">
                       {meta?.label ?? slot.mission}

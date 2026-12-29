@@ -109,6 +109,9 @@ export const EventModal: React.FC = () => {
             rank={player?.rank}
             cultureId={player?.primaryCultureId}
             religionId={player?.religionId}
+            portraitKey={player?.ruler.portraitKey}
+            governmentType={player?.governmentType}
+            year={snapshot.date.year}
             mood={playerEvent.category === 'situation' ? 'worried' : 'neutral'}
           />
           <div className="flex-1">

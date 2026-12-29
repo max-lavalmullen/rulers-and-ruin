@@ -12,7 +12,11 @@
 
 import {
   AGES,
+  getGovernmentDef,
+  MILITARY_DOCTRINES,
+  MILITARY_STRIKE_DEFS,
   NUKE_WARHEAD_COST,
+  ORDNANCE_COSTS,
   POP_CLASSES,
   SHIP_STATS,
   TERRAIN_COMBAT_MODIFIERS,
@@ -20,14 +24,19 @@ import {
 } from '../../shared/constants';
 import type {
   Army,
+  ArmyOrder,
   Battle,
   BattleFlankState,
   DefconLevel,
   GameState,
   Location,
+  MilitaryDoctrine,
+  MilitaryStrikeEvent,
+  MilitaryStrikeType,
   Navy,
   NavalMission,
   NukeStrikeEvent,
+  OrdnanceType,
   PopClass,
   Regiment,
   ShipType,
@@ -39,6 +48,7 @@ import type { SimCommand } from '../../shared/protocol';
 import {
   areAtWar,
   areWarAllies,
+  buildLocationsByCountry,
   clamp,
   getArmyMaxStrength,
   getArmyStrength,
@@ -361,6 +371,10 @@ export function raiseLevies(
 
   let totalRaised = 0;
 
+  const govDef = getGovernmentDef(country.governmentType);
+  const levyLabel = govDef.levyLabel;
+  const isModernEra = govDef.eraTier === 'modern' || govDef.eraTier === 'future' || govDef.eraTier === 'industrial';
+
   for (const loc of owned) {
     const controlFactor = 0.2 + 0.8 * (loc.control / 100);
     for (const pop of loc.pops) {
@@ -376,15 +390,18 @@ export function raiseLevies(
 
       // Nobles & Tribesmen raise cavalry levies; Peasants/Laborers/Burghers raise infantry levies
       const unitType: UnitType =
-        pop.popClass === 'nobles' || pop.popClass === 'tribesmen' ? 'cavalry' : 'infantry';
+        !isModernEra && (pop.popClass === 'nobles' || pop.popClass === 'tribesmen')
+          ? 'cavalry'
+          : 'infantry';
       const baseMorale = UNIT_STATS[unitType].morale * 0.85 * moraleBonus;
 
       // Rally in capital or regional fort/hub if large realm
       const rallyLocId = owned.length > 10 && loc.fortLevel > 0 ? loc.id : capitalId;
       const list = regimentsByRally.get(rallyLocId) ?? [];
+      const popLabel = govDef.popLabels[pop.popClass] ?? meta.name;
       list.push({
         id: makeId(state, 'reg'),
-        name: `${loc.name} ${meta.name} Levy`,
+        name: `${loc.name} ${popLabel} ${isModernEra ? 'Reserve' : 'Levy'}`,
         category: 'levy',
         unitType,
         strength: toRaise,
@@ -400,10 +417,9 @@ export function raiseLevies(
   }
 
   if (totalRaised === 0) {
-    return { ok: false, message: 'No eligible levies remain to be raised.' };
+    return { ok: false, message: `No eligible ${levyLabel.toLowerCase()} remain to be mobilized.` };
   }
 
-  // Merge small levy regiments into tidy 500–1200 strength regiments per rally point?
   // Keep per-pop linkage intact so casualties & disbandment accurately adjust each source Location's Pop!
   let createdArmies = 0;
   for (const [rallyId, regs] of regimentsByRally.entries()) {
@@ -415,7 +431,7 @@ export function raiseLevies(
 
     const army: Army = {
       id: makeId(state, 'army'),
-      name: `${country.adjective} Levy Host (${rallyLoc?.name ?? 'Realm'})`,
+      name: `${country.adjective} ${levyLabel} (${rallyLoc?.name ?? 'Realm'})`,
       ownerId: countryId,
       locationId: rallyId,
       targetPath: [],
@@ -440,8 +456,8 @@ export function raiseLevies(
 
   if (countryId === state.playerCountryId) {
     pushNotification(state, {
-      title: 'Levies Raised',
-      body: `Mobilized ${totalRaised.toLocaleString()} levy troops across ${createdArmies} host(s).`,
+      title: `${levyLabel} Mobilized`,
+      body: `Mobilized ${totalRaised.toLocaleString()} ${levyLabel.toLowerCase()} across ${createdArmies} unit(s).`,
       severity: 'info',
       countryId,
       locationId: capitalId,
@@ -450,7 +466,7 @@ export function raiseLevies(
 
   return {
     ok: true,
-    message: `Raised ${totalRaised.toLocaleString()} levies.`,
+    message: `Mobilized ${totalRaised.toLocaleString()} ${levyLabel.toLowerCase()}.`,
     soundHint: 'march',
   };
 }
@@ -534,14 +550,18 @@ export function disbandLevies(state: GameState, countryId: string): SystemComman
   }
 
   country.availableLevies = calculateAvailableLevies(state, countryId);
+  const levyLabel = getGovernmentDef(country.governmentType).levyLabel;
 
   if (returnedTotal === 0) {
-    return { ok: false, message: 'No raised levies available to disband (or armies are in battle).' };
+    return {
+      ok: false,
+      message: `No active ${levyLabel.toLowerCase()} available to demobilize (or units are in combat).`,
+    };
   }
 
   return {
     ok: true,
-    message: `Disbanded levies; ${returnedTotal.toLocaleString()} survivors returned home.`,
+    message: `Demobilized ${levyLabel}; ${returnedTotal.toLocaleString()} personnel returned home.`,
     soundHint: 'click',
   };
 }
@@ -996,6 +1016,21 @@ function executeNuclearDetonation(
   if (state.nukeStrikes.length > 24) {
     state.nukeStrikes = state.nukeStrikes.slice(-24);
   }
+  if (!state.strikeEvents) state.strikeEvents = [];
+  state.strikeEvents.push({
+    id: strike.id,
+    strikeType: 'nuclear_strike',
+    attackerId,
+    targetLocationId: targetLoc.id,
+    x: targetLoc.centroid[0],
+    z: targetLoc.centroid[1],
+    dayCount: state.dayCount,
+    casualties: totalCasualties,
+    fortDamage: Math.min(4, warheadCount + 1),
+  });
+  if (state.strikeEvents.length > 36) {
+    state.strikeEvents = state.strikeEvents.slice(-36);
+  }
 
   return strike;
 }
@@ -1096,6 +1131,316 @@ export function launchNuke(
     message: `Launched ${count} nuclear warhead(s) at ${targetLoc.name}!`,
     soundHint: 'war',
   };
+}
+
+// ----------------------------------------------------------------------------
+// HOI4-Style Unified Military Operations: Strikes, Doctrines, Army Orders, Ordnance
+// ----------------------------------------------------------------------------
+
+function ensureModernStarterOrdnance(state: GameState, countryId: string): void {
+  const country = state.countries[countryId];
+  if (!country) return;
+  const year = state.date.year;
+  const isMajor = (country.greatPowerRank ?? 99) <= 8 || country.greatPowerScore >= 300;
+  if (year >= 1914 && country.airWings === undefined) {
+    country.airWings = isMajor ? 10 : 3;
+  }
+  if (year >= 1970 && country.cruiseMissiles === undefined) {
+    country.cruiseMissiles = isMajor ? 16 : 4;
+  }
+  if (year >= 2015 && country.droneSwarms === undefined) {
+    country.droneSwarms = isMajor ? 12 : 4;
+  }
+  if (!country.militaryDoctrine) {
+    country.militaryDoctrine =
+      year >= 2015 && isMajor
+        ? 'air_land_battle'
+        : year >= 1914
+          ? 'combined_arms'
+          : 'combined_arms';
+  }
+}
+
+export function setMilitaryDoctrine(
+  state: GameState,
+  countryId: string,
+  doctrine: MilitaryDoctrine,
+): SystemCommandResult {
+  const country = state.countries[countryId];
+  const def = MILITARY_DOCTRINES[doctrine];
+  if (!country || !def) return { ok: false, message: 'Unknown military doctrine.' };
+  if (state.date.year < def.minYear) {
+    return {
+      ok: false,
+      message: `${def.name} unlocks in ${def.minYear} (current year: ${state.date.year}).`,
+    };
+  }
+  if (country.militaryDoctrine === doctrine) {
+    return { ok: true, message: `${def.name} is already our active military doctrine.` };
+  }
+  country.militaryDoctrine = doctrine;
+  if (countryId === state.playerCountryId) {
+    pushNotification(state, {
+      title: `Military Doctrine Adopted: ${def.name}`,
+      body: def.description,
+      severity: 'good',
+      countryId,
+    });
+  }
+  return { ok: true, message: `Adopted ${def.name} doctrine!`, soundHint: 'advance' };
+}
+
+export function setArmyOrder(
+  state: GameState,
+  countryId: string,
+  armyId: string,
+  order: ArmyOrder,
+): SystemCommandResult {
+  const army = state.armies[armyId];
+  if (!army || army.ownerId !== countryId) {
+    return { ok: false, message: 'Army not found.' };
+  }
+  army.order = order;
+  if (army.entrenchment === undefined) army.entrenchment = 0;
+  if (army.planningBonus === undefined) army.planningBonus = 0;
+
+  const labels: Record<ArmyOrder, string> = {
+    idle: 'Stand Down / Ready',
+    spearhead: 'Spearhead Breakthrough (+Planning & Speed)',
+    frontline_attack: 'Frontline Offensive (+Planning & Cohesion)',
+    entrench_defense: 'Entrench Defense (+Dig-In Bonus)',
+    garrison: 'Regional Garrison (+Defense & Security)',
+  };
+  return { ok: true, message: `${army.name}: ${labels[order]}.`, soundHint: 'click' };
+}
+
+export function produceOrdnance(
+  state: GameState,
+  countryId: string,
+  ordnanceType: OrdnanceType,
+): SystemCommandResult {
+  if (ordnanceType === 'nuclear_warhead') {
+    return buildNuclearWarhead(state, countryId);
+  }
+  const country = state.countries[countryId];
+  const spec = ORDNANCE_COSTS[ordnanceType];
+  if (!country || !spec) return { ok: false, message: 'Unknown ordnance type.' };
+  if (state.date.year < spec.minYear) {
+    return {
+      ok: false,
+      message: `${spec.name} unlocks in ${spec.minYear}.`,
+    };
+  }
+  if (country.treasury < spec.ducats) {
+    return { ok: false, message: `Need ${spec.ducats} ducats to produce ${spec.name}.` };
+  }
+
+  ensureModernStarterOrdnance(state, countryId);
+  country.treasury -= spec.ducats;
+
+  if (ordnanceType === 'air_wing') {
+    country.airWings = (country.airWings ?? 0) + spec.batchSize;
+  } else if (ordnanceType === 'cruise_missile') {
+    country.cruiseMissiles = (country.cruiseMissiles ?? 0) + spec.batchSize;
+  } else if (ordnanceType === 'drone_swarm') {
+    country.droneSwarms = (country.droneSwarms ?? 0) + spec.batchSize;
+  }
+
+  if (countryId === state.playerCountryId) {
+    pushNotification(state, {
+      title: `Ordnance Produced: ${spec.name}`,
+      body: `Added +${spec.batchSize} ${spec.name} to national strategic reserve.`,
+      severity: 'good',
+      countryId,
+    });
+  }
+  return { ok: true, message: `Produced +${spec.batchSize} ${spec.name}.`, soundHint: 'build' };
+}
+
+export function launchMilitaryStrike(
+  state: GameState,
+  attackerId: string,
+  strikeType: MilitaryStrikeType,
+  targetLocationId: string,
+  intensity = 1,
+): SystemCommandResult {
+  if (strikeType === 'nuclear_strike') {
+    return launchNuke(state, attackerId, targetLocationId, intensity);
+  }
+
+  const attacker = state.countries[attackerId];
+  const targetLoc = state.locations[targetLocationId];
+  const def = MILITARY_STRIKE_DEFS[strikeType];
+  if (!attacker || !targetLoc || targetLoc.isSea || !def) {
+    return { ok: false, message: 'Invalid strike target or operation type.' };
+  }
+
+  if (state.date.year < def.minYear) {
+    return {
+      ok: false,
+      message: `${def.name} unlocks in ${def.minYear} (current year: ${state.date.year}).`,
+    };
+  }
+  if (def.requiredAdvanceId && !attacker.researchedAdvanceIds.includes(def.requiredAdvanceId)) {
+    return { ok: false, message: `${def.name} requires ${def.requiredAdvanceId}.` };
+  }
+
+  const targetCountryId = targetLoc.controllerId ?? targetLoc.ownerId;
+  if (!targetCountryId || targetCountryId === attackerId) {
+    return { ok: false, message: 'Cannot launch a military strike against your own or unowned territory.' };
+  }
+  const targetCountry = state.countries[targetCountryId];
+  if (!targetCountry) return { ok: false, message: 'Target nation not found.' };
+
+  if (def.requiresWar && !areAtWar(state, attackerId, targetCountryId)) {
+    return {
+      ok: false,
+      message: `Must be at war with ${targetCountry.name} before launching ${def.name}.`,
+    };
+  }
+
+  ensureModernStarterOrdnance(state, attackerId);
+  const mult = clamp(Math.floor(intensity || 1), 1, 3);
+  const ducatCost = def.ducatsCost * mult;
+  if (attacker.treasury < ducatCost) {
+    return { ok: false, message: `Need ${ducatCost} ducats to execute ${def.name}.` };
+  }
+
+  // Validate & consume ordnance (carriers are reusable; cyber uses none)
+  if (def.ordnanceKey === 'carrierCount') {
+    const activeCarriers =
+      attacker.carrierCount ??
+      Object.values(state.navies)
+        .filter((n) => n.ownerId === attackerId)
+        .reduce(
+          (sum, n) => sum + n.ships.reduce((s, g) => s + (g.type === 'carrier' ? g.count : 0), 0),
+          0,
+        );
+    if (activeCarriers < 1) {
+      return {
+        ok: false,
+        message: 'Carrier Air Wing Strike requires at least 1 active Aircraft Carrier!',
+      };
+    }
+  } else if (def.ordnanceKey === 'airWings') {
+    const need = def.ordnanceCost * mult;
+    if ((attacker.airWings ?? 0) < need) {
+      return {
+        ok: false,
+        message: `Need ${need} Air Wing(s) for ${def.name} (have ${attacker.airWings ?? 0}). Produce Air Wings in Military Operations!`,
+      };
+    }
+    attacker.airWings = (attacker.airWings ?? 0) - need;
+  } else if (def.ordnanceKey === 'cruiseMissiles') {
+    const need = def.ordnanceCost * mult;
+    if ((attacker.cruiseMissiles ?? 0) < need) {
+      return {
+        ok: false,
+        message: `Need ${need} Cruise Missiles for ${def.name} (have ${attacker.cruiseMissiles ?? 0}).`,
+      };
+    }
+    attacker.cruiseMissiles = (attacker.cruiseMissiles ?? 0) - need;
+  } else if (def.ordnanceKey === 'droneSwarms') {
+    const need = def.ordnanceCost * mult;
+    if ((attacker.droneSwarms ?? 0) < need) {
+      return {
+        ok: false,
+        message: `Need ${need} Autonomous Drone Swarm(s) for ${def.name} (have ${attacker.droneSwarms ?? 0}).`,
+      };
+    }
+    attacker.droneSwarms = (attacker.droneSwarms ?? 0) - need;
+  }
+
+  attacker.treasury -= ducatCost;
+
+  // Apply doctrine air/drone effectiveness multiplier
+  const docDef = MILITARY_DOCTRINES[attacker.militaryDoctrine ?? 'combined_arms'];
+  const docMult = 1 + (docDef?.airDroneBonus ?? 0);
+  const effectiveDamagePct = clamp(def.armyDamagePct * mult * docMult, 0.03, 0.72);
+
+  let casualties = 0;
+
+  // Damage enemy armies stationed in target location
+  for (const armyId of Object.keys(state.armies)) {
+    const army = state.armies[armyId];
+    if (!army || army.locationId !== targetLoc.id || army.ownerId === attackerId) continue;
+    for (const reg of army.regiments) {
+      casualties += applyRegimentCasualties(state, reg, Math.ceil(reg.strength * effectiveDamagePct));
+      reg.morale = Math.max(0.1, reg.morale * (strikeType === 'cyber_strike' ? 0.75 : 0.8));
+    }
+    if (strikeType === 'cyber_strike') {
+      army.planningBonus = 0;
+      army.entrenchment = Math.max(0, (army.entrenchment ?? 0) - 35);
+    }
+    army.regiments = army.regiments.filter((r) => r.strength > 0);
+    if (army.regiments.length === 0) {
+      cleanupArmySiege(state, army);
+      delete state.armies[armyId];
+    } else {
+      recomputeArmyStats(army);
+    }
+  }
+
+  // Damage fortifications & garrison
+  let actualFortDmg = 0;
+  if (def.fortDamage > 0 && targetLoc.fortLevel > 0) {
+    actualFortDmg = Math.min(targetLoc.fortLevel, def.fortDamage);
+    targetLoc.fortLevel = Math.max(0, targetLoc.fortLevel - actualFortDmg);
+  }
+  if (targetLoc.garrison > 0 && def.armyDamagePct >= 0.1) {
+    const gLoss = Math.round(targetLoc.garrison * effectiveDamagePct);
+    targetLoc.garrison = Math.max(0, targetLoc.garrison - gLoss);
+    casualties += gLoss;
+  }
+
+  // Devastation, Control & Cyber disruption
+  targetLoc.devastation = clamp(targetLoc.devastation + def.devastationAdded * mult, 0, 100);
+  targetLoc.control = clamp(targetLoc.control + def.controlDelta * mult, 0, 100);
+  if (strikeType === 'cyber_strike') {
+    targetCountry.stability = clamp(targetCountry.stability - 4 * mult, -100, 100);
+  }
+
+  // Antagonism & war score contribution
+  if (def.antagonismAdded > 0) {
+    attacker.antagonism = clamp(attacker.antagonism + def.antagonismAdded, 0, 100);
+    targetCountry.relations[attackerId] = clamp((targetCountry.relations[attackerId] ?? 0) - 15, -200, 200);
+  }
+  const war = getSharedWar(state, attackerId, targetCountryId);
+  if (war) {
+    const atkIsWarAtk = war.attackers.includes(attackerId);
+    war.battleScore = clamp(war.battleScore + (atkIsWarAtk ? 1.5 : -1.5), -40, 40);
+    if (atkIsWarAtk) war.defenderCasualties += casualties;
+    else war.attackerCasualties += casualties;
+  }
+
+  const evt: MilitaryStrikeEvent = {
+    id: makeId(state, 'stk'),
+    strikeType,
+    attackerId,
+    targetLocationId: targetLoc.id,
+    x: targetLoc.centroid[0],
+    z: targetLoc.centroid[1],
+    dayCount: state.dayCount,
+    casualties,
+    fortDamage: actualFortDmg,
+  };
+  if (!state.strikeEvents) state.strikeEvents = [];
+  state.strikeEvents.push(evt);
+  if (state.strikeEvents.length > 36) {
+    state.strikeEvents = state.strikeEvents.slice(-36);
+  }
+
+  if (attackerId === state.playerCountryId || targetCountryId === state.playerCountryId) {
+    pushNotification(state, {
+      title: `${def.name}: ${targetLoc.name}`,
+      body: `${attacker.name} struck ${targetLoc.name} (${casualties.toLocaleString()} casualties, Control ${def.controlDelta * mult}%${actualFortDmg > 0 ? `, -${actualFortDmg} Fort` : ''}).`,
+      severity: attackerId === state.playerCountryId ? 'good' : 'warning',
+      locationId: targetLoc.id,
+      countryId: targetCountryId,
+    });
+  }
+
+  return { ok: true, message: `Executed ${def.name} on ${targetLoc.name}!`, soundHint: 'battle' };
 }
 
 function isSameLandmass(state: GameState, startId: string, targetId: string): boolean {
@@ -1478,13 +1823,17 @@ function computeArmyCombatValues(state: GameState, army: Army) {
     bombardPower += stats.bombardment * scale;
   }
 
+  const docDef = MILITARY_DOCTRINES[country?.militaryDoctrine ?? 'combined_arms'];
+  const planMult = 1 + (army.planningBonus ?? 0) * 0.0025 + (army.order === 'spearhead' ? 0.1 : army.order === 'frontline_attack' ? 0.06 : 0);
+  const entrenchMult = 1 + (army.entrenchment ?? 0) * 0.003;
+
   return {
     total: inf + cav + art,
     inf,
     cav,
     art,
-    atkPower: atkPower * (1 + rulerMil * 0.25),
-    defPower,
+    atkPower: atkPower * (1 + rulerMil * 0.25 + (docDef?.attackBonus ?? 0)) * planMult,
+    defPower: defPower * (1 + (docDef?.defenseBonus ?? 0)) * entrenchMult,
     bombardPower,
     generalBonus: Math.floor(army.generalSkill / 25), // 0..4 dice bonus
   };
@@ -2119,8 +2468,11 @@ function tickArmiesDaily(state: GameState): void {
       continue;
     }
 
-    // Movement tick
+    // Movement tick + HOI4 entrenchment / planning bonus updates
+    const ownerDoc = MILITARY_DOCTRINES[state.countries[army.ownerId]?.militaryDoctrine ?? 'combined_arms'];
     if (army.targetPath.length > 0) {
+      army.entrenchment = Math.max(0, (army.entrenchment ?? 0) - 12);
+      army.planningBonus = Math.max(0, (army.planningBonus ?? 0) - 1.5);
       const nextLocId = army.targetPath[0]!;
       const nextLoc = state.locations[nextLocId];
       if (!nextLoc) {
@@ -2129,7 +2481,7 @@ function tickArmiesDaily(state: GameState): void {
       } else {
         let bonus = speedBonusCache.get(army.ownerId);
         if (bonus === undefined) {
-          bonus = 1 + getCountryModifierSum(state, army.ownerId, 'movementSpeed');
+          bonus = 1 + getCountryModifierSum(state, army.ownerId, 'movementSpeed') + (ownerDoc?.speedBonus ?? 0);
           speedBonusCache.set(army.ownerId, bonus);
         }
 
@@ -2141,8 +2493,9 @@ function tickArmiesDaily(state: GameState): void {
 
         const terrainCost = TERRAIN_COMBAT_MODIFIERS[nextLoc.terrain]?.moveCost ?? 1.0;
         const roadBonus = 1 + nextLoc.roadLevel * 0.2;
+        const spearheadBoost = army.order === 'spearhead' ? 1.14 : 1.0;
         const retreatBoost = army.isRetreating ? 1.45 : 1.0;
-        const dailyStep = (0.14 * slowest * bonus * roadBonus * retreatBoost) / terrainCost;
+        const dailyStep = (0.14 * slowest * bonus * roadBonus * spearheadBoost * retreatBoost) / terrainCost;
 
         army.moveProgress += dailyStep;
         if (army.moveProgress >= 1.0) {
@@ -2166,6 +2519,16 @@ function tickArmiesDaily(state: GameState): void {
         }
       }
     } else if (!army.isRetreating) {
+      // Stationary army: build HOI4 entrenchment / planning bonus according to order
+      if (army.order === 'entrench_defense' || army.order === 'garrison') {
+        army.entrenchment = clamp((army.entrenchment ?? 0) + 3.5 * (ownerDoc?.entrenchRate ?? 1), 0, 100);
+      } else if (army.order === 'spearhead' || army.order === 'frontline_attack') {
+        army.planningBonus = clamp((army.planningBonus ?? 0) + 3.0 * (ownerDoc?.planningRate ?? 1), 0, 100);
+      } else {
+        // Gentle baseline dig-in while holding position
+        army.entrenchment = clamp((army.entrenchment ?? 0) + 1.0 * (ownerDoc?.entrenchRate ?? 1), 0, 45);
+      }
+
       // Stationary army: engage enemy if any arrived, or start siege
       const loc = state.locations[army.locationId];
       if (loc && !loc.isSea) {
@@ -2354,25 +2717,43 @@ export function tickMilitaryDaily(state: GameState): SoundHint | undefined {
 }
 
 export function tickMilitaryMonthly(state: GameState): void {
+  // Pre-index locations by owner & sieged locations once in O(L + S) for 175+ country performance!
+  const locsByCountry = buildLocationsByCountry(state);
+  const siegedLocIds = new Set<string>();
+  for (const s of Object.values(state.sieges)) siegedLocIds.add(s.locationId);
+
   // 1. Update Manpower, Sailors, Available Levies, Garrisons, Maritime Presence decay
   for (const country of Object.values(state.countries)) {
-    const owned = getOwnedLocations(state, country.id);
+    const owned = locsByCountry.get(country.id) ?? [];
     let soldierPops = 0;
     let coastalPops = 0;
+    let coastalCount = 0;
+    let availLevies = 0;
+    const levyBonus = 1 + getCountryModifierSum(state, country.id, 'levySize');
 
     for (const loc of owned) {
       const ctrl = 0.25 + 0.75 * (loc.control / 100);
+      const levyCtrl = 0.2 + 0.8 * (loc.control / 100);
+      const isControlled = loc.controllerId === country.id;
+      if (loc.isCoastal) coastalCount++;
+
       for (const pop of loc.pops) {
         if (pop.popClass === 'soldiers') soldierPops += pop.size * ctrl;
         if (loc.isCoastal && (pop.popClass === 'peasants' || pop.popClass === 'laborers' || pop.popClass === 'burghers')) {
           coastalPops += pop.size * ctrl;
         }
+        if (isControlled) {
+          const meta = POP_CLASSES[pop.popClass];
+          if (meta && meta.levyWeight > 0) {
+            const maxMob = Math.floor(pop.size * meta.levyWeight * levyCtrl * levyBonus);
+            availLevies += Math.max(0, maxMob - pop.raisedAsLevy);
+          }
+        }
       }
       // Recover garrison in friendly forts not under siege
       if (loc.fortLevel > 0) {
         loc.maxGarrison = loc.fortLevel * 500;
-        const underSiege = Object.values(state.sieges).some((s) => s.locationId === loc.id);
-        if (!underSiege && loc.garrison < loc.maxGarrison) {
+        if (!siegedLocIds.has(loc.id) && loc.garrison < loc.maxGarrison) {
           loc.garrison = Math.min(loc.maxGarrison, loc.garrison + 45);
         }
       }
@@ -2390,10 +2771,10 @@ export function tickMilitaryMonthly(state: GameState): void {
     const monthlyMp = Math.max(40, Math.round(country.maxManpower / 96));
     country.manpower = Math.min(country.maxManpower, country.manpower + monthlyMp);
 
-    country.maxSailors = Math.max(400, Math.round(coastalPops * 0.05 + owned.filter((l) => l.isCoastal).length * 160));
+    country.maxSailors = Math.max(400, Math.round(coastalPops * 0.05 + coastalCount * 160));
     country.sailors = Math.min(country.maxSailors, country.sailors + Math.round(country.maxSailors / 80));
 
-    country.availableLevies = calculateAvailableLevies(state, country.id);
+    country.availableLevies = availLevies;
     country.armyTradition = clamp(country.armyTradition - 0.15, 0, 100);
     country.navyTradition = clamp(country.navyTradition - 0.15, 0, 100);
   }
@@ -2464,11 +2845,17 @@ export function tickMilitaryMonthly(state: GameState): void {
   }
   for (const country of Object.values(state.countries)) {
     country.carrierCount = carriersByCountry[country.id] ?? 0;
+    if (state.date.year >= 1914) {
+      ensureModernStarterOrdnance(state, country.id);
+    }
   }
 
-  // 4. Prune old nuke strike VFX events (>45 days) & gently relax DEFCON during peace
+  // 4. Prune old nuke & conventional strike VFX events (>45d / >30d) & gently relax DEFCON during peace
   if (state.nukeStrikes && state.nukeStrikes.length > 0) {
     state.nukeStrikes = state.nukeStrikes.filter((s) => state.dayCount - s.dayCount <= 45);
+  }
+  if (state.strikeEvents && state.strikeEvents.length > 0) {
+    state.strikeEvents = state.strikeEvents.filter((s) => state.dayCount - s.dayCount <= 30);
   }
   if (state.defconLevel && state.defconLevel < 5) {
     const anyRecentStrike = (state.nukeStrikes ?? []).some((s) => state.dayCount - s.dayCount <= 30);
@@ -2515,6 +2902,20 @@ export function handleMilitaryCommand(
       return buildNuclearWarhead(state, countryId);
     case 'LAUNCH_NUKE':
       return launchNuke(state, countryId, cmd.targetLocationId, cmd.warheadCount ?? 1);
+    case 'LAUNCH_MILITARY_STRIKE':
+      return launchMilitaryStrike(
+        state,
+        countryId,
+        cmd.strikeType,
+        cmd.targetLocationId,
+        cmd.intensity ?? 1,
+      );
+    case 'SET_ARMY_ORDER':
+      return setArmyOrder(state, countryId, cmd.armyId, cmd.order);
+    case 'SET_MILITARY_DOCTRINE':
+      return setMilitaryDoctrine(state, countryId, cmd.doctrine);
+    case 'PRODUCE_ORDNANCE':
+      return produceOrdnance(state, countryId, cmd.ordnanceType);
     default:
       return null;
   }

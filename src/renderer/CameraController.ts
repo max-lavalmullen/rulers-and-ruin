@@ -192,8 +192,9 @@ export class CameraController {
       this.desiredTarget.x = THREE.MathUtils.clamp(this.desiredTarget.x, -210, 210);
       this.desiredTarget.z = THREE.MathUtils.clamp(this.desiredTarget.z, -190, 190);
     } else {
-      const padX = Math.max(4, 18 - this.currentDistance * 0.05);
-      const padZ = Math.max(4, 12 - this.currentDistance * 0.04);
+      // Generous global framing so Pacific Hawaii (-156), Alaska (-162), and New Zealand (+174) are never clipped!
+      const padX = Math.max(2, 10 - this.currentDistance * 0.03);
+      const padZ = Math.max(3, 10 - this.currentDistance * 0.03);
       this.desiredTarget.x = THREE.MathUtils.clamp(
         this.desiredTarget.x,
         MAP_BOUNDS.minX + padX,

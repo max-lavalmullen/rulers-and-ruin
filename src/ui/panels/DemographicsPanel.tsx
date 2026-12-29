@@ -5,7 +5,7 @@
 
 import React, { useMemo } from 'react';
 import { BookOpen, Globe2, Sparkles, Users } from 'lucide-react';
-import { POP_CLASS_LIST, POP_CLASSES } from '../../shared/constants';
+import { POP_CLASS_LIST, POP_CLASSES, getGovernmentDef } from '../../shared/constants';
 import type { PopClass } from '../../shared/types';
 import { useGameStore } from '../../store/gameStore';
 import { PopClassIcon } from '../CuteIcons';
@@ -77,6 +77,7 @@ export const DemographicsPanel: React.FC = () => {
   if (!snapshot || !worldStatic || !stats) return null;
   const player = snapshot.countries[snapshot.playerCountryId];
   if (!player) return null;
+  const gov = getGovernmentDef(player.governmentType);
 
   return (
     <div className="space-y-3 text-xs">
@@ -138,7 +139,7 @@ export const DemographicsPanel: React.FC = () => {
                   width: `${(count / stats.totalPop) * 100}%`,
                   backgroundColor: POP_CLASSES[cls].color,
                 }}
-                title={`${POP_CLASSES[cls].name}: ${formatPop(count)}`}
+                title={`${gov.popLabels[cls]}: ${formatPop(count)}`}
               />
             );
           })}
@@ -161,7 +162,7 @@ export const DemographicsPanel: React.FC = () => {
                   <PopClassIcon popClass={cls} size={24} />
                   <div className="min-w-0">
                     <div className="font-bold text-[#4a3525]">
-                      {meta.name}{' '}
+                      {gov.popLabels[cls]}{' '}
                       <span className="text-[10px] text-[#755841]">
                         ({share.toFixed(1)}%)
                       </span>

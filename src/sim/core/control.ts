@@ -91,19 +91,22 @@ export function recomputeCountryProximity(
   state: GameState,
   country: Country,
   mods?: ResolvedCountryModifiers,
+  ownedLocations?: Location[],
 ): void {
+  const owned =
+    ownedLocations ??
+    Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === country.id);
+  if (owned.length === 0) return;
+
   const capital = state.locations[country.capitalLocationId];
-  const resolvedMods = mods ?? computeCountryModifiers(state, country);
 
   // Fallback: if capital no longer owned, pick highest-pop owned location as capital
   let capLoc: Location | undefined = capital;
   if (!capLoc || capLoc.ownerId !== country.id) {
     let best: Location | undefined;
-    for (const loc of Object.values(state.locations)) {
-      if (!loc.isSea && loc.ownerId === country.id) {
-        if (!best || loc.totalPopulation > best.totalPopulation) {
-          best = loc;
-        }
+    for (const loc of owned) {
+      if (!best || loc.totalPopulation > best.totalPopulation) {
+        best = loc;
       }
     }
     if (!best) return;
@@ -112,6 +115,14 @@ export function recomputeCountryProximity(
     best.isCapital = true;
     capLoc = best;
   }
+
+  // O(1) fast path for single-location sovereign states (common among 175+ 2026 countries!)
+  if (owned.length === 1) {
+    owned[0].proximity = 100;
+    return;
+  }
+
+  const resolvedMods = mods ?? computeCountryModifiers(state, country);
 
   const dist = new Map<string, number>();
   const heap = new MinHeap();
@@ -216,9 +227,8 @@ export function recomputeCountryProximity(
     }
   }
 
-  // Write proximity onto all owned land locations
-  for (const loc of Object.values(state.locations)) {
-    if (loc.isSea || loc.ownerId !== country.id) continue;
+  // Write proximity onto all owned land locations (O(|owned|) instead of O(|V|))
+  for (const loc of owned) {
     const d = dist.get(loc.id);
     loc.proximity = d !== undefined ? clamp(100 - d, 0, 100) : 0;
   }
@@ -334,11 +344,26 @@ export function tickControlMonthly(state: GameState, snapToTarget = false): void
     }
   }
 
-  // 2. Cache modifiers & active cabinet Increase Control assignments per country
+  // 2. Pre-index owned land locations by country once (O(L) for 175+ countries!)
+  const locationsByCountry = new Map<string, Location[]>();
+  for (const loc of Object.values(state.locations)) {
+    if (loc.isSea || !loc.ownerId) continue;
+    let list = locationsByCountry.get(loc.ownerId);
+    if (!list) {
+      list = [];
+      locationsByCountry.set(loc.ownerId, list);
+    }
+    list.push(loc);
+  }
+
+  // Cache modifiers & active cabinet Increase Control assignments per country
   const modsByCountry = new Map<string, ResolvedCountryModifiers>();
   const cabinetControlBonus = new Map<string, number>();
 
   for (const country of Object.values(state.countries)) {
+    const owned = locationsByCountry.get(country.id);
+    if (!owned || owned.length === 0) continue;
+
     const mods = computeCountryModifiers(state, country);
     modsByCountry.set(country.id, mods);
 
@@ -352,7 +377,7 @@ export function tickControlMonthly(state: GameState, snapToTarget = false): void
       }
     }
 
-    recomputeCountryProximity(state, country, mods);
+    recomputeCountryProximity(state, country, mods, owned);
   }
 
   // 3. Recompute market access across all markets

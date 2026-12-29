@@ -6,24 +6,68 @@
 import React, { useMemo, useState } from 'react';
 import {
   Anchor,
+  BookOpen,
+  Castle,
+  Cpu,
+  Crosshair,
   Flame,
   GitFork,
   Layers,
+  Plane,
   Radiation,
+  Rocket,
   Shield,
   Swords,
   Users,
+  Zap,
 } from 'lucide-react';
 import {
   DEFCON_LABELS,
+  MILITARY_DOCTRINES,
   NUKE_WARHEAD_COST,
+  ORDNANCE_COSTS,
   SHIP_STATS,
   UNIT_STATS,
+  getGovernmentDef,
 } from '../../shared/constants';
-import type { NavalMission, ShipType, UnitType } from '../../shared/types';
+import type {
+  ArmyOrder,
+  MilitaryDoctrine,
+  NavalMission,
+  OrdnanceType,
+  ShipType,
+  UnitType,
+} from '../../shared/types';
 import { useGameStore } from '../../store/gameStore';
 import { ResourceIcon } from '../CuteIcons';
 import { formatPop, getArmyMaxStrength, getArmyStrength, getShipCount, titleCase } from '../formatters';
+
+const DOCTRINE_LIST: MilitaryDoctrine[] = [
+  'combined_arms',
+  'blitzkrieg_spearhead',
+  'deep_battle',
+  'air_land_battle',
+  'asymmetric_drone',
+];
+
+const ORDNANCE_LIST: OrdnanceType[] = [
+  'air_wing',
+  'cruise_missile',
+  'drone_swarm',
+  'nuclear_warhead',
+];
+
+const ARMY_ORDERS: Array<{
+  id: ArmyOrder;
+  label: string;
+  tip: string;
+}> = [
+  { id: 'idle', label: 'Ready', tip: 'Stand down / ready for manual orders' },
+  { id: 'spearhead', label: 'Spearhead', tip: 'Builds Planning Bonus fast & boosts breakthrough speed' },
+  { id: 'frontline_attack', label: 'Frontline', tip: 'Builds Planning Bonus & maintains offensive cohesion' },
+  { id: 'entrench_defense', label: 'Entrench', tip: 'Digs in for high defensive entrenchment bonus' },
+  { id: 'garrison', label: 'Garrison', tip: 'Fortifies area security and steady defensive posture' },
+];
 
 export const MilitaryPanel: React.FC = () => {
   const snapshot = useGameStore((s) => s.snapshot);
@@ -33,11 +77,14 @@ export const MilitaryPanel: React.FC = () => {
   const focusLocation = useGameStore((s) => s.focusLocation);
   const selectedArmyId = useGameStore((s) => s.selectedArmyId);
   const selectedNavyId = useGameStore((s) => s.selectedNavyId);
+  const openStrikeModal = useGameStore((s) => s.openStrikeModal);
   const openNukeModal = useGameStore((s) => s.openNukeModal);
-  const buildNuclearWarhead = useGameStore((s) => s.buildNuclearWarhead);
+  const setArmyOrder = useGameStore((s) => s.setArmyOrder);
+  const setMilitaryDoctrine = useGameStore((s) => s.setMilitaryDoctrine);
+  const produceOrdnance = useGameStore((s) => s.produceOrdnance);
 
   const [recruitLocId, setRecruitLocId] = useState<string>('');
-  const [nukeTargetId, setNukeTargetId] = useState<string>('');
+  const [strikeTargetId, setStrikeTargetId] = useState<string>('');
 
   const ownedLocations = useMemo(() => {
     if (!snapshot) return [];
@@ -71,11 +118,19 @@ export const MilitaryPanel: React.FC = () => {
   const shipLoc =
     (activeRecruitLoc?.isCoastal ? activeRecruitLoc : coastalLocations[0]) ?? null;
 
+  const gov = getGovernmentDef(player.governmentType);
+  const isModern = gov.eraTier === 'modern' || gov.eraTier === 'future' || snapshot.date.year >= 1914;
+
   const myStockpile = Math.floor(player.nuclearStockpile ?? 0);
+  const airWings = Math.floor(player.airWings ?? 0);
+  const cruiseMissiles = Math.floor(player.cruiseMissiles ?? 0);
+  const droneSwarms = Math.floor(player.droneSwarms ?? 0);
   const hasNukeTech =
     player.researchedAdvanceIds.includes(NUKE_WARHEAD_COST.requiredAdvanceId) ||
     snapshot.date.year >= 1945 ||
     myStockpile > 0;
+  const showJointStrikeCmd = snapshot.date.year >= 1914 || hasNukeTech;
+  const activeDoctrine: MilitaryDoctrine = player.militaryDoctrine ?? 'combined_arms';
   const defconLevel = snapshot.defconLevel ?? player.defconLevel ?? 5;
   const defconMeta = DEFCON_LABELS[defconLevel];
   const carrierCount =
@@ -97,97 +152,250 @@ export const MilitaryPanel: React.FC = () => {
   const enemyTargetLocations = Object.values(snapshot.locations)
     .filter((l) => !l.isSea && l.ownerId && enemyCountryIds.has(l.ownerId))
     .sort((a, b) => Number(b.isCapital) - Number(a.isCapital) || b.totalPopulation - a.totalPopulation);
-  const activeNukeTarget =
-    enemyTargetLocations.find((l) => l.id === nukeTargetId) ?? enemyTargetLocations[0] ?? null;
+
+  // If at peace in modern era (>=1995), also allow selecting foreign capitals for covert Cyber Strikes
+  const strikeCandidateLocations =
+    enemyTargetLocations.length > 0
+      ? enemyTargetLocations
+      : snapshot.date.year >= 1995
+        ? Object.values(snapshot.locations)
+            .filter(
+              (l) =>
+                !l.isSea &&
+                l.isCapital &&
+                l.ownerId &&
+                l.ownerId !== playerId
+            )
+            .sort((a, b) => b.totalPopulation - a.totalPopulation)
+        : [];
+  const activeStrikeTarget =
+    strikeCandidateLocations.find((l) => l.id === strikeTargetId) ??
+    strikeCandidateLocations[0] ??
+    null;
 
   const availableShipTypes: ShipType[] =
     snapshot.date.year >= 1910
       ? ['destroyer', 'submarine', 'carrier', 'transport']
       : ['heavy', 'light', 'galley', 'transport'];
 
+  const visibleOrdnance = ORDNANCE_LIST.filter((ot) => {
+    const spec = ORDNANCE_COSTS[ot];
+    if (ot === 'nuclear_warhead') return hasNukeTech;
+    return snapshot.date.year >= spec.minYear;
+  });
+
   return (
     <div className="space-y-3 text-xs">
-      {/* STRATEGIC NUCLEAR DETERRENCE & DEFCON (Modern / Cold War / 2026+) */}
-      {hasNukeTech && (
-        <div className="parchment-card space-y-2 border-2 border-[#9c3228] bg-gradient-to-b from-[#fdebe8] to-[#fdf3dc] p-3">
+      {/* JOINT STRIKE COMMAND, ORDNANCE PRODUCTION & DEFCON (1914+ / Modern / 2026+) */}
+      {showJointStrikeCmd && (
+        <div className="parchment-card space-y-2.5 border-2 border-[#9c3228] bg-gradient-to-b from-[#fdebe8] to-[#fdf3dc] p-3">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#9c3228]">
-              <Radiation className="h-4 w-4" />
-              Strategic Nuclear Command
+              <Crosshair className="h-4 w-4" />
+              Joint Strike &amp; Strategic Command
             </span>
-            <span
-              className="rounded-lg border border-[#4a3525] px-2 py-0.5 font-display text-[10px] font-extrabold text-white"
-              style={{ backgroundColor: defconMeta.color }}
-              title={defconMeta.description}
-            >
-              {defconMeta.label}
-            </span>
+            {hasNukeTech && (
+              <span
+                className="rounded-lg border border-[#4a3525] px-2 py-0.5 font-display text-[10px] font-extrabold text-white"
+                style={{ backgroundColor: defconMeta.color }}
+                title={defconMeta.description}
+              >
+                {defconMeta.label}
+              </span>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-2 text-center">
-            <div className="rounded-xl border border-[#ec7c70] bg-white p-1.5">
-              <div className="text-[9px] font-bold text-[#755841]">Nuclear Warheads</div>
-              <div className="font-display text-sm font-bold text-[#9c3228]">
-                ☢ {myStockpile.toLocaleString()}
-              </div>
+          {/* 5-Resource Modern Arsenal Readout */}
+          <div className="grid grid-cols-5 gap-1 text-center">
+            <div className="rounded-xl border border-[#d6be96] bg-white px-1 py-1.5">
+              <Plane className="mx-auto h-3.5 w-3.5 text-[#2c668a]" />
+              <div className="font-display text-xs font-bold text-[#4a3525]">{airWings}</div>
+              <div className="text-[8px] font-bold text-[#755841]">Air Wings</div>
             </div>
-            <div className="rounded-xl border border-[#cbb28b] bg-white p-1.5">
-              <div className="text-[9px] font-bold text-[#755841]">Carrier Strike Groups</div>
-              <div className="font-display text-sm font-bold text-[#1f4d6b]">
-                ⚓ {carrierCount} CVN
+            <div className="rounded-xl border border-[#d6be96] bg-white px-1 py-1.5">
+              <Rocket className="mx-auto h-3.5 w-3.5 text-[#c96c38]" />
+              <div className="font-display text-xs font-bold text-[#4a3525]">{cruiseMissiles}</div>
+              <div className="text-[8px] font-bold text-[#755841]">Missiles</div>
+            </div>
+            <div className="rounded-xl border border-[#d6be96] bg-white px-1 py-1.5">
+              <Cpu className="mx-auto h-3.5 w-3.5 text-[#6d4aa3]" />
+              <div className="font-display text-xs font-bold text-[#4a3525]">{droneSwarms}</div>
+              <div className="text-[8px] font-bold text-[#755841]">Drones</div>
+            </div>
+            <div className="rounded-xl border border-[#d6be96] bg-white px-1 py-1.5">
+              <Anchor className="mx-auto h-3.5 w-3.5 text-[#1f4d6b]" />
+              <div className="font-display text-xs font-bold text-[#1f4d6b]">{carrierCount}</div>
+              <div className="text-[8px] font-bold text-[#755841]">Carriers</div>
+            </div>
+            <div className="rounded-xl border border-[#ec7c70] bg-white px-1 py-1.5">
+              <Radiation className="mx-auto h-3.5 w-3.5 text-[#9c3228]" />
+              <div className="font-display text-xs font-bold text-[#9c3228]">
+                {myStockpile.toLocaleString()}
               </div>
+              <div className="text-[8px] font-bold text-[#755841]">Warheads</div>
             </div>
           </div>
 
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              disabled={player.treasury < NUKE_WARHEAD_COST.ducats}
-              onClick={buildNuclearWarhead}
-              className="storybook-btn flex-1 py-1.5 text-[11px]"
-            >
-              <Radiation className="h-3.5 w-3.5 text-[#9c3228]" />
-              Build Warhead ({NUKE_WARHEAD_COST.ducats}d)
-            </button>
-          </div>
+          {/* Ordnance Production Buttons */}
+          {visibleOrdnance.length > 0 && (
+            <div className="grid grid-cols-2 gap-1.5">
+              {visibleOrdnance.map((ot) => {
+                const spec = ORDNANCE_COSTS[ot];
+                const canAfford = player.treasury >= spec.ducats;
+                return (
+                  <button
+                    key={ot}
+                    type="button"
+                    disabled={!canAfford}
+                    onClick={() => produceOrdnance(ot)}
+                    title={spec.description}
+                    className="storybook-btn justify-between px-2 py-1.5 text-[10px]"
+                  >
+                    <span className="truncate font-extrabold">
+                      +{spec.batchSize}{' '}
+                      {ot === 'air_wing'
+                        ? 'Air Wing'
+                        : ot === 'cruise_missile'
+                          ? 'Missiles'
+                          : ot === 'drone_swarm'
+                            ? 'Drones'
+                            : 'Warhead'}
+                    </span>
+                    <span className="shrink-0 rounded bg-[#fce3a4] px-1 text-[9px] font-bold text-[#3d2410]">
+                      {spec.ducats}d
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
-          {enemyTargetLocations.length > 0 && myStockpile > 0 && activeNukeTarget && (
+          {/* Quick Strike Operations Launcher */}
+          {activeStrikeTarget && (
             <div className="flex items-center gap-1.5 border-t border-[#ec7c70] pt-2">
               <select
-                value={activeNukeTarget.id}
-                onChange={(e) => setNukeTargetId(e.target.value)}
-                className="flex-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffdf5] px-2 py-1 text-[11px] font-bold text-[#4a3525]"
+                value={activeStrikeTarget.id}
+                onChange={(e) => setStrikeTargetId(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border-2 border-[#cbb28b] bg-[#fffdf5] px-2 py-1 text-[11px] font-bold text-[#4a3525]"
               >
-                {enemyTargetLocations.slice(0, 40).map((l) => (
+                {strikeCandidateLocations.slice(0, 40).map((l) => (
                   <option key={l.id} value={l.id}>
-                    {l.name} ({snapshot.countries[l.ownerId ?? '']?.tag ?? 'Enemy'})
+                    {l.name} ({snapshot.countries[l.ownerId ?? '']?.tag ?? 'Target'})
                     {l.isCapital ? ' ★' : ''}
                   </option>
                 ))}
               </select>
               <button
                 type="button"
-                onClick={() => openNukeModal(activeNukeTarget.id)}
-                className="storybook-btn storybook-btn-coral shrink-0 px-2.5 py-1.5 text-[11px]"
+                onClick={() =>
+                  openStrikeModal(
+                    activeStrikeTarget.id,
+                    enemyTargetLocations.length > 0
+                      ? airWings > 0
+                        ? 'airstrike'
+                        : droneSwarms > 0
+                          ? 'drone_swarm'
+                          : cruiseMissiles > 1
+                            ? 'cruise_missile'
+                            : carrierCount > 0
+                              ? 'carrier_strike'
+                              : 'cyber_strike'
+                      : 'cyber_strike'
+                  )
+                }
+                className="storybook-btn storybook-btn-gold shrink-0 px-2.5 py-1.5 text-[11px]"
               >
-                <Radiation className="h-3.5 w-3.5" />
-                Nuclear Strike
+                <Crosshair className="h-3.5 w-3.5" />
+                Strike Ops
               </button>
+              {enemyTargetLocations.length > 0 && myStockpile > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openNukeModal(activeStrikeTarget.id)}
+                  className="storybook-btn storybook-btn-coral shrink-0 px-2 py-1.5 text-[11px]"
+                  title="Authorize Strategic Nuclear Strike"
+                >
+                  <Radiation className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           )}
         </div>
       )}
 
-      {/* HERO: Raise / Disband EU5 Levies */}
+      {/* HOI4 MILITARY DOCTRINE SELECTOR */}
+      <div className="parchment-card space-y-2 p-3">
+        <div className="flex items-center justify-between">
+          <span className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4a3525]">
+            <BookOpen className="h-4 w-4 text-[#8c5a18]" />
+            Military Doctrine
+          </span>
+          <span className="rounded-md bg-[#fce3a4] px-1.5 py-0.5 text-[10px] font-extrabold text-[#3d2410]">
+            {MILITARY_DOCTRINES[activeDoctrine]?.name ?? 'Combined Arms'}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-1.5">
+          {DOCTRINE_LIST.map((docId) => {
+            const doc = MILITARY_DOCTRINES[docId];
+            const unlocked = snapshot.date.year >= doc.minYear;
+            const selected = activeDoctrine === docId;
+            return (
+              <button
+                key={docId}
+                type="button"
+                disabled={!unlocked}
+                onClick={() => setMilitaryDoctrine(docId)}
+                className={`flex flex-col gap-1 rounded-xl border-2 px-2.5 py-1.5 text-left transition ${
+                  selected
+                    ? 'border-[#4a3525] bg-[#fce3a4]'
+                    : unlocked
+                      ? 'border-[#e3cfa6] bg-[#fffdf5] hover:border-[#4a3525]'
+                      : 'border-[#e3cfa6] bg-[#f4e9d3] opacity-60'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-display text-xs font-bold text-[#4a3525]">
+                    {doc.name}
+                  </span>
+                  <span className="text-[9px] font-extrabold uppercase text-[#755841]">
+                    {selected ? 'Active' : unlocked ? 'Adopt' : `Unlocks ${doc.minYear}`}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1 text-[9px] font-bold">
+                  <span className="rounded bg-[#fdebe8] px-1.5 py-0.2 text-[#9c3228]">
+                    Atk {doc.attackBonus >= 0 ? '+' : ''}
+                    {Math.round(doc.attackBonus * 100)}%
+                  </span>
+                  <span className="rounded bg-[#eaf8ee] px-1.5 py-0.2 text-[#2c6b3d]">
+                    Def {doc.defenseBonus >= 0 ? '+' : ''}
+                    {Math.round(doc.defenseBonus * 100)}%
+                  </span>
+                  <span className="rounded bg-[#dceef7] px-1.5 py-0.2 text-[#1f4d6b]">
+                    Spd +{Math.round(doc.speedBonus * 100)}%
+                  </span>
+                  <span className="rounded bg-[#f3e8fc] px-1.5 py-0.2 text-[#5d2f85]">
+                    Air/Drone +{Math.round(doc.airDroneBonus * 100)}%
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* HERO: Raise / Disband Era-Adaptive Reserves / Levies */}
       <div className="parchment-card space-y-2 border-2 border-[#4a3525] bg-gradient-to-b from-[#fff8e7] to-[#f8e4bd] p-3">
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4a3525]">
               <ResourceIcon type="levies" size={20} />
-              Feudal Levies
+              {gov.levyLabel}
             </div>
             <div className="text-[11px] font-semibold text-[#755841]">
-              Available: <strong>{formatPop(player.availableLevies)}</strong> · Mobilizing drafts peasants & nobles from RGOs!
+              Available: <strong>{formatPop(player.availableLevies)}</strong> ·{' '}
+              {isModern
+                ? 'Mobilizing activates national reserve divisions from civilian sectors.'
+                : 'Mobilizing drafts levies from rural estates and RGOs.'}
             </div>
           </div>
         </div>
@@ -198,7 +406,7 @@ export const MilitaryPanel: React.FC = () => {
             className="storybook-btn storybook-btn-gold flex-1 py-2 text-sm"
           >
             <Swords className="h-4 w-4" />
-            Raise Levies ({formatPop(player.availableLevies)})
+            {isModern ? 'Mobilize Reserves' : 'Raise Levies'} ({formatPop(player.availableLevies)})
           </button>
           {hasRaisedLevies && (
             <button
@@ -255,7 +463,7 @@ export const MilitaryPanel: React.FC = () => {
                   }
                   className="storybook-btn flex-col py-1.5 text-[11px]"
                 >
-                  <span>{st.name}</span>
+                  <span>{isModern && ut === 'cavalry' ? 'Recon Armor' : st.name}</span>
                   <span className="text-[10px] text-[#8c5a18]">
                     {st.cost}d · {st.manpowerCost}mp
                   </span>
@@ -275,7 +483,9 @@ export const MilitaryPanel: React.FC = () => {
             className="storybook-btn w-full py-1.5 text-xs"
           >
             <Users className="h-3.5 w-3.5" />
-            Hire Free Company Mercenaries (75d)
+            {isModern
+              ? 'Contract Private Military Group (75d)'
+              : 'Hire Free Company Mercenaries (75d)'}
           </button>
 
           {shipLoc && (
@@ -445,8 +655,8 @@ export const MilitaryPanel: React.FC = () => {
                     </div>
                   </div>
 
-                  {/* Morale & Food Bars */}
-                  <div className="grid grid-cols-2 gap-2 text-[10px] font-bold">
+                  {/* Morale, Rations, Entrenchment & Planning Bars */}
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1.5 text-[10px] font-bold">
                     <div>
                       <div className="flex justify-between">
                         <span>Morale</span>
@@ -471,6 +681,59 @@ export const MilitaryPanel: React.FC = () => {
                         />
                       </div>
                     </div>
+                    <div>
+                      <div className="flex justify-between text-[#2c6b3d]">
+                        <span>Entrenchment</span>
+                        <span>{Math.round(army.entrenchment ?? 0)}%</span>
+                      </div>
+                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#f4e4c1]">
+                        <div
+                          className="h-full bg-[#3f8f59]"
+                          style={{ width: `${Math.min(100, Math.round(army.entrenchment ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex justify-between text-[#1f4d6b]">
+                        <span>Planning</span>
+                        <span>{Math.round(army.planningBonus ?? 0)}%</span>
+                      </div>
+                      <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#f4e4c1]">
+                        <div
+                          className="h-full bg-[#4c9cc4]"
+                          style={{ width: `${Math.min(100, Math.round(army.planningBonus ?? 0))}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* HOI4 Army Orders Bar */}
+                  <div className="grid grid-cols-5 gap-1 pt-0.5">
+                    {ARMY_ORDERS.map((ord) => {
+                      const activeOrd = (army.order ?? 'idle') === ord.id;
+                      return (
+                        <button
+                          key={ord.id}
+                          type="button"
+                          title={ord.tip}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setArmyOrder(army.id, ord.id);
+                          }}
+                          className={`flex items-center justify-center gap-0.5 rounded-lg border px-1 py-1 text-[9px] font-extrabold transition ${
+                            activeOrd
+                              ? 'border-[#4a3525] bg-[#4a3525] text-[#fffdf5]'
+                              : 'border-[#d6be96] bg-[#fff8e7] text-[#5e4430] hover:border-[#4a3525]'
+                          }`}
+                        >
+                          {ord.id === 'spearhead' && <Zap className="h-2.5 w-2.5" />}
+                          {ord.id === 'frontline_attack' && <Swords className="h-2.5 w-2.5" />}
+                          {ord.id === 'entrench_defense' && <Shield className="h-2.5 w-2.5" />}
+                          {ord.id === 'garrison' && <Castle className="h-2.5 w-2.5" />}
+                          <span className="truncate">{ord.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="flex gap-1.5 pt-0.5">
@@ -505,7 +768,7 @@ export const MilitaryPanel: React.FC = () => {
       <div className="parchment-card space-y-2 p-3">
         <div className="flex items-center gap-1.5 font-display text-sm font-bold text-[#4a3525]">
           <Anchor className="h-4 w-4 text-[#4c9cc4]" />
-          Royal Navies ({myNavies.length})
+          {isModern ? 'Naval Fleets' : 'Royal Navies'} ({myNavies.length})
         </div>
         {myNavies.length === 0 ? (
           <div className="py-1 text-center text-[11px] font-semibold text-[#755841]">

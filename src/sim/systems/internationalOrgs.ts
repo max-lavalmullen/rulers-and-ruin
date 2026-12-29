@@ -21,6 +21,11 @@ import {
 // ----------------------------------------------------------------------------
 
 function updateHRE(state: GameState, hre: InternationalOrganization): void {
+  // HRE dissolved historically in 1806 — never emit medieval imperial notifications in modern eras
+  if (state.date.year >= 1806) {
+    hre.authority = 0;
+    return;
+  }
   // Keep alive members only
   hre.memberIds = hre.memberIds.filter(
     (id) => Boolean(state.countries[id]) && getOwnedLocations(state, id).length > 0,
@@ -264,6 +269,9 @@ export function performIOAction(
     }
 
     case 'papacy_crusade': {
+      if (state.date.year >= 1700) {
+        return { ok: false, message: 'Papal Crusades belong to earlier centuries.' };
+      }
       if (io.type !== 'catholic_church' || country.religionId !== 'catholic') {
         return { ok: false, message: 'Only Catholic realms may call a Crusade.' };
       }

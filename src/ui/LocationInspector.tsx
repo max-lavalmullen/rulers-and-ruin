@@ -9,6 +9,7 @@ import {
   Building2,
   Castle,
   Compass,
+  Crosshair,
   Eye,
   Flag,
   Hammer,
@@ -22,12 +23,14 @@ import {
   Store,
   Swords,
   Tent,
+  Wifi,
   X,
 } from 'lucide-react';
 import {
   POP_CLASS_LIST,
   POP_CLASSES,
   TERRAIN_COLORS,
+  getGovernmentDef,
 } from '../shared/constants';
 import type { PopClass } from '../shared/types';
 import { useGameStore } from '../store/gameStore';
@@ -51,6 +54,7 @@ export const LocationInspector: React.FC = () => {
   const setActiveDrawer = useGameStore((s) => s.setActiveDrawer);
   const openDeclareWarModal = useGameStore((s) => s.openDeclareWarModal);
   const openPeaceModal = useGameStore((s) => s.openPeaceModal);
+  const openStrikeModal = useGameStore((s) => s.openStrikeModal);
   const openNukeModal = useGameStore((s) => s.openNukeModal);
   const requestArmyMove = useGameStore((s) => s.requestArmyMove);
   const sendCommand = useGameStore((s) => s.sendCommand);
@@ -147,7 +151,7 @@ export const LocationInspector: React.FC = () => {
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {owner ? (
-            <FlagShield flag={owner.flag} size={34} />
+            <FlagShield flag={owner.flag} flagSpec={owner.flagSpec} iso2={owner.iso2} size={34} />
           ) : (
             <div className="flex h-8 w-8 items-center justify-center rounded-xl border-2 border-[#4a3525] bg-[#dceef7]">
               <Anchor className="h-4 w-4 text-[#2c668a]" />
@@ -228,7 +232,7 @@ export const LocationInspector: React.FC = () => {
             </div>
 
             {activeWarWithOwner ? (
-              <div className="flex gap-1.5">
+              <div className="flex flex-wrap gap-1.5">
                 <button
                   onClick={() => openPeaceModal(activeWarWithOwner.id)}
                   className="storybook-btn storybook-btn-gold flex-1 py-1.5 text-xs"
@@ -236,6 +240,31 @@ export const LocationInspector: React.FC = () => {
                   <Scale className="h-3.5 w-3.5" />
                   Peace ({Math.round(activeWarWithOwner.defenders.includes(playerId) ? -activeWarWithOwner.warScore : activeWarWithOwner.warScore)}%)
                 </button>
+                {snapshot.date.year >= 1914 && (
+                  <button
+                    onClick={() =>
+                      openStrikeModal(
+                        loc.id,
+                        (player?.airWings ?? 0) > 0
+                          ? 'airstrike'
+                          : (player?.droneSwarms ?? 0) > 0
+                            ? 'drone_swarm'
+                            : (player?.cruiseMissiles ?? 0) > 1
+                              ? 'cruise_missile'
+                              : (player?.carrierCount ?? 0) > 0
+                                ? 'carrier_strike'
+                                : snapshot.date.year >= 1995
+                                  ? 'cyber_strike'
+                                  : 'airstrike'
+                      )
+                    }
+                    className="storybook-btn px-2.5 py-1.5 text-xs"
+                    title="Launch HOI4 Airstrike, Missile, Drone, Carrier, or Cyber Operation"
+                  >
+                    <Crosshair className="h-3.5 w-3.5 text-[#9c3228]" />
+                    Strike
+                  </button>
+                )}
                 {(player?.nuclearStockpile ?? 0) > 0 && (
                   <button
                     onClick={() => openNukeModal(loc.id)}
@@ -248,38 +277,50 @@ export const LocationInspector: React.FC = () => {
                 )}
               </div>
             ) : (
-              <div className="grid grid-cols-3 gap-1.5">
-                <button
-                  onClick={() =>
-                    sendCommand({
-                      type: 'FABRICATE_CB',
-                      targetCountryId: owner.id,
-                      cbType: 'conquest',
-                      warGoalLocationId: loc.id,
-                    })
-                  }
-                  className="storybook-btn flex-col py-1.5 text-[10px]"
-                  title="Fabricate a Conquest Casus Belli on this location"
-                >
-                  <Eye className="h-3.5 w-3.5 text-[#9167b8]" />
-                  <span>Fabricate CB</span>
-                </button>
-                <button
-                  onClick={() => openDeclareWarModal(owner.id)}
-                  className="storybook-btn storybook-btn-coral flex-col py-1.5 text-[10px]"
-                  title={`Declare War on ${owner.name}`}
-                >
-                  <Swords className="h-3.5 w-3.5" />
-                  <span>Declare War</span>
-                </button>
-                <button
-                  onClick={() => setActiveDrawer('diplomacy')}
-                  className="storybook-btn flex-col py-1.5 text-[10px]"
-                  title="Open Diplomacy Panel"
-                >
-                  <Handshake className="h-3.5 w-3.5 text-[#2c668a]" />
-                  <span>Diplomacy</span>
-                </button>
+              <div className="space-y-1.5">
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    onClick={() =>
+                      sendCommand({
+                        type: 'FABRICATE_CB',
+                        targetCountryId: owner.id,
+                        cbType: 'conquest',
+                        warGoalLocationId: loc.id,
+                      })
+                    }
+                    className="storybook-btn flex-col py-1.5 text-[10px]"
+                    title="Fabricate a Conquest Casus Belli on this location"
+                  >
+                    <Eye className="h-3.5 w-3.5 text-[#9167b8]" />
+                    <span>Fabricate CB</span>
+                  </button>
+                  <button
+                    onClick={() => openDeclareWarModal(owner.id)}
+                    className="storybook-btn storybook-btn-coral flex-col py-1.5 text-[10px]"
+                    title={`Declare War on ${owner.name}`}
+                  >
+                    <Swords className="h-3.5 w-3.5" />
+                    <span>Declare War</span>
+                  </button>
+                  <button
+                    onClick={() => setActiveDrawer('diplomacy')}
+                    className="storybook-btn flex-col py-1.5 text-[10px]"
+                    title="Open Diplomacy Panel"
+                  >
+                    <Handshake className="h-3.5 w-3.5 text-[#2c668a]" />
+                    <span>Diplomacy</span>
+                  </button>
+                </div>
+                {snapshot.date.year >= 1995 && (
+                  <button
+                    onClick={() => openStrikeModal(loc.id, 'cyber_strike')}
+                    className="storybook-btn w-full py-1 text-[11px]"
+                    title="Launch a covert Cyber Grid Disruption without declaring war"
+                  >
+                    <Wifi className="h-3.5 w-3.5 text-[#2c668a]" />
+                    Covert Cyber Strike (85d)
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -493,7 +534,7 @@ export const LocationInspector: React.FC = () => {
                         width: `${pct}%`,
                         backgroundColor: POP_CLASSES[cls].color,
                       }}
-                      title={`${POP_CLASSES[cls].name}: ${formatPop(count)} (${pct.toFixed(1)}%)`}
+                      title={`${getGovernmentDef(owner?.governmentType ?? player?.governmentType).popLabels[cls]}: ${formatPop(count)} (${pct.toFixed(1)}%)`}
                     />
                   );
                 })}
@@ -706,8 +747,20 @@ export const LocationInspector: React.FC = () => {
                     : 'border-[#e3cfa6] bg-[#fffcf3] hover:border-[#4a3525]'
                 }`}
               >
-                <span>{army.name}</span>
-                <span>{formatPop(getArmyStrength(army.regiments))} troops</span>
+                <span className="flex items-center gap-1.5 truncate">
+                  <span className="truncate">{army.name}</span>
+                  {army.order && army.order !== 'idle' && (
+                    <span className="rounded bg-[#f4e4c1] px-1 text-[9px] uppercase text-[#7a4d11]">
+                      {army.order.replace('_', ' ')}
+                    </span>
+                  )}
+                </span>
+                <span className="shrink-0">
+                  {formatPop(getArmyStrength(army.regiments))} troops
+                  {(army.entrenchment ?? 0) > 5
+                    ? ` · 🛡${Math.round(army.entrenchment ?? 0)}%`
+                    : ''}
+                </span>
               </button>
             ))}
             {stationedNavies.map((navy) => (

@@ -19,7 +19,7 @@ import { MapModeBar } from './MapModeBar';
 import { EventModal } from './EventModal';
 import { PeaceTreatyModal } from './PeaceTreatyModal';
 import { DeclareWarModal } from './DeclareWarModal';
-import { NukeConfirmModal } from './NukeConfirmModal';
+import { MilitaryStrikeModal } from './MilitaryStrikeModal';
 import { MapHoverTooltip } from './MapHoverTooltip';
 import { AuthAndCloudModal } from './AuthAndCloudModal';
 import { AchievementsModal, AchievementToast } from './AchievementsModal';
@@ -43,7 +43,7 @@ export const GameHUD: React.FC = () => {
   const selectNavy = useGameStore((s) => s.selectNavy);
   const openPeaceModal = useGameStore((s) => s.openPeaceModal);
   const closeDeclareWarModal = useGameStore((s) => s.closeDeclareWarModal);
-  const closeNukeModal = useGameStore((s) => s.closeNukeModal);
+  const closeStrikeModal = useGameStore((s) => s.closeStrikeModal);
   const closeAuthModal = useGameStore((s) => s.closeAuthModal);
   const closeAchievementsModal = useGameStore((s) => s.closeAchievementsModal);
   const closeMultiplayerModal = useGameStore((s) => s.closeMultiplayerModal);
@@ -65,8 +65,8 @@ export const GameHUD: React.FC = () => {
           closeMultiplayerModal();
           return;
         }
-        if (st.nukeTargetLocationId) {
-          closeNukeModal();
+        if (st.strikeTargetLocationId || st.nukeTargetLocationId) {
+          closeStrikeModal();
           return;
         }
         if (st.declareWarTargetId) {
@@ -100,6 +100,7 @@ export const GameHUD: React.FC = () => {
         st.achievementsModalOpen ||
         st.multiplayerModalOpen ||
         st.declareWarTargetId ||
+        st.strikeTargetLocationId ||
         st.nukeTargetLocationId ||
         st.peaceModalWarId
       ) {
@@ -163,7 +164,7 @@ export const GameHUD: React.FC = () => {
     selectNavy,
     openPeaceModal,
     closeDeclareWarModal,
-    closeNukeModal,
+    closeStrikeModal,
     closeAuthModal,
     closeAchievementsModal,
     closeMultiplayerModal,
@@ -209,7 +210,7 @@ export const GameHUD: React.FC = () => {
           <MultiplayerChatWidget />
           <EventModal />
           <DeclareWarModal />
-          <NukeConfirmModal />
+          <MilitaryStrikeModal />
           <PeaceTreatyModal />
           <VictoryModal />
         </>

@@ -67,13 +67,17 @@ export const VictoryModal: React.FC = () => {
         <div className="space-y-4 p-5 text-xs">
           {victor && (
             <div className="parchment-card flex items-center justify-center gap-4 p-3.5">
-              <FlagShield flag={victor.flag} size={52} />
+              <FlagShield flag={victor.flag} flagSpec={victor.flagSpec} iso2={victor.iso2} size={52} />
               <PortraitAvatar
                 seed={victor.ruler.portraitSeed}
                 size={64}
                 rank={victor.rank}
                 cultureId={victor.primaryCultureId}
                 religionId={victor.religionId}
+                portraitKey={victor.ruler.portraitKey}
+                rulerName={victor.ruler.name}
+                governmentType={victor.governmentType}
+                year={snapshot.date.year}
                 mood="happy"
               />
               <div>

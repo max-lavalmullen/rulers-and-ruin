@@ -8,7 +8,12 @@ import type {
   CabinetMissionType,
   EstateId,
   GameDate,
+  GovernmentDef,
+  GovernmentType,
   MapMode,
+  MilitaryDoctrine,
+  MilitaryStrikeType,
+  OrdnanceType,
   PopClass,
   Season,
   ShipType,
@@ -523,6 +528,316 @@ export const ESTATES: Record<EstateId, EstateMeta> = {
 export const ESTATE_LIST: EstateId[] = ['crown', 'nobles', 'clergy', 'burghers', 'commoners'];
 
 // ----------------------------------------------------------------------------
+// Era-Evolving Government Definitions (1337 Feudal -> Modern Democracy -> Future)
+// ----------------------------------------------------------------------------
+const FEUDAL_POP_LABELS: Record<PopClass, string> = {
+  nobles: 'Nobles',
+  clergy: 'Clergy',
+  burghers: 'Burghers',
+  peasants: 'Peasants',
+  laborers: 'Laborers',
+  soldiers: 'Soldiers',
+  tribesmen: 'Tribesmen',
+  slaves: 'Slaves',
+};
+
+const INDUSTRIAL_POP_LABELS: Record<PopClass, string> = {
+  nobles: 'Industrialists',
+  clergy: 'Intelligentsia',
+  burghers: 'Merchants & Clerks',
+  peasants: 'Farmers',
+  laborers: 'Factory Workers',
+  soldiers: 'Armed Forces',
+  tribesmen: 'Frontier Folk',
+  slaves: 'Convicts',
+};
+
+const MODERN_POP_LABELS: Record<PopClass, string> = {
+  nobles: 'Executives',
+  clergy: 'Civic & Media',
+  burghers: 'Professionals',
+  peasants: 'Service & Agri',
+  laborers: 'Industrial Labor',
+  soldiers: 'Armed Forces',
+  tribesmen: 'Rural Communities',
+  slaves: 'Detainees',
+};
+
+const FUTURE_POP_LABELS: Record<PopClass, string> = {
+  nobles: 'Compute Directors',
+  clergy: 'Alignment Stewards',
+  burghers: 'Systems Engineers',
+  peasants: 'Civic Citizens',
+  laborers: 'Robotics Techs',
+  soldiers: 'Orbital Guard',
+  tribesmen: 'Off-Grid Enclaves',
+  slaves: 'Unaligned Drones',
+};
+
+export const GOVERNMENT_DEFS: Record<GovernmentType, GovernmentDef> = {
+  feudal_monarchy: {
+    id: 'feudal_monarchy',
+    name: 'Feudal Monarchy',
+    eraTier: 'feudal',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'King',
+    legitimacyLabel: 'Legitimacy',
+    crownLabel: 'Crown Power',
+    levyLabel: 'Feudal Levies',
+    estateLabels: {
+      crown: 'The Crown',
+      nobles: 'Nobility',
+      clergy: 'Clergy',
+      burghers: 'Burghers',
+      commoners: 'Commoners',
+    },
+    popLabels: FEUDAL_POP_LABELS,
+    cabinetRoles: ['Chancellor', 'Marshal', 'Steward'],
+    canTransitionFrom: ['steppe_horde', 'absolute_monarchy'],
+    reformCostStability: 15,
+    description: 'Hereditary realm governed through feudal vassals, noble oaths, and royal estates.',
+  },
+  steppe_horde: {
+    id: 'steppe_horde',
+    name: 'Steppe Horde',
+    eraTier: 'feudal',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'Khan',
+    legitimacyLabel: 'Horde Unity',
+    crownLabel: 'Khanate Authority',
+    levyLabel: 'Steppe Riders',
+    estateLabels: {
+      crown: 'Great Khan',
+      nobles: 'Noyan Clans',
+      clergy: 'Shamans & Ulema',
+      burghers: 'Silk Merchants',
+      commoners: 'Nomad Tribes',
+    },
+    popLabels: FEUDAL_POP_LABELS,
+    cabinetRoles: ['Grand Vizier', 'Tumen Commander', 'Tribute Master'],
+    canTransitionFrom: [],
+    reformCostStability: 20,
+    description: 'Mobile nomadic confederation fueled by cavalry prowess and tributary conquest.',
+  },
+  absolute_monarchy: {
+    id: 'absolute_monarchy',
+    name: 'Absolute Monarchy',
+    eraTier: 'early_modern',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'Sovereign',
+    legitimacyLabel: 'Royal Legitimacy',
+    crownLabel: 'Crown Absolutism',
+    levyLabel: 'Royal Conscripts',
+    estateLabels: {
+      crown: 'Royal Court',
+      nobles: 'Court Aristocracy',
+      clergy: 'State Church',
+      burghers: 'Chartered Guilds',
+      commoners: 'Subjects',
+    },
+    popLabels: FEUDAL_POP_LABELS,
+    cabinetRoles: ['First Minister', 'Field Marshal', 'Controller-General'],
+    minYear: 1600,
+    canTransitionFrom: ['feudal_monarchy', 'steppe_horde', 'constitutional_monarchy'],
+    reformCostStability: 18,
+    description: 'Centralized state apparatus concentrating law, taxation, and standing armies under the sovereign.',
+  },
+  constitutional_monarchy: {
+    id: 'constitutional_monarchy',
+    name: 'Constitutional Monarchy',
+    eraTier: 'industrial',
+    isDemocratic: true,
+    electionCycleYears: 5,
+    rulerTitle: 'Prime Minister',
+    legitimacyLabel: 'Approval Rating',
+    crownLabel: 'Parliamentary Mandate',
+    levyLabel: 'National Reserves',
+    estateLabels: {
+      crown: 'Cabinet & Crown',
+      nobles: 'Finance & Industry',
+      clergy: 'Civic & Media',
+      burghers: 'Professionals',
+      commoners: 'Labor & Voters',
+    },
+    popLabels: MODERN_POP_LABELS,
+    cabinetRoles: ['Foreign Secretary', 'Defense Secretary', 'Chancellor of Exchequer'],
+    minYear: 1688,
+    canTransitionFrom: ['feudal_monarchy', 'absolute_monarchy', 'parliamentary_republic'],
+    reformCostStability: 15,
+    description: 'Elected parliament and prime minister govern under a constitutional charter alongside a ceremonial crown.',
+  },
+  presidential_republic: {
+    id: 'presidential_republic',
+    name: 'Presidential Republic',
+    eraTier: 'modern',
+    isDemocratic: true,
+    electionCycleYears: 4,
+    rulerTitle: 'President',
+    legitimacyLabel: 'Approval Rating',
+    crownLabel: 'Executive Authority',
+    levyLabel: 'National Guard & Reserves',
+    estateLabels: {
+      crown: 'Executive',
+      nobles: 'Tech & Corporate',
+      clergy: 'Civic & Media',
+      burghers: 'Professionals',
+      commoners: 'Labor & Voters',
+    },
+    popLabels: MODERN_POP_LABELS,
+    cabinetRoles: ['Secretary of State', 'Secretary of Defense', 'Treasury Secretary'],
+    minYear: 1776,
+    canTransitionFrom: [
+      'feudal_monarchy',
+      'absolute_monarchy',
+      'constitutional_monarchy',
+      'parliamentary_republic',
+      'one_party_state',
+      'theocratic_republic',
+    ],
+    reformCostStability: 20,
+    description: 'Directly elected president leads the executive branch with regular 4-year democratic elections and legislative oversight.',
+  },
+  parliamentary_republic: {
+    id: 'parliamentary_republic',
+    name: 'Parliamentary Republic',
+    eraTier: 'modern',
+    isDemocratic: true,
+    electionCycleYears: 4,
+    rulerTitle: 'Prime Minister',
+    legitimacyLabel: 'Approval Rating',
+    crownLabel: 'Coalition Mandate',
+    levyLabel: 'National Reserves',
+    estateLabels: {
+      crown: 'Coalition Cabinet',
+      nobles: 'Industry & Tech',
+      clergy: 'Civic & Media',
+      burghers: 'Professionals',
+      commoners: 'Labor & Voters',
+    },
+    popLabels: MODERN_POP_LABELS,
+    cabinetRoles: ['Foreign Minister', 'Defense Minister', 'Finance Minister'],
+    minYear: 1789,
+    canTransitionFrom: [
+      'feudal_monarchy',
+      'absolute_monarchy',
+      'constitutional_monarchy',
+      'presidential_republic',
+      'one_party_state',
+      'theocratic_republic',
+    ],
+    reformCostStability: 18,
+    description: 'Multiparty democratic parliament elects a prime minister and governing coalition accountable to voters.',
+  },
+  one_party_state: {
+    id: 'one_party_state',
+    name: 'One-Party State',
+    eraTier: 'modern',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'General Secretary',
+    legitimacyLabel: 'Party Mandate',
+    crownLabel: 'State Control',
+    levyLabel: 'People’s Reserves',
+    estateLabels: {
+      crown: 'Central Committee',
+      nobles: 'State Enterprises',
+      clergy: 'State Media',
+      burghers: 'Technocrats',
+      commoners: 'Workers & Citizens',
+    },
+    popLabels: INDUSTRIAL_POP_LABELS,
+    cabinetRoles: ['Foreign Minister', 'Defense Commission', 'State Planner'],
+    minYear: 1917,
+    canTransitionFrom: [
+      'absolute_monarchy',
+      'presidential_republic',
+      'parliamentary_republic',
+      'constitutional_monarchy',
+    ],
+    reformCostStability: 22,
+    description: 'Single vanguard party directs industrial strategy, security services, and rapid state mobilization.',
+  },
+  theocratic_republic: {
+    id: 'theocratic_republic',
+    name: 'Theocratic Republic',
+    eraTier: 'modern',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'Supreme Leader',
+    legitimacyLabel: 'Clerical Mandate',
+    crownLabel: 'Guardian Authority',
+    levyLabel: 'Revolutionary Guard',
+    estateLabels: {
+      crown: 'Guardian Council',
+      nobles: 'Bonyads & Industry',
+      clergy: 'Clerical Assembly',
+      burghers: 'Bazaar Merchants',
+      commoners: 'Citizens',
+    },
+    popLabels: MODERN_POP_LABELS,
+    cabinetRoles: ['Foreign Minister', 'Guard Commander', 'Economic Minister'],
+    minYear: 1500,
+    canTransitionFrom: ['feudal_monarchy', 'absolute_monarchy', 'presidential_republic'],
+    reformCostStability: 20,
+    description: 'Religious jurists oversee constitutional institutions, ideological legitimacy, and strategic deterrence.',
+  },
+  technocracy: {
+    id: 'technocracy',
+    name: 'AI-Assisted Technocracy',
+    eraTier: 'future',
+    isDemocratic: false,
+    electionCycleYears: 0,
+    rulerTitle: 'Chief Architect',
+    legitimacyLabel: 'Alignment Index',
+    crownLabel: 'Compute Authority',
+    levyLabel: 'Autonomous Defense Corps',
+    estateLabels: {
+      crown: 'Core Directorate',
+      nobles: 'Compute Clusters',
+      clergy: 'Alignment Council',
+      burghers: 'Research Fellows',
+      commoners: 'Civic Dividend',
+    },
+    popLabels: FUTURE_POP_LABELS,
+    cabinetRoles: ['Orbital Envoy', 'Strategic AI Command', 'Compute Steward'],
+    requiresAdvanceId: 'agentic_swarms',
+    minYear: 2026,
+    canTransitionFrom: [
+      'constitutional_monarchy',
+      'presidential_republic',
+      'parliamentary_republic',
+      'one_party_state',
+      'absolute_monarchy',
+      'theocratic_republic',
+    ],
+    reformCostStability: 15,
+    description: 'Data-driven governance pairing human oversight with frontier AI policy engines and orbital logistics.',
+  },
+};
+
+export const GOVERNMENT_LIST: GovernmentType[] = [
+  'feudal_monarchy',
+  'steppe_horde',
+  'absolute_monarchy',
+  'constitutional_monarchy',
+  'presidential_republic',
+  'parliamentary_republic',
+  'one_party_state',
+  'theocratic_republic',
+  'technocracy',
+];
+
+export function getGovernmentDef(gov?: GovernmentType): GovernmentDef {
+  if (gov && GOVERNMENT_DEFS[gov]) {
+    return GOVERNMENT_DEFS[gov];
+  }
+  return GOVERNMENT_DEFS.feudal_monarchy;
+}
+
+// ----------------------------------------------------------------------------
 // 12 Authentic EU5 Societal Value Axes (-100 left .. +100 right)
 // ----------------------------------------------------------------------------
 export interface SocietalValueMeta {
@@ -977,6 +1292,253 @@ export const DEFCON_LABELS: Record<1 | 2 | 3 | 4 | 5, { label: string; color: st
   3: { label: 'DEFCON 3', color: '#e5a93c', description: 'Strategic forces on standby' },
   2: { label: 'DEFCON 2', color: '#e07a3f', description: 'Nuclear triad armed & ready' },
   1: { label: 'DEFCON 1', color: '#d94545', description: 'Maximum readiness — nuclear exchange!' },
+};
+
+// ----------------------------------------------------------------------------
+// HOI4-Style Military Doctrines, Strike Operations & Ordnance Production
+// ----------------------------------------------------------------------------
+export interface MilitaryDoctrineDef {
+  id: MilitaryDoctrine;
+  name: string;
+  minYear: number;
+  attackBonus: number;
+  defenseBonus: number;
+  speedBonus: number;
+  planningRate: number;
+  entrenchRate: number;
+  airDroneBonus: number;
+  description: string;
+}
+
+export const MILITARY_DOCTRINES: Record<MilitaryDoctrine, MilitaryDoctrineDef> = {
+  combined_arms: {
+    id: 'combined_arms',
+    name: 'Combined Arms',
+    minYear: 1337,
+    attackBonus: 0.08,
+    defenseBonus: 0.08,
+    speedBonus: 0.05,
+    planningRate: 1.0,
+    entrenchRate: 1.0,
+    airDroneBonus: 0.05,
+    description: 'Balanced infantry, armor, artillery, and naval coordination across every theater.',
+  },
+  blitzkrieg_spearhead: {
+    id: 'blitzkrieg_spearhead',
+    name: 'Blitzkrieg Spearhead',
+    minYear: 1914,
+    attackBonus: 0.22,
+    defenseBonus: -0.04,
+    speedBonus: 0.28,
+    planningRate: 1.35,
+    entrenchRate: 0.75,
+    airDroneBonus: 0.15,
+    description: 'Rapid armored breakthroughs backed by close air support and high spearhead tempo.',
+  },
+  deep_battle: {
+    id: 'deep_battle',
+    name: 'Deep Battle',
+    minYear: 1914,
+    attackBonus: 0.14,
+    defenseBonus: 0.18,
+    speedBonus: 0.06,
+    planningRate: 1.15,
+    entrenchRate: 1.35,
+    airDroneBonus: 0.05,
+    description: 'Layered echelons, heavy artillery preparation, and resilient fortified defense lines.',
+  },
+  air_land_battle: {
+    id: 'air_land_battle',
+    name: 'Air-Land Battle',
+    minYear: 1970,
+    attackBonus: 0.18,
+    defenseBonus: 0.1,
+    speedBonus: 0.18,
+    planningRate: 1.4,
+    entrenchRate: 1.0,
+    airDroneBonus: 0.32,
+    description: 'Precision stealth airstrikes, carrier strike groups, and cruise missiles shatter defenses before ground contact.',
+  },
+  asymmetric_drone: {
+    id: 'asymmetric_drone',
+    name: 'Autonomous Drone Warfare',
+    minYear: 2015,
+    attackBonus: 0.16,
+    defenseBonus: 0.2,
+    speedBonus: 0.15,
+    planningRate: 1.25,
+    entrenchRate: 1.2,
+    airDroneBonus: 0.45,
+    description: 'Distributed loitering munitions, AI-guided drone swarms, and cyber-electronic warfare.',
+  },
+};
+
+export interface MilitaryStrikeDef {
+  id: MilitaryStrikeType;
+  name: string;
+  minYear: number;
+  requiredAdvanceId?: string;
+  ordnanceKey: 'airWings' | 'cruiseMissiles' | 'droneSwarms' | 'carrierCount' | 'nuclearStockpile' | 'none';
+  ordnanceCost: number;
+  ducatsCost: number;
+  maxRange: number; // In world degrees (MAP_BOUNDS)
+  armyDamagePct: number;
+  fortDamage: number;
+  devastationAdded: number;
+  controlDelta: number;
+  antagonismAdded: number;
+  requiresWar: boolean;
+  description: string;
+}
+
+export const MILITARY_STRIKE_DEFS: Record<MilitaryStrikeType, MilitaryStrikeDef> = {
+  airstrike: {
+    id: 'airstrike',
+    name: 'Tactical Airstrike',
+    minYear: 1914,
+    ordnanceKey: 'airWings',
+    ordnanceCost: 1,
+    ducatsCost: 45,
+    maxRange: 55,
+    armyDamagePct: 0.14,
+    fortDamage: 1,
+    devastationAdded: 8,
+    controlDelta: -5,
+    antagonismAdded: 2,
+    requiresWar: true,
+    description: 'Precision fighter-bomber sortie targeting enemy armies, supply depots, and field fortifications.',
+  },
+  cruise_missile: {
+    id: 'cruise_missile',
+    name: 'Cruise Missile Salvo',
+    minYear: 1970,
+    ordnanceKey: 'cruiseMissiles',
+    ordnanceCost: 2,
+    ducatsCost: 75,
+    maxRange: 120,
+    armyDamagePct: 0.18,
+    fortDamage: 1,
+    devastationAdded: 12,
+    controlDelta: -8,
+    antagonismAdded: 4,
+    requiresWar: true,
+    description: 'Long-range standoff precision strike hammering command centers, radars, and bunkers.',
+  },
+  drone_swarm: {
+    id: 'drone_swarm',
+    name: 'Autonomous Drone Swarm',
+    minYear: 2015,
+    ordnanceKey: 'droneSwarms',
+    ordnanceCost: 1,
+    ducatsCost: 55,
+    maxRange: 65,
+    armyDamagePct: 0.2,
+    fortDamage: 0,
+    devastationAdded: 6,
+    controlDelta: -10,
+    antagonismAdded: 2,
+    requiresWar: true,
+    description: 'Coordinated FPV & autonomous loitering swarm neutralizing enemy armor, artillery, and logistics.',
+  },
+  carrier_strike: {
+    id: 'carrier_strike',
+    name: 'Carrier Air Wing Strike',
+    minYear: 1935,
+    ordnanceKey: 'carrierCount',
+    ordnanceCost: 0, // Requires >= 1 active Aircraft Carrier (not consumed)
+    ducatsCost: 65,
+    maxRange: 140,
+    armyDamagePct: 0.22,
+    fortDamage: 1,
+    devastationAdded: 10,
+    controlDelta: -10,
+    antagonismAdded: 3,
+    requiresWar: true,
+    description: 'Launch deck-based stealth & strike aircraft from an active Aircraft Carrier Strike Group.',
+  },
+  cyber_strike: {
+    id: 'cyber_strike',
+    name: 'Cyber Grid Disruption',
+    minYear: 1995,
+    ordnanceKey: 'none',
+    ordnanceCost: 0,
+    ducatsCost: 85,
+    maxRange: 360,
+    armyDamagePct: 0.04,
+    fortDamage: 0,
+    devastationAdded: 4,
+    controlDelta: -22,
+    antagonismAdded: 3,
+    requiresWar: false,
+    description: 'Global cyber-electronic operation paralyzing enemy infrastructure, command nets, and local Control.',
+  },
+  strategic_bombing: {
+    id: 'strategic_bombing',
+    name: 'Strategic Bombing Raid',
+    minYear: 1935,
+    ordnanceKey: 'airWings',
+    ordnanceCost: 2,
+    ducatsCost: 110,
+    maxRange: 85,
+    armyDamagePct: 0.16,
+    fortDamage: 2,
+    devastationAdded: 24,
+    controlDelta: -14,
+    antagonismAdded: 8,
+    requiresWar: true,
+    description: 'Heavy bomber campaign targeting industrial factories, airfields, and fortified strongholds.',
+  },
+  nuclear_strike: {
+    id: 'nuclear_strike',
+    name: 'Strategic Nuclear Strike',
+    minYear: 1945,
+    requiredAdvanceId: 'nuclear_fission',
+    ordnanceKey: 'nuclearStockpile',
+    ordnanceCost: 1,
+    ducatsCost: 0,
+    maxRange: 360,
+    armyDamagePct: 0.65,
+    fortDamage: 4,
+    devastationAdded: 75,
+    controlDelta: -60,
+    antagonismAdded: 35,
+    requiresWar: true,
+    description: 'Thermonuclear ICBM strike causing catastrophic devastation, fallout, DEFCON escalation, and MAD risk.',
+  },
+};
+
+export const ORDNANCE_COSTS: Record<
+  OrdnanceType,
+  { name: string; ducats: number; batchSize: number; minYear: number; description: string }
+> = {
+  air_wing: {
+    name: 'Tactical Air Wing',
+    ducats: 140,
+    batchSize: 1,
+    minYear: 1914,
+    description: 'Builds +1 Air Wing for tactical airstrikes and strategic bombing.',
+  },
+  cruise_missile: {
+    name: 'Cruise Missile Battery',
+    ducats: 120,
+    batchSize: 4,
+    minYear: 1970,
+    description: 'Manufactures +4 long-range precision cruise missiles.',
+  },
+  drone_swarm: {
+    name: 'Autonomous Drone Wing',
+    ducats: 95,
+    batchSize: 2,
+    minYear: 2015,
+    description: 'Assembles +2 loitering drone swarms for frontline disruption.',
+  },
+  nuclear_warhead: {
+    name: 'Nuclear Warhead',
+    ducats: 650,
+    batchSize: 1,
+    minYear: 1945,
+    description: 'Produces +1 strategic nuclear warhead (requires Nuclear Fission).',
+  },
 };
 
 // Featured 1337 starts displayed prominently in the lobby picker

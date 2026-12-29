@@ -15,6 +15,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { getGovernmentDef } from '../shared/constants';
 import { useGameStore, type DrawerTab } from '../store/gameStore';
 import { GovernmentPanel } from './panels/GovernmentPanel';
 import { EconomyPanel } from './panels/EconomyPanel';
@@ -76,6 +77,20 @@ export const LeftNavAndDrawer: React.FC = () => {
     return null;
   };
 
+  const govDef = getGovernmentDef(player.governmentType);
+  const isModernEra =
+    govDef.eraTier === 'modern' || govDef.eraTier === 'future' || snapshot.date.year >= 1900;
+
+  const getTabLabel = (tab: NavTabItem): string => {
+    if (tab.id === 'government') {
+      return isModernEra ? 'Government & State' : 'Government & Court';
+    }
+    if (tab.id === 'military') {
+      return isModernEra ? 'Military & Joint Ops' : 'Military & Navies';
+    }
+    return tab.label;
+  };
+
   const activeMeta = NAV_TABS.find((t) => t.id === activeDrawer);
 
   return (
@@ -94,7 +109,7 @@ export const LeftNavAndDrawer: React.FC = () => {
             <button
               key={tab.id}
               onClick={() => toggleDrawer(tab.id)}
-              title={tab.label}
+              title={getTabLabel(tab)}
               className={`relative flex w-full flex-col items-center justify-center rounded-xl border-2 py-1.5 transition-all ${
                 active
                   ? 'border-[#4a3525] bg-[#fce3a4] shadow-[0_2px_0_#4a3525]'
@@ -132,7 +147,7 @@ export const LeftNavAndDrawer: React.FC = () => {
                 <activeMeta.icon className="h-4 w-4" />
               </span>
               <h2 className="font-display text-base font-bold text-[#3d2410]">
-                {activeMeta.label}
+                {getTabLabel(activeMeta)}
               </h2>
             </div>
             <button

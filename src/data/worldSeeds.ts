@@ -248,7 +248,7 @@ export const US_STATE_SEEDS: LocationSeed[] = [
   L('us_oregon', 'Oregon', -120.6, 43.9, 'prov_california', 'Pacific Coast', 'area_us_west', 'north_america', 'forest', 'timber', null, 'iroquois', 'animist', { usFips: '41', label: 'Oregon', dev: 30, harbor: 82, col: true }),
   L('san_francisco', 'California', -119.5, 37.2, 'prov_california', 'Pacific Coast', 'area_us_west', 'north_america', 'hills', 'electronics', null, 'nahua', 'animist', { usFips: '06', label: 'California', dev: 48, fort: 1, road: 2, harbor: 98, city: true, launchpad: true, landmark: 'Vandenberg Space Force Base', col: true }),
   L('fairbanks', 'Alaska', -152.0, 64.2, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'oil', null, 'iroquois', 'animist', { usFips: '02', label: 'Alaska', dev: 20, elev: 0.72, harbor: 78, col: true }),
-  L('us_hawaii', 'Hawaii', -155.5, 19.6, 'prov_california', 'Pacific Coast', 'area_us_west', 'north_america', 'coast', 'spices', null, 'polynesian', 'animist', { usFips: '15', label: 'Hawaii', dev: 28, fort: 1, harbor: 94, city: true, col: true }),
+  L('us_hawaii', 'Hawaii', -156.2, 20.4, 'prov_california', 'Pacific Coast', 'area_us_west', 'north_america', 'coast', 'spices', null, 'polynesian', 'animist', { usFips: '15', label: 'Hawaii', dev: 32, fort: 1, harbor: 96, city: true, landmark: 'Pearl Harbor (INDOPACOM)', col: true }),
 ];
 
 // ============================================================================
@@ -257,19 +257,25 @@ export const US_STATE_SEEDS: LocationSeed[] = [
 // ============================================================================
 const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   // ==================== EUROPE ====================
-  // United Kingdom (7 exact 50m regions: 6 Great Britain + Northern Ireland) + Ireland (2) + Iceland (1)
-  L('london', 'London & South East', -0.1, 51.5, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'farmlands', 'wool', 'england', 'english', 'catholic', { iso: '826', label: 'London & South East', dev: 44, fort: 1, road: 2, harbor: 92, city: true }),
-  L('cornwall', 'South West England', -3.6, 50.8, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'hills', 'iron', 'england', 'english', 'catholic', { iso: '826', label: 'South West', dev: 24, harbor: 70 }),
-  L('oxford', 'Midlands', -1.5, 52.5, 'prov_england_m', 'Midlands & Wales', 'area_britain', 'europe', 'plains', 'coal', 'england', 'english', 'catholic', { iso: '826', label: 'Midlands', dev: 28, road: 2 }),
-  L('wales', 'Wales', -3.6, 52.3, 'prov_england_m', 'Midlands & Wales', 'area_britain', 'europe', 'hills', 'coal', 'england', 'welsh', 'catholic', { iso: '826', label: 'Wales', dev: 20, fort: 1, elev: 0.45 }),
-  L('york', 'Northern England', -1.5, 54.1, 'prov_england_n', 'Northern England', 'area_britain', 'europe', 'plains', 'wool', 'england', 'english', 'catholic', { iso: '826', label: 'Northern England', dev: 28, fort: 1, road: 1, harbor: 64 }),
-  L('edinburgh', 'Scotland', -3.8, 56.5, 'prov_scotland', 'Scotland', 'area_britain', 'europe', 'hills', 'fish', 'scotland', 'scottish', 'catholic', { iso: '826', label: 'Scotland', dev: 26, fort: 1, road: 1, elev: 0.58, harbor: 76, city: true }),
-  L('ulster', 'Northern Ireland', -6.6, 54.6, 'prov_ireland', 'Ireland', 'area_ireland', 'europe', 'hills', 'fish', 'ireland', 'irish', 'catholic', { iso: '826', label: 'Northern Ireland', dev: 20, harbor: 66 }),
-  L('dublin', 'Dublin & Leinster', -6.6, 53.3, 'prov_ireland', 'Ireland', 'area_ireland', 'europe', 'grasslands', 'livestock', 'ireland', 'irish', 'catholic', { iso: '372', label: 'Leinster', dev: 26, fort: 1, harbor: 80, city: true }),
+  // United Kingdom (13 exact real 50m regions/nations) + Ireland (2) + Iceland (1)
+  L('london', 'Greater London', -0.1, 51.5, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'farmlands', 'wool', 'england', 'english', 'catholic', { iso: '826', label: 'Greater London', dev: 46, fort: 1, road: 2, harbor: 94, city: true }),
+  L('uk_south_east', 'South East England', -0.9, 51.15, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'farmlands', 'wheat', 'england', 'english', 'catholic', { iso: '826', label: 'South East England', dev: 32, road: 2, harbor: 84 }),
+  L('cornwall', 'South West England', -3.5, 50.8, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'hills', 'iron', 'england', 'english', 'catholic', { iso: '826', label: 'South West England', dev: 24, harbor: 74 }),
+  L('uk_east', 'East of England', 0.8, 52.35, 'prov_england_s', 'Southern England', 'area_britain', 'europe', 'farmlands', 'wheat', 'england', 'english', 'catholic', { iso: '826', label: 'East of England', dev: 28, road: 1, harbor: 68 }),
+  L('uk_east_midlands', 'East Midlands', -0.8, 52.95, 'prov_england_m', 'Midlands & Wales', 'area_britain', 'europe', 'plains', 'wool', 'england', 'english', 'catholic', { iso: '826', label: 'East Midlands', dev: 26, road: 1 }),
+  L('oxford', 'West Midlands', -2.1, 52.5, 'prov_england_m', 'Midlands & Wales', 'area_britain', 'europe', 'plains', 'coal', 'england', 'english', 'catholic', { iso: '826', label: 'West Midlands', dev: 30, road: 2 }),
+  L('wales', 'Wales', -3.6, 52.3, 'prov_england_m', 'Midlands & Wales', 'area_britain', 'europe', 'hills', 'coal', 'england', 'welsh', 'catholic', { iso: '826', label: 'Wales', dev: 22, fort: 1, elev: 0.45, harbor: 68 }),
+  L('york', 'Yorkshire & Humber', -1.2, 53.9, 'prov_england_n', 'Northern England', 'area_britain', 'europe', 'plains', 'wool', 'england', 'english', 'catholic', { iso: '826', label: 'Yorkshire & Humber', dev: 28, fort: 1, road: 1, harbor: 66 }),
+  L('uk_north_west', 'North West England', -2.6, 53.75, 'prov_england_n', 'Northern England', 'area_britain', 'europe', 'hills', 'cloth', 'england', 'english', 'catholic', { iso: '826', label: 'North West England', dev: 30, harbor: 80 }),
+  L('uk_north_east', 'North East England', -1.7, 55.0, 'prov_england_n', 'Northern England', 'area_britain', 'europe', 'hills', 'coal', 'england', 'english', 'catholic', { iso: '826', label: 'North East England', dev: 24, fort: 1, harbor: 68 }),
+  L('edinburgh', 'Scottish Lowlands', -3.4, 55.9, 'prov_scotland', 'Scotland', 'area_britain', 'europe', 'hills', 'fish', 'scotland', 'scottish', 'catholic', { iso: '826', label: 'Scottish Lowlands', dev: 28, fort: 1, road: 1, harbor: 78, city: true }),
+  L('uk_highlands', 'Scottish Highlands', -4.5, 57.5, 'prov_scotland', 'Scotland', 'area_britain', 'europe', 'mountains', 'oil', 'scotland', 'scottish', 'catholic', { iso: '826', label: 'Scottish Highlands', dev: 18, elev: 0.65, harbor: 62 }),
+  L('ulster', 'Northern Ireland', -6.6, 54.6, 'prov_ireland', 'Ireland', 'area_ireland', 'europe', 'hills', 'fish', 'ireland', 'irish', 'catholic', { iso: '826', label: 'Northern Ireland', dev: 22, harbor: 68 }),
+  L('dublin', 'Dublin & Leinster', -6.6, 53.3, 'prov_ireland', 'Ireland', 'area_ireland', 'europe', 'grasslands', 'livestock', 'ireland', 'irish', 'catholic', { iso: '372', label: 'Leinster', dev: 28, fort: 1, harbor: 80, city: true }),
   L('munster', 'Munster & Connacht', -8.6, 52.5, 'prov_ireland', 'Ireland', 'area_ireland', 'europe', 'grasslands', 'wheat', 'ireland', 'irish', 'catholic', { iso: '372', label: 'Munster', dev: 18, harbor: 64 }),
-  L('iceland', 'Reykjavik (Iceland)', -18.8, 64.9, 'prov_iceland', 'Iceland', 'area_britain', 'europe', 'tundra', 'fish', 'norway', 'norwegian', 'catholic', { iso: '352', label: 'Iceland', dev: 14, harbor: 66 }),
+  L('iceland', 'Reykjavik (Iceland)', -18.8, 64.9, 'prov_iceland', 'Iceland', 'area_britain', 'europe', 'tundra', 'fish', 'norway', 'norwegian', 'catholic', { iso: '352', label: 'Iceland', dev: 20, harbor: 72, city: true }),
 
-  // France (ALL 13 Real Metropolitan Regions clipped to ISO 250 + French Guiana in South America)
+  // France (ALL 13 Real Metropolitan Regions clipped strictly to ISO 250 + French Guiana in South America)
   L('paris', 'Paris (Île-de-France)', 2.35, 48.85, 'prov_ile_de_france', 'Île-de-France', 'area_france', 'europe', 'farmlands', 'wheat', 'france', 'french', 'catholic', { iso: '250', label: 'Île-de-France', dev: 46, fort: 2, road: 2, city: true }),
   L('calais', 'Hauts-de-France', 2.5, 50.2, 'prov_ile_de_france', 'Île-de-France', 'area_france', 'europe', 'coast', 'cloth', 'england', 'french', 'catholic', { iso: '250', label: 'Hauts-de-France', dev: 28, fort: 1, road: 2, harbor: 78 }),
   L('rouen', 'Normandie', 0.1, 49.1, 'prov_normandy', 'Normandy & Brittany', 'area_france', 'europe', 'farmlands', 'livestock', 'france', 'french', 'catholic', { iso: '250', label: 'Normandie', dev: 30, fort: 1, road: 2, harbor: 76 }),
@@ -277,16 +283,17 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('poitiers', 'Pays de la Loire', -0.9, 47.4, 'prov_loire', 'Loire & Poitou', 'area_france', 'europe', 'plains', 'salt', 'france', 'french', 'catholic', { iso: '250', label: 'Pays de la Loire', dev: 24, road: 1, harbor: 72 }),
   L('orleans', 'Centre-Val de Loire', 1.7, 47.4, 'prov_loire', 'Loire & Poitou', 'area_france', 'europe', 'farmlands', 'wine', 'france', 'french', 'catholic', { iso: '250', label: 'Centre-Val de Loire', dev: 27, road: 2 }),
   L('reims', 'Grand Est', 5.4, 48.7, 'prov_champagne', 'Champagne & Burgundy', 'area_france', 'europe', 'woods', 'wine', 'france', 'french', 'catholic', { iso: '250', label: 'Grand Est', dev: 30, fort: 1, road: 2 }),
-  L('dijon', 'Bourgogne-Franche-Comté', 4.8, 47.2, 'prov_champagne', 'Champagne & Burgundy', 'area_france', 'europe', 'hills', 'wine', 'burgundy', 'french', 'catholic', { iso: '250', label: 'Bourgogne', dev: 30, fort: 1, road: 2 }),
+  L('dijon', 'Bourgogne-Franche-Comté', 4.8, 47.2, 'prov_champagne', 'Champagne & Burgundy', 'area_france', 'europe', 'hills', 'wine', 'burgundy', 'french', 'catholic', { iso: '250', label: 'Bourgogne-Franche-Comté', dev: 30, fort: 1, road: 2 }),
   L('lyon', 'Auvergne-Rhône-Alpes', 4.5, 45.6, 'prov_occitania', 'Occitania', 'area_france', 'europe', 'hills', 'silk', 'france', 'french', 'catholic', { iso: '250', label: 'Auvergne-Rhône-Alpes', dev: 34, fort: 1, road: 2, city: true }),
   L('bordeaux', 'Nouvelle-Aquitaine', -0.2, 45.1, 'prov_aquitaine', 'Aquitaine', 'area_france', 'europe', 'farmlands', 'wine', 'england', 'occitan', 'catholic', { iso: '250', label: 'Nouvelle-Aquitaine', dev: 32, fort: 1, road: 2, harbor: 84 }),
   L('toulouse', 'Occitanie', 1.9, 43.7, 'prov_occitania', 'Occitania', 'area_france', 'europe', 'farmlands', 'wheat', 'france', 'occitan', 'catholic', { iso: '250', label: 'Occitanie', dev: 30, fort: 1, road: 2, harbor: 70 }),
-  L('marseille', 'Provence-Alpes-Côte d’Azur', 5.7, 43.9, 'prov_occitania', 'Occitania', 'area_france', 'europe', 'coast', 'olives', 'naples', 'occitan', 'catholic', { iso: '250', label: 'Provence', dev: 32, road: 2, harbor: 88, city: true }),
+  L('marseille', 'Provence-Alpes-Côte d’Azur', 5.7, 43.9, 'prov_occitania', 'Occitania', 'area_france', 'europe', 'coast', 'olives', 'naples', 'occitan', 'catholic', { iso: '250', label: 'Provence-Alpes-Côte d’Azur', dev: 32, road: 2, harbor: 88, city: true }),
   L('corsica', 'Corse', 9.1, 42.1, 'prov_italian_islands', 'Tyrrhenian Islands', 'area_france', 'europe', 'mountains', 'timber', 'genoa', 'tuscan', 'catholic', { iso: '250', label: 'Corse', dev: 16, elev: 0.58, harbor: 66 }),
 
-  // Low Countries (4)
+  // Low Countries (Belgium, Netherlands, Luxembourg)
   L('bruges', 'Flanders (Bruges)', 3.4, 51.0, 'prov_flanders', 'Low Countries', 'area_low_countries', 'europe', 'farmlands', 'cloth', 'flanders', 'flemish', 'catholic', { iso: '056', label: 'Flanders', dev: 40, fort: 1, road: 2, harbor: 88 }),
-  L('antwerp', 'Wallonia & Brabant', 4.6, 50.5, 'prov_flanders', 'Low Countries', 'area_low_countries', 'europe', 'farmlands', 'fine_cloth', 'flanders', 'flemish', 'catholic', { iso: '056', label: 'Brussels & Brabant', dev: 36, fort: 1, road: 2, city: true }),
+  L('antwerp', 'Wallonia & Brussels', 4.6, 50.5, 'prov_flanders', 'Low Countries', 'area_low_countries', 'europe', 'farmlands', 'fine_cloth', 'flanders', 'flemish', 'catholic', { iso: '056', label: 'Brussels', dev: 36, fort: 1, road: 2, city: true }),
+  L('luxembourg', 'Luxembourg', 6.1, 49.75, 'prov_flanders', 'Low Countries', 'area_low_countries', 'europe', 'hills', 'iron', 'bohemia', 'rhenish', 'catholic', { iso: '442', label: 'Luxembourg', dev: 26, fort: 1 }),
   L('amsterdam', 'Holland', 5.0, 52.3, 'prov_holland', 'Netherlands', 'area_low_countries', 'europe', 'marsh', 'fish', 'holland', 'dutch', 'catholic', { iso: '528', label: 'Holland', dev: 38, fort: 1, road: 2, harbor: 92, city: true }),
   L('utrecht', 'Friesland & Gelre', 6.1, 52.8, 'prov_holland', 'Netherlands', 'area_low_countries', 'europe', 'farmlands', 'livestock', 'holland', 'dutch', 'catholic', { iso: '528', label: 'Friesland', dev: 24, road: 1 }),
 
@@ -366,6 +373,8 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('zagreb', 'Croatia', 16.0, 45.4, 'prov_hungary', 'Hungary', 'area_balkans', 'europe', 'hills', 'timber', 'hungary', 'hungarian', 'catholic', { iso: '191', label: 'Croatia', dev: 25, harbor: 76 }),
   L('belgrade', 'Serbia (Belgrade)', 20.6, 44.3, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'hills', 'silver', 'serbia', 'serbian', 'orthodox', { iso: '688', label: 'Serbia', dev: 28, fort: 2, road: 2 }),
   L('sarajevo', 'Bosnia', 18.0, 44.0, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'mountains', 'silver', 'serbia', 'serbian', 'orthodox', { iso: '070', label: 'Bosnia', dev: 22, elev: 0.68 }),
+  L('montenegro', 'Montenegro', 19.25, 42.8, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'mountains', 'timber', 'serbia', 'serbian', 'orthodox', { iso: '499', label: 'Montenegro', dev: 18, elev: 0.66, harbor: 62 }),
+  L('kosovo', 'Kosovo (Pristina)', 20.85, 42.6, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'hills', 'silver', 'serbia', 'serbian', 'orthodox', { iso: 'XKX', label: 'Kosovo', dev: 18 }),
   L('skopje', 'North Macedonia', 21.5, 41.6, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'mountains', 'iron', 'serbia', 'serbian', 'orthodox', { iso: '807', label: 'Macedonia', dev: 22, fort: 1, elev: 0.65 }),
   L('tirana', 'Albania', 20.0, 41.1, 'prov_serbia', 'Serbia & Bosnia', 'area_balkans', 'europe', 'mountains', 'iron', 'serbia', 'serbian', 'orthodox', { iso: '008', label: 'Albania', dev: 20, elev: 0.62, harbor: 64 }),
   L('tarnovo', 'Bulgaria', 25.4, 42.8, 'prov_bulgaria', 'Bulgaria & Wallachia', 'area_balkans', 'europe', 'hills', 'wheat', 'bulgaria', 'bulgarian', 'orthodox', { iso: '100', label: 'Bulgaria', dev: 28, fort: 2, road: 1, harbor: 68 }),
@@ -423,6 +432,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('medina', 'Medina & Tabuk', 39.0, 26.2, 'prov_arabia', 'Arabia', 'area_levant_arabia', 'asia', 'desert', 'horses', 'mamluks', 'levantine_arabic', 'sunni', { iso: '682', label: 'Tabuk & Medina', dev: 22 }),
   L('riyadh', 'Najd (Riyadh)', 46.5, 24.7, 'prov_arabia', 'Arabia', 'area_levant_arabia', 'asia', 'desert', 'oil', 'mamluks', 'levantine_arabic', 'sunni', { iso: '682', label: 'Riyadh', dev: 34, city: true }),
   L('qatif', 'Eastern Province (Gulf)', 49.5, 26.2, 'prov_arabia', 'Arabia', 'area_levant_arabia', 'asia', 'desert', 'oil', 'persia', 'levantine_arabic', 'sunni', { iso: '682', label: 'Eastern Province', dev: 28, harbor: 82 }),
+  L('qatar', 'Qatar (Doha)', 51.2, 25.25, 'prov_arabia', 'Arabia', 'area_levant_arabia', 'asia', 'desert', 'oil', 'persia', 'levantine_arabic', 'sunni', { iso: '634', label: 'Qatar', dev: 32, harbor: 86 }),
   L('dubai', 'United Arab Emirates', 54.5, 24.2, 'prov_arabia', 'Arabia', 'area_levant_arabia', 'asia', 'desert', 'oil', 'persia', 'levantine_arabic', 'sunni', { iso: '784', label: 'UAE (Dubai)', dev: 36, harbor: 92, city: true }),
   L('aden', 'Yemen (Aden)', 45.2, 14.5, 'prov_arabia_s', 'Yemen & Oman', 'area_levant_arabia', 'asia', 'mountains', 'spices', 'mamluks', 'levantine_arabic', 'sunni', { iso: '887', label: 'Yemen', dev: 24, elev: 0.62, harbor: 84 }),
   L('muscat', 'Oman (Muscat)', 57.5, 22.4, 'prov_arabia_s', 'Yemen & Oman', 'area_levant_arabia', 'asia', 'desert', 'spices', 'persia', 'levantine_arabic', 'sunni', { iso: '512', label: 'Oman', dev: 24, harbor: 82 }),
@@ -459,6 +469,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('varanasi', 'Awadh (Varanasi)', 82.8, 25.6, 'prov_doab', 'Hindustan', 'area_north_india', 'asia', 'farmlands', 'silk', 'delhi', 'hindustani', 'hindu', { iso: '356', label: 'Varanasi', dev: 34, road: 2 }),
   L('patna', 'Bihar', 85.4, 25.4, 'prov_doab', 'Hindustan', 'area_north_india', 'asia', 'farmlands', 'wheat', 'delhi', 'hindustani', 'hindu', { iso: '356', label: 'Bihar', dev: 32 }),
   L('kathmandu', 'Nepal', 85.3, 27.9, 'prov_doab', 'Hindustan', 'area_north_india', 'asia', 'mountains', 'wool', 'delhi', 'hindustani', 'hindu', { iso: '524', label: 'Nepal', dev: 20, elev: 0.96 }),
+  L('bhutan', 'Bhutan (Thimphu)', 90.4, 27.45, 'prov_bengal', 'Bengal', 'area_north_india', 'asia', 'mountains', 'timber', 'bengal', 'tibetan', 'buddhist', { iso: '064', label: 'Bhutan', dev: 16, elev: 0.92 }),
   L('ahmedabad', 'Gujarat', 72.3, 22.8, 'prov_gujarat', 'Gujarat & Malwa', 'area_north_india', 'asia', 'plains', 'cloth', 'delhi', 'hindustani', 'hindu', { iso: '356', label: 'Gujarat', dev: 38, fort: 1, harbor: 86 }),
   L('indore', 'Madhya Pradesh', 76.2, 23.0, 'prov_gujarat', 'Gujarat & Malwa', 'area_north_india', 'asia', 'plains', 'cloth', 'delhi', 'hindustani', 'hindu', { iso: '356', label: 'Madhya Pradesh', dev: 28 }),
   L('calcutta', 'West Bengal (Kolkata)', 88.0, 23.2, 'prov_bengal', 'Bengal', 'area_north_india', 'asia', 'farmlands', 'silk', 'bengal', 'bengali', 'sunni', { iso: '356', label: 'West Bengal', dev: 40, fort: 1, road: 2, harbor: 86, city: true }),
@@ -557,10 +568,12 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('palembang', 'South Sumatra', 103.5, -2.5, 'prov_sumatra', 'Sumatra', 'area_southeast_asia', 'asia', 'forest', 'oil', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'South Sumatra', dev: 28, harbor: 78 }),
   L('jakarta', 'West Java (Jakarta)', 107.2, -6.9, 'prov_java', 'Java', 'area_southeast_asia', 'asia', 'farmlands', 'spices', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'West Java', dev: 40, harbor: 92, city: true }),
   L('majapahit', 'East Java (Surabaya)', 112.4, -7.6, 'prov_java', 'Java', 'area_southeast_asia', 'asia', 'farmlands', 'spices', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'East Java', dev: 38, fort: 2, road: 2, harbor: 88 }),
-  L('brunei', 'Sabah & Sarawak (Borneo)', 115.6, 4.8, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'forest', 'oil', 'majapahit', 'malay', 'sunni', { iso: '458', label: 'North Borneo', dev: 24, harbor: 78 }),
+  L('brunei', 'Sabah & Sarawak (Borneo)', 115.6, 4.8, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'forest', 'oil', 'majapahit', 'malay', 'sunni', { iso: '458', label: 'Sabah & Sarawak', dev: 24, harbor: 78 }),
+  L('bandar_seri', 'Brunei', 114.62, 4.52, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'forest', 'oil', 'majapahit', 'malay', 'sunni', { iso: '096', label: 'Brunei', dev: 24, harbor: 80 }),
   L('sarawak', 'West Kalimantan', 111.0, 0.2, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'forest', 'spices', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'West Kalimantan', dev: 22, harbor: 74 }),
   L('banjarmasin', 'East Kalimantan', 115.5, -1.5, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'forest', 'timber', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'Kalimantan', dev: 24, harbor: 72 }),
   L('makassar', 'Sulawesi (Makassar)', 120.2, -2.0, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'hills', 'spices', 'majapahit', 'malay', 'hindu', { iso: '360', label: 'Sulawesi', dev: 24, harbor: 80 }),
+  L('dili', 'Timor-Leste (Dili)', 125.85, -8.88, 'prov_borneo', 'Borneo & Sulawesi', 'area_southeast_asia', 'asia', 'hills', 'oil', null, 'malay', 'catholic', { iso: '626', label: 'Timor-Leste', dev: 16, harbor: 70, col: true }),
   L('manila', 'Luzon (Manila)', 121.2, 15.8, 'prov_philippines', 'Philippines', 'area_southeast_asia', 'asia', 'hills', 'spices', null, 'malay', 'hindu', { iso: '608', label: 'Luzon', dev: 34, harbor: 92, city: true, col: true }),
   L('mindanao', 'Mindanao', 124.8, 7.6, 'prov_philippines', 'Philippines', 'area_southeast_asia', 'asia', 'forest', 'spices', null, 'malay', 'sunni', { iso: '608', label: 'Mindanao', dev: 24, harbor: 78, col: true }),
 
@@ -592,6 +605,8 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   // West Africa
   L('mauritania', 'Mauritania', -11.5, 19.5, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'desert', 'salt', 'mali', 'mande', 'sunni', { iso: '478', label: 'Mauritania', dev: 16 }),
   L('dakar', 'Senegal (Dakar)', -15.5, 14.8, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'coast', 'fish', 'mali', 'mande', 'sunni', { iso: '686', label: 'Senegal', dev: 26, harbor: 84 }),
+  L('banjul', 'The Gambia', -15.5, 13.45, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'coast', 'fish', 'mali', 'mande', 'sunni', { iso: '270', label: 'Gambia', dev: 16, harbor: 72 }),
+  L('bissau', 'Guinea-Bissau', -15.1, 11.87, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'forest', 'timber', 'mali', 'mande', 'animist', { iso: '624', label: 'Guinea-Bissau', dev: 16, harbor: 70 }),
   L('niani', 'Western Mali (Bamako)', -8.0, 12.6, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'grasslands', 'gold', 'mali', 'mande', 'sunni', { iso: '466', label: 'Bamako', dev: 34, fort: 2, road: 2 }),
   L('djenne', 'Central Mali (Djenné)', -5.2, 13.8, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'plains', 'gold', 'mali', 'mande', 'sunni', { iso: '466', label: 'Djenné', dev: 30 }),
   L('timbuktu', 'Timbuktu', -3.0, 16.8, 'prov_mali', 'Mali & Sahel', 'area_west_africa', 'africa', 'desert', 'books', 'mali', 'mande', 'sunni', { iso: '466', label: 'Timbuktu', dev: 36, fort: 1, road: 2 }),
@@ -605,6 +620,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('lagos', 'Lagos', 4.0, 7.2, 'prov_nigeria', 'Nigeria & Benin', 'area_west_africa', 'africa', 'forest', 'oil', 'mali', 'yoruba', 'animist', { iso: '566', label: 'Lagos', dev: 40, fort: 1, harbor: 90, city: true }),
   L('benin_city', 'Niger Delta (Port Harcourt)', 6.8, 6.2, 'prov_nigeria', 'Nigeria & Benin', 'area_west_africa', 'africa', 'forest', 'oil', 'mali', 'yoruba', 'animist', { iso: '566', label: 'Niger Delta', dev: 34, harbor: 84 }),
   L('cotonou', 'Benin (Cotonou)', 2.3, 9.5, 'prov_guinea', 'Guinea Coast', 'area_west_africa', 'africa', 'forest', 'oil', 'mali', 'yoruba', 'animist', { iso: '204', label: 'Benin', dev: 22, harbor: 72 }),
+  L('lome', 'Togo (Lomé)', 0.9, 8.7, 'prov_guinea', 'Guinea Coast', 'area_west_africa', 'africa', 'forest', 'cloth', 'mali', 'yoruba', 'animist', { iso: '768', label: 'Togo', dev: 20, harbor: 72 }),
   L('accra', 'Ghana (Accra)', -1.5, 7.2, 'prov_guinea', 'Guinea Coast', 'area_west_africa', 'africa', 'forest', 'gold', 'mali', 'yoruba', 'animist', { iso: '288', label: 'Ghana', dev: 32, harbor: 82 }),
   L('abidjan', 'Côte d’Ivoire', -5.5, 7.2, 'prov_guinea', 'Guinea Coast', 'area_west_africa', 'africa', 'forest', 'timber', 'mali', 'mande', 'animist', { iso: '384', label: 'Ivory Coast', dev: 26, harbor: 78 }),
   L('monrovia', 'Liberia', -9.5, 6.8, 'prov_guinea', 'Guinea Coast', 'area_west_africa', 'africa', 'forest', 'iron', null, 'mande', 'animist', { iso: '430', label: 'Liberia', dev: 18, harbor: 74, col: true }),
@@ -617,6 +633,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('addis_ababa', 'Addis Ababa (Ethiopia)', 39.2, 8.8, 'prov_ethiopia', 'Ethiopia', 'area_east_africa', 'africa', 'mountains', 'spices', 'ethiopia', 'ethiopian', 'orthodox', { iso: '231', label: 'Addis Ababa', dev: 36, fort: 1, elev: 0.78, city: true }),
   L('harar', 'Eastern Ethiopia (Harar)', 42.5, 8.2, 'prov_ethiopia', 'Ethiopia', 'area_east_africa', 'africa', 'steppe', 'spices', 'ethiopia', 'ethiopian', 'sunni', { iso: '231', label: 'Somali Region', dev: 22 }),
   L('massawa', 'Eritrea', 38.8, 15.4, 'prov_ethiopia', 'Ethiopia', 'area_east_africa', 'africa', 'hills', 'salt', 'ethiopia', 'ethiopian', 'orthodox', { iso: '232', label: 'Eritrea', dev: 22, harbor: 76 }),
+  L('djibouti', 'Djibouti', 42.65, 11.75, 'prov_horn', 'Somalia', 'area_east_africa', 'africa', 'desert', 'spices', 'kilwa', 'swahili', 'sunni', { iso: '262', label: 'Djibouti', dev: 20, harbor: 84 }),
   L('mogadishu', 'Somalia (Mogadishu)', 45.8, 4.5, 'prov_horn', 'Somalia', 'area_east_africa', 'africa', 'desert', 'spices', 'kilwa', 'swahili', 'sunni', { iso: '706', label: 'Mogadishu', dev: 26, harbor: 82 }),
   L('berbera', 'Somaliland (Berbera)', 46.5, 9.8, 'prov_horn', 'Somalia', 'area_east_africa', 'africa', 'desert', 'livestock', 'kilwa', 'swahili', 'sunni', { iso: '706', label: 'Somaliland', dev: 20, harbor: 76 }),
   L('kismayo', 'Southern Somalia', 42.5, 1.5, 'prov_horn', 'Somalia', 'area_east_africa', 'africa', 'steppe', 'livestock', 'kilwa', 'swahili', 'sunni', { iso: '706', label: 'Jubaland', dev: 18, harbor: 72 }),
@@ -624,6 +641,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('mombasa', 'Mombasa (Coast Kenya)', 39.5, -3.5, 'prov_kenya', 'East African Rift', 'area_east_africa', 'africa', 'coast', 'spices', 'kilwa', 'swahili', 'sunni', { iso: '404', label: 'Mombasa', dev: 28, harbor: 86 }),
   L('kampala', 'Uganda (Kampala)', 32.2, 1.0, 'prov_kenya', 'East African Rift', 'area_east_africa', 'africa', 'forest', 'wheat', null, 'swahili', 'animist', { iso: '800', label: 'Uganda', dev: 26, col: true }),
   L('kigali', 'Rwanda', 29.9, -2.0, 'prov_kenya', 'East African Rift', 'area_east_africa', 'africa', 'mountains', 'wheat', null, 'swahili', 'animist', { iso: '646', label: 'Rwanda', dev: 24, elev: 0.72, col: true }),
+  L('bujumbura', 'Burundi', 29.95, -3.3, 'prov_kenya', 'East African Rift', 'area_east_africa', 'africa', 'hills', 'wheat', null, 'swahili', 'animist', { iso: '108', label: 'Burundi', dev: 18, col: true }),
   L('kilwa', 'Tanzania Coast (Dar es Salaam)', 38.8, -8.5, 'prov_swahili', 'Swahili Coast', 'area_east_africa', 'africa', 'coast', 'gold', 'kilwa', 'swahili', 'sunni', { iso: '834', label: 'Dar es Salaam', dev: 34, fort: 2, harbor: 90 }),
   L('dodoma', 'Interior Tanzania', 34.5, -5.8, 'prov_swahili', 'Swahili Coast', 'area_east_africa', 'africa', 'grasslands', 'livestock', null, 'swahili', 'animist', { iso: '834', label: 'Dodoma', dev: 20, col: true }),
   L('lilongwe', 'Malawi', 33.8, -13.0, 'prov_swahili', 'Swahili Coast', 'area_east_africa', 'africa', 'hills', 'fish', null, 'swahili', 'animist', { iso: '454', label: 'Malawi', dev: 18, col: true }),
@@ -637,6 +655,7 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('douala', 'Cameroon', 12.2, 5.5, 'prov_chad', 'Chad & Cameroon', 'area_central_africa', 'africa', 'forest', 'timber', null, 'kongolese', 'animist', { iso: '120', label: 'Cameroon', dev: 24, harbor: 76, col: true }),
   L('bangui', 'Central African Republic', 20.5, 6.2, 'prov_chad', 'Chad & Cameroon', 'area_central_africa', 'africa', 'forest', 'timber', null, 'kongolese', 'animist', { iso: '140', label: 'Central Africa', dev: 14, col: true }),
   L('libreville', 'Gabon', 11.5, -1.0, 'prov_kongo', 'Kongo', 'area_central_africa', 'africa', 'forest', 'oil', 'kongo', 'kongolese', 'animist', { iso: '266', label: 'Gabon', dev: 20, harbor: 74 }),
+  L('malabo', 'Equatorial Guinea', 10.3, 1.6, 'prov_kongo', 'Kongo', 'area_central_africa', 'africa', 'forest', 'oil', 'kongo', 'kongolese', 'animist', { iso: '226', label: 'Equatorial Guinea', dev: 18, harbor: 70 }),
   L('brazzaville', 'Republic of Congo', 15.0, -1.5, 'prov_kongo', 'Kongo', 'area_central_africa', 'africa', 'forest', 'oil', 'kongo', 'kongolese', 'animist', { iso: '178', label: 'Congo-Brazzaville', dev: 22 }),
   L('mbanza_kongo', 'Northern Angola', 15.0, -7.2, 'prov_kongo', 'Kongo', 'area_central_africa', 'africa', 'forest', 'iron', 'kongo', 'kongolese', 'animist', { iso: '024', label: 'Mbanza Kongo', dev: 30, fort: 2, road: 1 }),
   L('luanda', 'Luanda (Angola)', 14.5, -10.5, 'prov_kongo', 'Kongo', 'area_central_africa', 'africa', 'hills', 'oil', 'kongo', 'kongolese', 'animist', { iso: '024', label: 'Luanda', dev: 28, harbor: 84 }),
@@ -655,6 +674,8 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('windhoek', 'Namibia', 16.8, -22.5, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'desert', 'uranium', null, 'zulu', 'animist', { iso: '516', label: 'Namibia', dev: 16, harbor: 64, col: true }),
   L('johannesburg', 'Gauteng (Johannesburg)', 28.0, -26.2, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'hills', 'gold', null, 'zulu', 'animist', { iso: '710', label: 'Gauteng', dev: 38, city: true, col: true }),
   L('durban', 'KwaZulu-Natal (Durban)', 30.2, -29.6, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'hills', 'coal', null, 'zulu', 'animist', { iso: '710', label: 'KwaZulu-Natal', dev: 28, harbor: 82, col: true }),
+  L('maseru', 'Lesotho', 28.2, -29.65, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'mountains', 'wool', null, 'zulu', 'animist', { iso: '426', label: 'Lesotho', dev: 16, elev: 0.72, col: true }),
+  L('mbabane', 'Eswatini', 31.5, -26.5, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'hills', 'timber', null, 'zulu', 'animist', { iso: '748', label: 'Eswatini', dev: 16, col: true }),
   L('cape_town', 'Western Cape (Cape Town)', 19.8, -33.2, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'coast', 'wine', null, 'zulu', 'animist', { iso: '710', label: 'Western Cape', dev: 36, harbor: 94, city: true, col: true }),
   L('karoo', 'Northern Cape', 24.0, -30.5, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'steppe', 'wool', null, 'zulu', 'animist', { iso: '710', label: 'Northern Cape', dev: 18, col: true }),
   L('port_elizabeth', 'Eastern Cape', 26.5, -32.8, 'prov_south_africa', 'Southern Africa', 'area_southern_africa', 'africa', 'hills', 'livestock', null, 'zulu', 'animist', { iso: '710', label: 'Eastern Cape', dev: 22, harbor: 76, col: true }),
@@ -663,20 +684,23 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('toliara', 'South Madagascar', 45.2, -23.5, 'prov_madagascar', 'Madagascar', 'area_southern_africa', 'africa', 'steppe', 'livestock', null, 'swahili', 'animist', { iso: '450', label: 'South Madagascar', dev: 16, harbor: 68, col: true }),
 
   // ==================== NORTH AMERICA (Canada, Greenland, Mexico, Central America, Caribbean) ====================
-  // Canada (14) + Greenland (2)
-  L('quebec', 'Quebec', -71.5, 48.0, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'fur', null, 'iroquois', 'animist', { iso: '124', label: 'Quebec', dev: 32, harbor: 82, col: true }),
+  // Canada (ALL 10 Provinces + 3 Territories clipped strictly to ISO 124!) + Greenland (3)
+  L('quebec', 'Quebec', -71.5, 50.5, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'fur', null, 'iroquois', 'animist', { iso: '124', label: 'Quebec', dev: 32, harbor: 82, col: true }),
   L('montreal', 'Southern Quebec (Montreal)', -74.0, 46.2, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'fur', 'iroquois', 'iroquois', 'animist', { iso: '124', label: 'Montreal', dev: 36, city: true }),
-  L('toronto', 'Southern Ontario (Toronto)', -80.0, 44.8, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'woods', 'iron', 'iroquois', 'iroquois', 'animist', { iso: '124', label: 'Ontario', dev: 40, city: true }),
+  L('toronto', 'Ontario (Toronto)', -80.0, 44.8, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'woods', 'iron', 'iroquois', 'iroquois', 'animist', { iso: '124', label: 'Ontario', dev: 40, city: true }),
   L('james_bay', 'Northern Ontario', -86.0, 50.0, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'gold', null, 'iroquois', 'animist', { iso: '124', label: 'Northern Ontario', dev: 16, col: true }),
-  L('halifax', 'Maritimes (Nova Scotia)', -64.5, 45.8, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Nova Scotia', dev: 26, harbor: 84, col: true }),
-  L('newfoundland', 'Newfoundland', -56.0, 48.8, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'tundra', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Newfoundland', dev: 20, harbor: 78, col: true }),
-  L('labrador', 'Labrador & Ungava', -65.0, 54.5, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'tundra', 'iron', null, 'iroquois', 'animist', { iso: '124', label: 'Labrador', dev: 14, harbor: 58, col: true }),
-  L('winnipeg', 'Manitoba', -97.0, 52.0, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'wheat', null, 'iroquois', 'animist', { iso: '124', label: 'Manitoba', dev: 24, col: true }),
-  L('saskatoon', 'Saskatchewan', -105.5, 52.5, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'uranium', null, 'iroquois', 'animist', { iso: '124', label: 'Saskatchewan', dev: 22, col: true }),
-  L('calgary', 'Alberta', -114.0, 53.0, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'oil', null, 'iroquois', 'animist', { iso: '124', label: 'Alberta', dev: 30, col: true }),
-  L('vancouver', 'British Columbia', -123.5, 51.5, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'mountains', 'timber', null, 'iroquois', 'animist', { iso: '124', label: 'British Columbia', dev: 34, elev: 0.72, harbor: 92, city: true, col: true }),
-  L('yukon', 'Yukon & Northwest', -126.0, 63.0, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'gold', null, 'iroquois', 'animist', { iso: '124', label: 'Yukon', dev: 12, col: true }),
-  L('nunavut', 'Nunavut Mainland', -98.0, 62.5, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'fur', null, 'iroquois', 'animist', { iso: '124', label: 'Nunavut', dev: 8, col: true }),
+  L('ca_new_brunswick', 'New Brunswick', -66.5, 46.6, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'timber', null, 'iroquois', 'animist', { iso: '124', label: 'New Brunswick', dev: 20, harbor: 76, col: true }),
+  L('halifax', 'Nova Scotia', -63.5, 45.0, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'forest', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Nova Scotia', dev: 26, harbor: 86, col: true }),
+  L('ca_pei', 'Prince Edward Island', -63.33, 46.4, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'farmlands', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Prince Edward Island', dev: 18, harbor: 74, col: true }),
+  L('newfoundland', 'Newfoundland & Labrador', -56.0, 48.8, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'tundra', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Newfoundland & Labrador', dev: 20, harbor: 78, col: true }),
+  L('labrador', 'Labrador', -62.5, 54.0, 'prov_canada_e', 'Eastern Canada', 'area_canada_arctic', 'north_america', 'tundra', 'iron', null, 'iroquois', 'animist', { iso: '124', label: 'Labrador', dev: 14, harbor: 58, col: true }),
+  L('winnipeg', 'Manitoba', -97.0, 53.0, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'wheat', null, 'iroquois', 'animist', { iso: '124', label: 'Manitoba', dev: 24, col: true }),
+  L('saskatoon', 'Saskatchewan', -105.5, 53.0, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'uranium', null, 'iroquois', 'animist', { iso: '124', label: 'Saskatchewan', dev: 22, col: true }),
+  L('calgary', 'Alberta', -114.5, 53.5, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'plains', 'oil', null, 'iroquois', 'animist', { iso: '124', label: 'Alberta', dev: 32, col: true }),
+  L('vancouver', 'British Columbia', -124.0, 53.5, 'prov_canada_w', 'Western Canada', 'area_canada_arctic', 'north_america', 'mountains', 'timber', null, 'iroquois', 'animist', { iso: '124', label: 'British Columbia', dev: 36, elev: 0.72, harbor: 92, city: true, col: true }),
+  L('yukon', 'Yukon', -135.0, 63.5, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'gold', null, 'iroquois', 'animist', { iso: '124', label: 'Yukon', dev: 12, col: true }),
+  L('ca_nwt', 'Northwest Territories', -118.0, 64.5, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'gold', null, 'iroquois', 'animist', { iso: '124', label: 'Northwest Territories', dev: 10, col: true }),
+  L('nunavut', 'Nunavut', -96.0, 64.5, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'fur', null, 'iroquois', 'animist', { iso: '124', label: 'Nunavut', dev: 8, col: true }),
   L('baffin', 'Baffin Island', -72.0, 67.5, 'prov_arctic_na', 'Arctic North America', 'area_canada_arctic', 'north_america', 'tundra', 'fish', null, 'iroquois', 'animist', { iso: '124', label: 'Baffin Island', dev: 6, harbor: 50, col: true }),
   L('greenland_s', 'Greenland (Nuuk)', -46.0, 64.5, 'prov_greenland', 'Greenland', 'area_canada_arctic', 'north_america', 'tundra', 'fish', 'norway', 'norwegian', 'catholic', { iso: '304', label: 'Greenland', dev: 12, harbor: 60 }),
   L('greenland_nw', 'West Greenland (Thule)', -56.0, 75.0, 'prov_greenland', 'Greenland', 'area_canada_arctic', 'north_america', 'tundra', 'fur', null, 'norwegian', 'animist', { iso: '304', label: 'Thule', dev: 6, harbor: 50, col: true }),
@@ -693,17 +717,21 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('chiapas', 'Chiapas', -92.5, 16.7, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'spices', 'maya', 'maya', 'mesoamerican', { iso: '484', label: 'Chiapas', dev: 22 }),
   L('merida', 'Yucatán', -89.0, 20.0, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'spices', 'maya', 'maya', 'mesoamerican', { iso: '484', label: 'Yucatán', dev: 30, fort: 1, harbor: 76 }),
   L('guatemala', 'Guatemala', -90.4, 15.2, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'mountains', 'gold', 'maya', 'maya', 'mesoamerican', { iso: '320', label: 'Guatemala', dev: 26, elev: 0.68 }),
+  L('belize_city', 'Belize', -88.7, 17.3, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'timber', 'maya', 'maya', 'mesoamerican', { iso: '084', label: 'Belize', dev: 16, harbor: 72 }),
+  L('san_salvador', 'El Salvador', -88.85, 13.8, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'spices', 'maya', 'maya', 'mesoamerican', { iso: '222', label: 'El Salvador', dev: 22, harbor: 70 }),
   L('tegucigalpa', 'Honduras', -86.5, 14.6, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'timber', 'maya', 'maya', 'mesoamerican', { iso: '340', label: 'Honduras', dev: 22, harbor: 70 }),
   L('nicaragua', 'Nicaragua', -85.2, 12.8, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'timber', 'maya', 'maya', 'mesoamerican', { iso: '558', label: 'Nicaragua', dev: 20, harbor: 72 }),
   L('costa_rica', 'Costa Rica', -84.0, 10.0, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'spices', null, 'maya', 'mesoamerican', { iso: '188', label: 'Costa Rica', dev: 24, harbor: 76, col: true }),
   L('panama', 'Panama', -80.2, 8.8, 'prov_maya', 'Maya & Central America', 'area_mesoamerica_caribbean', 'north_america', 'forest', 'spices', null, 'maya', 'mesoamerican', { iso: '591', label: 'Panama', dev: 28, harbor: 94, col: true }),
-  // Caribbean True Islands (Cuba ISO 192, Haiti ISO 332, Dominican Rep ISO 214, Jamaica ISO 388, Puerto Rico ISO 630)
+  // Caribbean True Islands
   L('havana', 'Western Cuba (Havana)', -81.8, 22.4, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'coast', 'spices', null, 'maya', 'animist', { iso: '192', label: 'Havana', dev: 32, fort: 1, harbor: 90, city: true, col: true }),
   L('santiago_cuba', 'Eastern Cuba', -76.5, 20.4, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'iron', null, 'maya', 'animist', { iso: '192', label: 'Santiago de Cuba', dev: 24, harbor: 80, col: true }),
+  L('nassau', 'The Bahamas', -78.0, 24.6, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'coast', 'fish', null, 'maya', 'animist', { iso: '044', label: 'Bahamas', dev: 20, harbor: 82, col: true }),
   L('port_au_prince', 'Haiti', -72.4, 18.9, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'spices', null, 'maya', 'animist', { iso: '332', label: 'Haiti', dev: 20, harbor: 76, col: true }),
   L('hispaniola', 'Dominican Republic', -70.4, 18.9, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'gold', null, 'maya', 'animist', { iso: '214', label: 'Santo Domingo', dev: 26, harbor: 84, col: true }),
   L('jamaica', 'Jamaica', -77.3, 18.1, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'hills', 'spices', null, 'maya', 'animist', { iso: '388', label: 'Jamaica', dev: 22, harbor: 80, col: true }),
   L('puerto_rico', 'Puerto Rico', -66.5, 18.2, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'coast', 'spices', null, 'maya', 'animist', { iso: '630', label: 'Puerto Rico', dev: 24, harbor: 82, col: true }),
+  L('port_of_spain', 'Trinidad & Tobago', -61.3, 10.45, 'prov_caribbean', 'Caribbean', 'area_mesoamerica_caribbean', 'north_america', 'coast', 'oil', null, 'maya', 'animist', { iso: '780', label: 'Trinidad & Tobago', dev: 22, harbor: 82, col: true }),
 
   // ==================== SOUTH AMERICA ====================
   // Gran Colombia, Guiana Shield & Andes
@@ -790,6 +818,8 @@ const GLOBAL_NON_US_SEEDS: LocationSeed[] = [
   L('wellington', 'Wellington', 175.6, -40.3, 'prov_nz', 'Aotearoa (New Zealand)', 'area_pacific_islands', 'oceania', 'hills', 'wool', null, 'polynesian', 'animist', { iso: '554', label: 'Wellington', dev: 28, harbor: 86, col: true }),
   L('christchurch', 'Canterbury (South Island)', 171.2, -43.2, 'prov_nz', 'Aotearoa (New Zealand)', 'area_pacific_islands', 'oceania', 'mountains', 'wool', null, 'polynesian', 'animist', { iso: '554', label: 'South Island', dev: 26, elev: 0.76, harbor: 80, col: true }),
   L('dunedin', 'Otago', 168.5, -45.5, 'prov_nz', 'Aotearoa (New Zealand)', 'area_pacific_islands', 'oceania', 'mountains', 'fish', null, 'polynesian', 'animist', { iso: '554', label: 'Otago', dev: 18, elev: 0.72, harbor: 72, col: true }),
+  L('honiara', 'Solomon Islands', 160.15, -9.6, 'prov_nz', 'Pacific Islands', 'area_pacific_islands', 'oceania', 'forest', 'fish', null, 'polynesian', 'animist', { iso: '090', label: 'Solomon Islands', dev: 14, harbor: 74, col: true }),
+  L('suva', 'Fiji (Suva)', 178.0, -17.8, 'prov_nz', 'Pacific Islands', 'area_pacific_islands', 'oceania', 'coast', 'spices', null, 'polynesian', 'animist', { iso: '242', label: 'Fiji', dev: 18, harbor: 80, col: true }),
 ];
 
 // Combined master land seeds list: ALL 50 exact US States + ~495 global per-country 50m tiles!

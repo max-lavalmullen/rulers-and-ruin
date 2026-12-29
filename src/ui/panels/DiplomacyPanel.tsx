@@ -14,6 +14,7 @@ import {
   Swords,
 } from 'lucide-react';
 import type { CasusBelliType } from '../../shared/types';
+import { getGovernmentDef } from '../../shared/constants';
 import { useGameStore } from '../../store/gameStore';
 import { FlagShield } from '../CuteIcons';
 import { PortraitAvatar } from '../PortraitAvatar';
@@ -72,6 +73,12 @@ export const DiplomacyPanel: React.FC = () => {
   const isAllied = target ? player.allies.includes(target.id) : false;
   const isRival = target ? player.rivals.includes(target.id) : false;
   const isMarried = target ? player.royalMarriages.includes(target.id) : false;
+  const isMonarchyGov = (g?: string) =>
+    !g || g === 'feudal_monarchy' || g === 'absolute_monarchy' || g === 'constitutional_monarchy';
+  const useStrategicPartnership =
+    snapshot.date.year >= 1900 ||
+    !isMonarchyGov(player.governmentType) ||
+    !isMonarchyGov(target?.governmentType);
   const targetRelation = target ? Math.round(player.relations[target.id] ?? 0) : 0;
   const targetCbs = target
     ? player.casusBellis.filter((cb) => cb.targetCountryId === target.id)
@@ -115,13 +122,17 @@ export const DiplomacyPanel: React.FC = () => {
             <div className="parchment-card space-y-2.5 border-2 border-[#4a3525] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <FlagShield flag={target.flag} size={32} />
+                  <FlagShield flag={target.flag} flagSpec={target.flagSpec} iso2={target.iso2} size={32} />
                   <PortraitAvatar
                     seed={target.ruler.portraitSeed}
-                    size={38}
+                    size={42}
                     rank={target.rank}
                     cultureId={target.primaryCultureId}
                     religionId={target.religionId}
+                    portraitKey={target.ruler.portraitKey}
+                    rulerName={target.ruler.name}
+                    governmentType={target.governmentType}
+                    year={snapshot.date.year}
                     mood={targetRelation >= 30 ? 'happy' : targetRelation <= -30 ? 'stern' : 'neutral'}
                   />
                   <div className="min-w-0">
@@ -132,7 +143,10 @@ export const DiplomacyPanel: React.FC = () => {
                       {target.name}
                     </button>
                     <div className="text-[10px] font-bold text-[#755841]">
-                      {titleCase(target.rank)} · {formatPop(target.totalPopulation)} pops
+                      {target.governmentType
+                        ? getGovernmentDef(target.governmentType).name
+                        : titleCase(target.rank)}{' '}
+                      · {formatPop(target.totalPopulation)} pops
                     </div>
                   </div>
                 </div>
@@ -162,8 +176,14 @@ export const DiplomacyPanel: React.FC = () => {
                   </span>
                 )}
                 {isMarried && (
-                  <span className="rounded-md bg-[#fce4ec] px-1.5 py-0.5 text-[#a8325a]">
-                    Royal Marriage
+                  <span
+                    className={`rounded-md px-1.5 py-0.5 ${
+                      useStrategicPartnership
+                        ? 'bg-[#e1f1fa] text-[#1f4d6b]'
+                        : 'bg-[#fce4ec] text-[#a8325a]'
+                    }`}
+                  >
+                    {useStrategicPartnership ? 'Strategic Partnership' : 'Royal Marriage'}
                   </span>
                 )}
                 {isRival && (
@@ -225,8 +245,17 @@ export const DiplomacyPanel: React.FC = () => {
                   }
                   className="storybook-btn py-1.5 text-[11px]"
                 >
-                  <Heart className="h-3 w-3 text-[#d95d7a]" />
-                  Royal Marriage
+                  {useStrategicPartnership ? (
+                    <>
+                      <Handshake className="h-3 w-3 text-[#2c668a]" />
+                      Strategic Partnership
+                    </>
+                  ) : (
+                    <>
+                      <Heart className="h-3 w-3 text-[#d95d7a]" />
+                      Royal Marriage
+                    </>
+                  )}
                 </button>
                 <button
                   onClick={() =>
@@ -362,7 +391,7 @@ export const DiplomacyPanel: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <FlagShield flag={c.flag} size={22} />
+                    <FlagShield flag={c.flag} flagSpec={c.flagSpec} iso2={c.iso2} size={22} />
                     <div className="min-w-0">
                       <div className="truncate font-bold text-[#4a3525]">{c.name}</div>
                       <div className="text-[10px] text-[#755841]">
@@ -414,13 +443,13 @@ export const DiplomacyPanel: React.FC = () => {
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-bold">
                     <span className="flex items-center gap-1.5">
-                      {atk && <FlagShield flag={atk.flag} size={20} />}
+                      {atk && <FlagShield flag={atk.flag} flagSpec={atk.flagSpec} iso2={atk.iso2} size={20} />}
                       {atk?.name ?? war.attackerLeaderId} ({war.attackers.length})
                     </span>
                     <span className="font-display text-xs text-[#cc4b41]">VS</span>
                     <span className="flex items-center gap-1.5">
                       {def?.name ?? war.defenderLeaderId} ({war.defenders.length})
-                      {def && <FlagShield flag={def.flag} size={20} />}
+                      {def && <FlagShield flag={def.flag} flagSpec={def.flagSpec} iso2={def.iso2} size={20} />}
                     </span>
                   </div>
                   <div>
@@ -483,7 +512,7 @@ export const DiplomacyPanel: React.FC = () => {
 
                 {leader && (
                   <div className="flex items-center gap-2 rounded-xl bg-[#fdf3dc] px-2.5 py-1.5 text-[11px] font-bold">
-                    <FlagShield flag={leader.flag} size={20} />
+                    <FlagShield flag={leader.flag} flagSpec={leader.flagSpec} iso2={leader.iso2} size={20} />
                     <span>
                       {io.type === 'hre' ? 'Emperor' : 'Leader'}: {leader.name}
                     </span>

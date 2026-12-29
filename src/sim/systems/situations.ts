@@ -6,12 +6,14 @@
 // - Event Trigger Engine & Full Choice Effect Resolver
 // ============================================================================
 
+import { getGovernmentDef } from '../../shared/constants';
 import type {
   ActiveEvent,
   EstateId,
   EventChoiceEffect,
   EventDef,
   GameState,
+  GovernmentType,
   Location,
   SituationId,
   SituationState,
@@ -455,7 +457,283 @@ export function performSituationAction(
 }
 
 // ----------------------------------------------------------------------------
-// 4. Event Trigger Engine & Choice Resolver
+// 4. Era-Bridging Constitutional Evolution Events (1337 -> Modern Democracy -> AI)
+// ----------------------------------------------------------------------------
+
+export const CONSTITUTIONAL_EVOLUTION_EVENTS: EventDef[] = [
+  {
+    id: 'evo_magna_carta',
+    title: 'The Great Charter of Liberties',
+    description:
+      'Barons, guild masters, and jurists gather at court, petitioning the Crown to seal a Great Charter limiting arbitrary levies and summoning a standing Parliament.',
+    category: 'historical',
+    minYear: 1360,
+    maxYear: 1580,
+    weight: 18,
+    oncePerGame: true,
+    icon: 'scroll',
+    choices: [
+      {
+        id: 'seal_charter',
+        label: 'Seal the Charter of Liberties',
+        tooltip: 'Strengthens parliamentary traditions, pleases estates, and stabilizes the realm.',
+        effects: {
+          stability: 10,
+          crownPower: -5,
+          estateSatisfaction: { nobles: 12, burghers: 14, commoners: 8 },
+          societalShift: { serfdom_free_subjects: 12, centralization_decentralization: 8 },
+          summary: '+10 Stability, +Estate Loyalty, shifts toward Constitutional traditions.',
+        },
+      },
+      {
+        id: 'assert_crown',
+        label: 'Assert Royal Prerogative',
+        tooltip: 'Centralizes authority around the throne, paving the way for Absolute Monarchy.',
+        effects: {
+          crownPower: 10,
+          legitimacy: 8,
+          estateSatisfaction: { nobles: -10, burghers: -8 },
+          societalShift: { centralization_decentralization: -15 },
+          summary: '+10 Crown Power, +8 Legitimacy, -Noble & Burgher satisfaction.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evo_enlightenment_constitution',
+    title: 'The Enlightenment Constitution',
+    description:
+      'Philosophers and constitutional delegates present a written framework for separation of powers, ministerial accountability, and citizen rights.',
+    category: 'historical',
+    minYear: 1700,
+    maxYear: 1860,
+    weight: 22,
+    oncePerGame: true,
+    icon: 'book',
+    choices: [
+      {
+        id: 'adopt_constitutional_monarchy',
+        label: 'Adopt a Constitutional Monarchy',
+        tooltip: 'Transitions government to Constitutional Monarchy with parliamentary elections.',
+        effects: {
+          stability: 8,
+          prestige: 10,
+          estateSatisfaction: { burghers: 15, commoners: 12, nobles: 5 },
+          societalShift: { traditionalist_innovative: 15, serfdom_free_subjects: 15 },
+          summary: 'Transitions regime to Constitutional Monarchy with regular elections!',
+        },
+      },
+      {
+        id: 'proclaim_republic',
+        label: 'Proclaim a Presidential Republic',
+        tooltip: 'Abolishes hereditary rule and establishes a modern Presidential Democracy!',
+        effects: {
+          stability: -8,
+          prestige: 15,
+          estateSatisfaction: { burghers: 18, commoners: 18, nobles: -18 },
+          societalShift: { aristocracy_plutocracy: 20, serfdom_free_subjects: 20 },
+          summary: 'Transitions regime to Presidential Republic with 4-year elections!',
+        },
+      },
+      {
+        id: 'defend_throne',
+        label: 'Defend the Ancient Crown',
+        tooltip: 'Preserves royal authority and consolidates Absolute Monarchy.',
+        effects: {
+          legitimacy: 12,
+          crownPower: 8,
+          estateSatisfaction: { nobles: 10, clergy: 10, commoners: -10 },
+          summary: '+12 Legitimacy, +8 Crown Power, preserves monarchical rule.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evo_industrial_suffrage',
+    title: 'The Great Suffrage & Reform Act',
+    description:
+      'Industrial towns, unions, and civic newspapers rally for universal suffrage, modern ministries, and parliamentary representation.',
+    category: 'historical',
+    minYear: 1848,
+    maxYear: 1945,
+    weight: 20,
+    oncePerGame: true,
+    icon: 'users',
+    choices: [
+      {
+        id: 'enact_universal_suffrage',
+        label: 'Enact Universal Suffrage',
+        tooltip: 'Modernizes representation, lifts approval rating, and reforms absolutist rule.',
+        effects: {
+          stability: 12,
+          prestige: 10,
+          estateSatisfaction: { commoners: 18, burghers: 14 },
+          societalShift: { serfdom_free_subjects: 18, individualism_communalism: 10 },
+          summary: 'Universal Suffrage enacted (+12 Stability, modernizes government)!',
+        },
+      },
+      {
+        id: 'limited_franchise',
+        label: 'Pass a Moderate Property Franchise',
+        tooltip: 'Balances industrialists and parliament with steady stability.',
+        effects: {
+          stability: 8,
+          treasury: 120,
+          estateSatisfaction: { burghers: 10, nobles: 6 },
+          summary: '+8 Stability, +120 Ducats, keeps steady coalition.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evo_democratic_transition',
+    title: 'Winds of Democratic Transition',
+    description:
+      'Civic coalitions across major cities call for free multiparty elections, independent courts, and a modern constitutional government.',
+    category: 'historical',
+    minYear: 1945,
+    maxYear: 2060,
+    weight: 18,
+    oncePerGame: true,
+    icon: 'flag',
+    choices: [
+      {
+        id: 'transition_presidential',
+        label: 'Establish Presidential Democracy',
+        tooltip: 'Transitions to a Presidential Republic with 4-year national elections.',
+        effects: {
+          stability: 10,
+          prestige: 15,
+          estateSatisfaction: { burghers: 15, commoners: 18 },
+          summary: 'Transitions to Presidential Democracy with regular elections!',
+        },
+      },
+      {
+        id: 'transition_parliamentary',
+        label: 'Establish Parliamentary Democracy',
+        tooltip: 'Transitions to a Parliamentary Republic governed by an elected Prime Minister.',
+        effects: {
+          stability: 12,
+          prestige: 12,
+          estateSatisfaction: { burghers: 16, clergy: 12, commoners: 15 },
+          summary: 'Transitions to Parliamentary Democracy!',
+        },
+      },
+      {
+        id: 'preserve_state_control',
+        label: 'Preserve Centralized State Control',
+        tooltip: 'Maintains firm executive authority at the cost of civic satisfaction.',
+        effects: {
+          crownPower: 12,
+          stability: -6,
+          estateSatisfaction: { commoners: -12, burghers: -10 },
+          summary: '+12 Executive Control, -6 Stability, maintains current regime.',
+        },
+      },
+    ],
+  },
+  {
+    id: 'evo_ai_technocratic_charter',
+    title: 'The Algorithmic Governance Charter',
+    description:
+      'Frontier AI researchers and national compute directors propose integrating verifiable AI policy modeling directly into cabinet decisions.',
+    category: 'historical',
+    minYear: 2028,
+    maxYear: 2500,
+    weight: 18,
+    oncePerGame: true,
+    icon: 'cpu',
+    choices: [
+      {
+        id: 'adopt_technocracy',
+        label: 'Adopt Algorithmic Technocracy',
+        tooltip: 'Transitions government to an AI-assisted Technocracy (+30 Compute, +12% Research).',
+        effects: {
+          prestige: 12,
+          modifier: {
+            id: 'mod_algo_charter',
+            name: 'Algorithmic Policy Engine',
+            source: 'Technocratic Charter',
+            effects: { researchSpeed: 0.12, spaceCompute: 30 },
+          },
+          summary: 'Transitions to Technocracy (+30 Compute, +12% Research Speed)!',
+        },
+      },
+      {
+        id: 'human_oversight',
+        label: 'Preserve Human Democratic Oversight',
+        tooltip: 'Keeps elected leaders in charge while boosting public approval and AGI alignment.',
+        effects: {
+          stability: 12,
+          prestige: 8,
+          estateSatisfaction: { commoners: 12, clergy: 14 },
+          summary: '+12 Stability, +15 AGI Alignment, preserves democratic oversight!',
+        },
+      },
+    ],
+  },
+];
+
+function applyGovernmentEvolutionChoice(
+  state: GameState,
+  countryId: string,
+  eventId: string,
+  choiceId: string,
+): void {
+  const country = state.countries[countryId];
+  if (!country) return;
+
+  const setGov = (target: GovernmentType) => {
+    const def = getGovernmentDef(target);
+    country.governmentType = target;
+    country.ruler.title = def.rulerTitle;
+    if (def.isDemocratic) {
+      country.nextElectionYear = state.date.year + Math.max(4, def.electionCycleYears || 4);
+      country.approvalRating = clamp((country.approvalRating ?? 55) + 10, 0, 100);
+      country.parliamentSeats = country.parliamentSeats ?? { ruling: 54, opposition: 46 };
+      if (!country.rulingPartyName) country.rulingPartyName = 'Constitutional Reform Coalition';
+    } else if (target === 'technocracy') {
+      country.approvalRating = clamp((country.approvalRating ?? 60) + 6, 0, 100);
+      country.rulingPartyName = 'National Compute Directorate';
+    }
+    pushNotification(state, {
+      title: `Constitutional Evolution: ${def.name}`,
+      body: `${country.name} has evolved into a ${def.name}!`,
+      severity: 'good',
+      countryId,
+    });
+  };
+
+  if (eventId === 'evo_enlightenment_constitution') {
+    if (choiceId === 'adopt_constitutional_monarchy') setGov('constitutional_monarchy');
+    else if (choiceId === 'proclaim_republic') setGov('presidential_republic');
+  } else if (eventId === 'evo_industrial_suffrage') {
+    if (choiceId === 'enact_universal_suffrage') {
+      const cur = country.governmentType ?? 'feudal_monarchy';
+      if (cur === 'feudal_monarchy' || cur === 'absolute_monarchy') {
+        setGov('constitutional_monarchy');
+      } else {
+        country.approvalRating = clamp((country.approvalRating ?? 55) + 15, 0, 100);
+      }
+    }
+  } else if (eventId === 'evo_democratic_transition') {
+    if (choiceId === 'transition_presidential') setGov('presidential_republic');
+    else if (choiceId === 'transition_parliamentary') setGov('parliamentary_republic');
+  } else if (eventId === 'evo_ai_technocratic_charter') {
+    if (choiceId === 'adopt_technocracy') {
+      setGov('technocracy');
+      country.spaceCompute = (country.spaceCompute ?? 0) + 30;
+    } else if (choiceId === 'human_oversight') {
+      country.approvalRating = clamp((country.approvalRating ?? 55) + 12, 0, 100);
+      if (state.singularity) {
+        state.singularity.alignmentScore = clamp(state.singularity.alignmentScore + 15, -100, 100);
+      }
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------
+// 5. Event Trigger Engine & Choice Resolver
 // ----------------------------------------------------------------------------
 
 function applyEventEffect(
@@ -561,6 +839,7 @@ export function resolveEvent(
   }
 
   applyEventEffect(state, countryId, choice.effects);
+  applyGovernmentEvolutionChoice(state, countryId, active.eventId, choice.id);
   state.activeEvents.splice(idx, 1);
 
   return {
@@ -573,7 +852,7 @@ export function resolveEvent(
 function tryTriggerPlayerEvent(state: GameState): SoundHint | undefined {
   const playerId = state.playerCountryId;
   const player = state.countries[playerId];
-  if (!player || state.events.length === 0) return undefined;
+  if (!player) return undefined;
 
   const pendingForPlayer = state.activeEvents.filter((e) => e.countryId === playerId).length;
   if (pendingForPlayer >= 2) return undefined;
@@ -581,12 +860,39 @@ function tryTriggerPlayerEvent(state: GameState): SoundHint | undefined {
   // ~13% chance per month (~1.5 charming events per year)
   if (nextRandom(state) > 0.13) return undefined;
 
-  const eligible: EventDef[] = state.events.filter((ev) => {
+  const playerGov = player.governmentType ?? 'feudal_monarchy';
+  const playerGovDef = getGovernmentDef(playerGov);
+  const allEvents: EventDef[] = [...state.events, ...CONSTITUTIONAL_EVOLUTION_EVENTS];
+
+  const MEDIEVAL_EVENT_RE =
+    /\b(feudal|knight|guild|monastery|baron|serf|crusade|joust|alchemist|inquisit|heretic|tournament|royal marriage|vassalage|plague doctor|flagellant)\b/i;
+
+  const eligible: EventDef[] = allEvents.filter((ev) => {
     if (ev.oncePerGame && state.firedEventIds.includes(ev.id)) return false;
     if (ev.minYear !== undefined && state.date.year < ev.minYear) return false;
     if (ev.maxYear !== undefined && state.date.year > ev.maxYear) return false;
     if (ev.countryIds && ev.countryIds.length > 0 && !ev.countryIds.includes(playerId)) return false;
     if (ev.situationId && !state.situations[ev.situationId]?.active) return false;
+    // Prevent medieval flavor events without maxYear from firing in modern 1900+ eras
+    if (
+      state.date.year >= 1900 &&
+      (ev.minYear === undefined || ev.minYear < 1850) &&
+      ev.maxYear === undefined &&
+      MEDIEVAL_EVENT_RE.test(`${ev.title} ${ev.description}`)
+    ) {
+      return false;
+    }
+    // Contextual regime guards for Constitutional Evolution events
+    if (ev.id === 'evo_magna_carta' && playerGov !== 'feudal_monarchy') return false;
+    if (
+      ev.id === 'evo_enlightenment_constitution' &&
+      playerGov !== 'feudal_monarchy' &&
+      playerGov !== 'absolute_monarchy'
+    ) {
+      return false;
+    }
+    if (ev.id === 'evo_democratic_transition' && playerGovDef.isDemocratic) return false;
+    if (ev.id === 'evo_ai_technocratic_charter' && playerGov === 'technocracy') return false;
     return true;
   });
 

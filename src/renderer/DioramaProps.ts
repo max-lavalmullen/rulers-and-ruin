@@ -99,9 +99,12 @@ export class DioramaProps {
   private readonly smokestackMat = createCuteToonMaterial('#5c5856');
   private readonly steelBastionMat = createCuteToonMaterial('#8b96a3');
 
-  // Modern 2026 (1995–2039) & Futuristic/Stellar (2040+) materials
+  // Modern 1914–2039 & Futuristic/Stellar (2040+) materials
   private readonly modernGlassMat = createCuteToonMaterial('#6d89a8');
   private readonly modernTrimMat = createCuteToonMaterial('#b9cde0');
+  private readonly modernBunkerMat = createCuteToonMaterial('#7f8a96');
+  private readonly radarDomeMat = createCuteToonMaterial('#f0f4f8');
+  private readonly runwayMat = createCuteToonMaterial('#474f59');
   private readonly arcologyWallMat = createCuteToonMaterial('#e8f4fc');
   private readonly neonCyanMat = new THREE.MeshBasicMaterial({ color: '#5ef2ff' });
   private readonly rocketWhiteMat = createCuteToonMaterial('#f5f8fc');
@@ -376,7 +379,7 @@ export class DioramaProps {
 
   private getArchitectureEra(year: number): ArchitectureEra {
     if (year >= 2040) return 'futuristic';
-    if (year >= 1995) return 'modern';
+    if (year >= 1914) return 'modern';
     if (year >= 1850) return 'industrial';
     return 'medieval';
   }
@@ -415,6 +418,8 @@ export class DioramaProps {
     const marketTents: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     const factories: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
     const modernSkylines: Array<{ x: number; y: number; z: number; scale: number; rotY: number; isCapital: boolean }> = [];
+    const modernBases: Array<{ x: number; y: number; z: number; scale: number; color: string }> = [];
+    const airports: Array<{ x: number; y: number; z: number; rotY: number }> = [];
     const arcologies: Array<{ x: number; y: number; z: number; scale: number; rotY: number }> = [];
     const launchpads: Array<{ x: number; y: number; z: number; scale: number }> = [];
 
@@ -430,16 +435,29 @@ export class DioramaProps {
       const ownerColor = renderFrame.countryColors[state.ownerId] || '#e0584f';
       const pop = state.totalPopulation;
 
-      // 1. Castles / Bastions / Orbital Defense Citadels
-      if (state.fortLevel > 0 || state.hasCastle) {
-        const fortScale = 0.78 + Math.min(3, Math.max(1, state.fortLevel)) * 0.15;
-        castles.push({
-          x: cx + (state.isCapital ? -0.45 : 0),
-          y: topY,
-          z: cz + (state.isCapital ? -0.25 : 0),
-          scale: fortScale,
-          color: ownerColor,
-        });
+      // 1. Era-Clean Defense Structures: Medieval Castles (<1914) vs Modern Military Bases / Radar Bunkers (>=1914)!
+      const isPearlHarbor = Boolean(
+        (state.landmarkName ?? loc.landmarkName ?? '').toLowerCase().includes('pearl harbor')
+      );
+      if (state.fortLevel > 0 || state.hasCastle || isPearlHarbor) {
+        const fortScale = 0.72 + Math.min(3, Math.max(1, state.fortLevel)) * 0.14;
+        if (era === 'modern' || era === 'futuristic') {
+          modernBases.push({
+            x: cx + (state.isCapital ? -0.4 : 0),
+            y: topY,
+            z: cz + (state.isCapital ? -0.22 : 0),
+            scale: isPearlHarbor ? 1.25 : fortScale,
+            color: ownerColor,
+          });
+        } else {
+          castles.push({
+            x: cx + (state.isCapital ? -0.45 : 0),
+            y: topY,
+            z: cz + (state.isCapital ? -0.25 : 0),
+            scale: fortScale,
+            color: ownerColor,
+          });
+        }
       }
 
       // 2. Era-Evolving Settlements!
@@ -468,10 +486,10 @@ export class DioramaProps {
           });
         }
       } else if (era === 'modern' && (state.isCapital || loc.isMajorCity || state.hasTown || pop > 45000)) {
-        // 1995–2039 (2026 Modern Era): Sleek, compact, grounded slate-blue & silver glass skyline cluster!
-        // Capped cleanly to 1 tight cluster per tile so US state borders & labels stay razor-sharp!
+        // 1914–2039 (Modern Era): Sleek, compact, grounded slate-blue & silver glass skyline cluster!
+        // ZERO medieval cottages or castles! Capped to 1 tight cluster per tile so 170+ country borders stay crisp!
         const tileArea = Math.abs(polygonSignedArea(loc.polygon));
-        const compactScale = tileArea < 6 ? 0.68 : state.isCapital || loc.isMajorCity ? 1.0 : 0.78;
+        const compactScale = tileArea < 6 ? 0.65 : state.isCapital || loc.isMajorCity ? 0.96 : 0.75;
         modernSkylines.push({
           x: cx + (state.hasCastle || state.fortLevel > 0 ? 0.32 : 0.08),
           y: topY,
@@ -480,6 +498,14 @@ export class DioramaProps {
           rotY: rng() * Math.PI * 2,
           isCapital: state.isCapital,
         });
+        if (renderFrame.date.year >= 1950 && (state.isCapital || state.isMarketCenter) && tileArea > 5) {
+          airports.push({
+            x: cx - 0.38,
+            y: topY,
+            z: cz + 0.36,
+            rotY: rng() * Math.PI,
+          });
+        }
       } else if (era === 'industrial' && (state.isCapital || state.hasTown || pop > 25000)) {
         // Red-brick Industrial Factories with twin smokestacks + cozy towns
         factories.push({
@@ -546,8 +572,8 @@ export class DioramaProps {
         });
       }
 
-      // 5. Coastal Ports & Red-White Striped Lighthouses
-      if (loc.isCoastal && (state.hasPort || loc.naturalHarbor >= 72 || state.isMarketCenter)) {
+      // 5. Coastal Ports & Lighthouses / INDOPACOM Naval Piers
+      if (loc.isCoastal && (state.hasPort || loc.naturalHarbor >= 72 || state.isMarketCenter || isPearlHarbor)) {
         const edgePt = loc.polygon[Math.floor(rng() * loc.polygon.length)] ?? loc.centroid;
         const lx = THREE.MathUtils.lerp(cx, edgePt[0], 0.56);
         const lz = THREE.MathUtils.lerp(cz, edgePt[1], 0.56);
@@ -559,8 +585,8 @@ export class DioramaProps {
         });
       }
 
-      // 6. Colorful Market Center Pavilions
-      if (state.isMarketCenter) {
+      // 6. Colorful Market Center Pavilions (pre-1914 only; modern uses skylines & airports!)
+      if (era !== 'modern' && era !== 'futuristic' && state.isMarketCenter) {
         marketTents.push({
           x: cx - 0.42,
           y: topY,
@@ -712,7 +738,75 @@ export class DioramaProps {
       this.dynamicBuildingsGroup.add(hallInst, stack1Inst, stack2Inst);
     }
 
-    // --- Instantiate Modern 2026 Compact Slate-Blue Glass Skylines (1995–2039) ---
+    // --- Instantiate Modern Military Bases / Radar Outposts (1914+, zero medieval castles!) ---
+    if (modernBases.length > 0) {
+      const bunkerGeo = new THREE.BoxGeometry(0.46, 0.22, 0.42);
+      bunkerGeo.translate(0, 0.11, 0);
+      const domeGeo = new THREE.SphereGeometry(0.14, 10, 8);
+      domeGeo.translate(0.14, 0.28, 0.08);
+      const poleGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.44, 5);
+      poleGeo.translate(-0.14, 0.42, -0.08);
+      const flagGeo = new THREE.PlaneGeometry(0.28, 0.15);
+      flagGeo.translate(0.14, 0, 0);
+
+      const bunkerInst = new THREE.InstancedMesh(bunkerGeo, this.modernBunkerMat, modernBases.length);
+      const domeInst = new THREE.InstancedMesh(domeGeo, this.radarDomeMat, modernBases.length);
+      const poleInst = new THREE.InstancedMesh(poleGeo, this.steelBastionMat, modernBases.length);
+      const flagInst = new THREE.InstancedMesh(flagGeo, this.flagMat, modernBases.length);
+      bunkerInst.castShadow = true;
+
+      for (let i = 0; i < modernBases.length; i++) {
+        const b = modernBases[i];
+        this.dummy.position.set(b.x, b.y, b.z);
+        this.dummy.rotation.set(0, (i * 0.8) % (Math.PI * 2), 0);
+        this.dummy.scale.setScalar(b.scale);
+        this.dummy.updateMatrix();
+        bunkerInst.setMatrixAt(i, this.dummy.matrix);
+        domeInst.setMatrixAt(i, this.dummy.matrix);
+        poleInst.setMatrixAt(i, this.dummy.matrix);
+
+        const col = new THREE.Color(b.color);
+        flagInst.setColorAt(i, col);
+        this.animatedFlags.push({
+          x: b.x - 0.14 * b.scale,
+          y: b.y + 0.56 * b.scale,
+          z: b.z - 0.08 * b.scale,
+          color: col,
+          phase: i * 1.1,
+        });
+      }
+      bunkerInst.instanceMatrix.needsUpdate = true;
+      domeInst.instanceMatrix.needsUpdate = true;
+      poleInst.instanceMatrix.needsUpdate = true;
+      if (flagInst.instanceColor) flagInst.instanceColor.needsUpdate = true;
+      this.castleFlagsMesh = flagInst;
+      this.dynamicBuildingsGroup.add(bunkerInst, domeInst, poleInst, flagInst);
+    }
+
+    // --- Instantiate Modern Airports / Control Towers (1950+) ---
+    if (airports.length > 0) {
+      const stripGeo = new THREE.BoxGeometry(0.14, 0.03, 0.58);
+      stripGeo.translate(0, 0.018, 0);
+      const towerGeo = new THREE.CylinderGeometry(0.06, 0.04, 0.34, 7);
+      towerGeo.translate(0.16, 0.17, 0);
+
+      const stripInst = new THREE.InstancedMesh(stripGeo, this.runwayMat, airports.length);
+      const towerInst = new THREE.InstancedMesh(towerGeo, this.radarDomeMat, airports.length);
+      for (let i = 0; i < airports.length; i++) {
+        const a = airports[i];
+        this.dummy.position.set(a.x, a.y, a.z);
+        this.dummy.rotation.set(0, a.rotY, 0);
+        this.dummy.scale.setScalar(1);
+        this.dummy.updateMatrix();
+        stripInst.setMatrixAt(i, this.dummy.matrix);
+        towerInst.setMatrixAt(i, this.dummy.matrix);
+      }
+      stripInst.instanceMatrix.needsUpdate = true;
+      towerInst.instanceMatrix.needsUpdate = true;
+      this.dynamicBuildingsGroup.add(stripInst, towerInst);
+    }
+
+    // --- Instantiate Modern 2026 Compact Slate-Blue Glass Skylines (1914–2039) ---
     if (modernSkylines.length > 0) {
       const mainTowerGeo = new THREE.BoxGeometry(0.22, 0.62, 0.22);
       mainTowerGeo.translate(0, 0.31, 0);
@@ -1059,6 +1153,9 @@ export class DioramaProps {
     this.steelBastionMat.dispose();
     this.modernGlassMat.dispose();
     this.modernTrimMat.dispose();
+    this.modernBunkerMat.dispose();
+    this.radarDomeMat.dispose();
+    this.runwayMat.dispose();
     this.arcologyWallMat.dispose();
     this.neonCyanMat.dispose();
     this.rocketWhiteMat.dispose();

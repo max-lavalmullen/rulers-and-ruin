@@ -77,10 +77,10 @@ export class Atmosphere {
     this.fillLight.position.set(-95, 60, -72);
     this.group.add(this.fillLight);
 
-    // 4. Drifting Fluffy Low-Poly Clouds across all 6 continents
+    // 4. Soft Translucent Wispy Clouds (never obscure nations, labels, or flags!)
     this.cloudMaterial = createCuteToonMaterial('#ffffff', {
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.34,
       depthWrite: false,
     });
     this.buildFluffyClouds();
@@ -140,7 +140,7 @@ export class Atmosphere {
         cloud.add(mesh);
       }
 
-      const overallScale = 1.1 + rng() * 0.95;
+      const overallScale = 0.68 + rng() * 0.56;
       cloud.scale.setScalar(overallScale);
 
       const baseY = 15.5 + rng() * 8.5;
@@ -228,9 +228,9 @@ export class Atmosphere {
     }
 
     const cloudOpacity = THREE.MathUtils.clamp(
-      THREE.MathUtils.mapLinear(zoomFraction, 0.04, 0.28, 0.2, 0.86),
-      0.16,
-      0.86
+      THREE.MathUtils.mapLinear(zoomFraction, 0.04, 0.35, 0.12, 0.34),
+      0.1,
+      0.34
     );
     this.cloudMaterial.opacity = cloudOpacity;
 

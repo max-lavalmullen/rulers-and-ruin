@@ -132,7 +132,12 @@ export const PeaceTreatyModal: React.FC = () => {
         <div className="border-b-2 border-[#e3cfa6] bg-[#fdf3dc] px-5 py-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <FlagShield flag={context.playerCountry.flag} size={30} />
+              <FlagShield
+                flag={context.playerCountry.flag}
+                flagSpec={context.playerCountry.flagSpec}
+                iso2={context.playerCountry.iso2}
+                size={30}
+              />
               <span className="font-display text-sm font-bold">
                 {context.playerCountry.name}
               </span>
@@ -154,7 +159,12 @@ export const PeaceTreatyModal: React.FC = () => {
               <span className="font-display text-sm font-bold">
                 {context.enemyCountry.name}
               </span>
-              <FlagShield flag={context.enemyCountry.flag} size={30} />
+              <FlagShield
+                flag={context.enemyCountry.flag}
+                flagSpec={context.enemyCountry.flagSpec}
+                iso2={context.enemyCountry.iso2}
+                size={30}
+              />
             </div>
           </div>
           <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full border-2 border-[#4a3525] bg-[#f4e4c1]">

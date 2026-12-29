@@ -623,12 +623,25 @@ export function tickEconomyMonthly(state: GameState, applyTreasuryDelta = true):
   state.tradeRoutes = activeRoutes;
 
   // Periodic automated trade route fill for AI & player countries with free capacity
+  // Pre-index route counts once & stagger minor nations so 175+ country worlds stay blazing fast
   if (applyTreasuryDelta && state.date.month % 3 === 1) {
+    const routeCountByCountry = new Map<string, number>();
+    for (const r of state.tradeRoutes) {
+      routeCountByCountry.set(r.ownerCountryId, (routeCountByCountry.get(r.ownerCountryId) ?? 0) + 1);
+    }
+    let idx = 0;
     for (const country of Object.values(state.countries)) {
-      const existingCount = state.tradeRoutes.filter((r) => r.ownerCountryId === country.id).length;
-      if (existingCount < 2) {
-        autoOptimizeTradeForCountry(state, country.id, false);
+      const isPriority =
+        country.id === state.playerCountryId ||
+        (country.greatPowerRank !== undefined && country.greatPowerRank <= 8) ||
+        country.greatPowerScore >= 120;
+      if (isPriority || (idx % 4 === (state.date.year + state.date.month) % 4)) {
+        const existingCount = routeCountByCountry.get(country.id) ?? 0;
+        if (existingCount < 2) {
+          autoOptimizeTradeForCountry(state, country.id, false);
+        }
       }
+      idx += 1;
     }
   }
 

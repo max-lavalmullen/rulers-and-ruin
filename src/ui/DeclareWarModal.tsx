@@ -172,13 +172,17 @@ export const DeclareWarModal: React.FC = () => {
         {/* Belligerents Matchup */}
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 border-b-2 border-[#e3cfa6] bg-[#fdf3dc] px-5 py-3 text-xs">
           <div className="flex items-center gap-2.5">
-            <FlagShield flag={player.flag} size={34} />
+            <FlagShield flag={player.flag} flagSpec={player.flagSpec} iso2={player.iso2} size={34} />
             <PortraitAvatar
               seed={player.ruler.portraitSeed}
               size={40}
               rank={player.rank}
               cultureId={player.primaryCultureId}
               religionId={player.religionId}
+              portraitKey={player.ruler.portraitKey}
+              rulerName={player.ruler.name}
+              governmentType={player.governmentType}
+              year={snapshot.date.year}
               mood="stern"
             />
             <div className="min-w-0">
@@ -216,9 +220,13 @@ export const DeclareWarModal: React.FC = () => {
               rank={target.rank}
               cultureId={target.primaryCultureId}
               religionId={target.religionId}
+              portraitKey={target.ruler.portraitKey}
+              rulerName={target.ruler.name}
+              governmentType={target.governmentType}
+              year={snapshot.date.year}
               mood="stern"
             />
-            <FlagShield flag={target.flag} size={34} />
+            <FlagShield flag={target.flag} flagSpec={target.flagSpec} iso2={target.iso2} size={34} />
           </div>
         </div>
 
@@ -372,7 +380,7 @@ export const DeclareWarModal: React.FC = () => {
                           : 'border-[#e3cfa6] bg-[#fffdf5] text-[#755841] opacity-60'
                       }`}
                     >
-                      <FlagShield flag={a.flag} size={14} />
+                      <FlagShield flag={a.flag} flagSpec={a.flagSpec} iso2={a.iso2} size={14} />
                       {a.name}
                     </span>
                   ))}
@@ -396,7 +404,7 @@ export const DeclareWarModal: React.FC = () => {
                       key={a.id}
                       className="inline-flex items-center gap-1 rounded-lg border border-[#ec7c70] bg-[#fdebe8] px-1.5 py-0.5 text-[10px] font-bold text-[#9c3228]"
                     >
-                      <FlagShield flag={a.flag} size={14} />
+                      <FlagShield flag={a.flag} flagSpec={a.flagSpec} iso2={a.iso2} size={14} />
                       {a.name}
                     </span>
                   ))}

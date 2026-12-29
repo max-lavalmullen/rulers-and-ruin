@@ -166,7 +166,7 @@ export const SituationsPanel: React.FC = () => {
                     <div key={cid} className="space-y-0.5">
                       <div className="flex items-center justify-between text-[11px] font-bold">
                         <span className="flex items-center gap-1.5">
-                          {c && <FlagShield flag={c.flag} size={16} />}
+                          {c && <FlagShield flag={c.flag} flagSpec={c.flagSpec} iso2={c.iso2} size={16} />}
                           {c?.name ?? cid}
                         </span>
                         <span>{Math.round(score)} pts</span>

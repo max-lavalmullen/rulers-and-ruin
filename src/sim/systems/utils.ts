@@ -94,6 +94,33 @@ export function getOwnedLocations(state: GameState, countryId: string): Location
   return out;
 }
 
+/**
+ * Single-pass O(L) index of all land locations grouped by ownerId.
+ * Essential for 60 FPS performance with 170+ sovereign nations in 2026.
+ */
+export function buildLocationsByCountry(state: GameState): Map<string, Location[]> {
+  const map = new Map<string, Location[]>();
+  for (const loc of Object.values(state.locations)) {
+    if (loc.isSea || !loc.ownerId) continue;
+    let list = map.get(loc.ownerId);
+    if (!list) {
+      list = [];
+      map.set(loc.ownerId, list);
+    }
+    list.push(loc);
+  }
+  return map;
+}
+
+export function hashCountryId(id: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
 export function getControlledLocations(state: GameState, countryId: string): Location[] {
   const out: Location[] = [];
   for (const loc of Object.values(state.locations)) {

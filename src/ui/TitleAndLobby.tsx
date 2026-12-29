@@ -20,6 +20,7 @@ import {
   ACHIEVEMENTS,
   START_BOOKMARKS,
   START_BOOKMARKS_BY_ID,
+  getGovernmentDef,
 } from '../shared/constants';
 import type { ContinentId } from '../shared/types';
 import { getAppEnv } from '../cloud';
@@ -108,6 +109,8 @@ export const TitleAndLobby: React.FC = () => {
     (selectedCountryId && snapshot.countries[selectedCountryId]) ||
     displayedCountries[0] ||
     allCountries[0];
+
+  const activeGov = activeCountry ? getGovernmentDef(activeCountry.governmentType) : null;
 
   const activeCapital = activeCountry
     ? snapshot.locations[activeCountry.capitalLocationId]
@@ -294,20 +297,24 @@ export const TitleAndLobby: React.FC = () => {
                       : 'border-transparent bg-[#fffcf3] hover:border-[#cbb28b] hover:bg-[#fdf5e2]'
                   }`}
                 >
-                  <FlagShield flag={country.flag} size={26} />
+                  <FlagShield flag={country.flag} flagSpec={country.flagSpec} iso2={country.iso2} size={26} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-1">
                       <span className="truncate font-display text-xs font-bold text-[#4a3525]">
                         {country.name}
                       </span>
                       <span className="rounded-md bg-[#f4e4c1] px-1.5 py-0.5 text-[9px] font-extrabold text-[#755841]">
-                        {country.tag}
+                        {country.iso2 ?? country.tag}
                       </span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#755841]">
                       <span>{formatPop(country.totalPopulation)} pops</span>
                       <span>·</span>
-                      <span className="truncate">{titleCase(country.rank)}</span>
+                      <span className="truncate">
+                        {country.governmentType
+                          ? getGovernmentDef(country.governmentType).name
+                          : titleCase(country.rank)}
+                      </span>
                     </div>
                   </div>
                 </button>
@@ -326,13 +333,16 @@ export const TitleAndLobby: React.FC = () => {
           <div className="pointer-events-auto parchment-panel animate-cozy-pop flex max-h-[64vh] w-[350px] flex-col overflow-hidden">
             <div className="ribbon-header flex items-center justify-between px-4 py-2">
               <div className="flex items-center gap-2.5 min-w-0">
-                <FlagShield flag={activeCountry.flag} size={30} />
+                <FlagShield flag={activeCountry.flag} flagSpec={activeCountry.flagSpec} iso2={activeCountry.iso2} size={30} />
                 <div className="min-w-0">
                   <h2 className="truncate font-display text-base font-bold leading-tight text-[#3d2410]">
                     {activeCountry.name}
                   </h2>
-                  <div className="text-[10px] font-bold text-[#5a391a]">
-                    {titleCase(activeCountry.rank)} · {titleCase(activeCountry.countryType)}
+                  <div className="truncate text-[10px] font-bold text-[#5a391a]">
+                    {activeGov ? activeGov.name : titleCase(activeCountry.rank)}
+                    {activeCountry.rulingPartyName
+                      ? ` · ${activeCountry.rulingPartyName}`
+                      : ` · ${titleCase(activeCountry.countryType)}`}
                   </div>
                 </div>
               </div>
@@ -346,10 +356,14 @@ export const TitleAndLobby: React.FC = () => {
               <div className="parchment-card flex items-center gap-3 p-2.5">
                 <PortraitAvatar
                   seed={activeCountry.ruler.portraitSeed}
-                  size={56}
+                  size={60}
                   rank={activeCountry.rank}
                   cultureId={activeCountry.ruler.cultureId}
                   religionId={activeCountry.ruler.religionId}
+                  portraitKey={activeCountry.ruler.portraitKey}
+                  rulerName={activeCountry.ruler.name}
+                  governmentType={activeCountry.governmentType}
+                  year={bookmarkMeta.year}
                   mood="happy"
                 />
                 <div className="min-w-0 flex-1">
@@ -399,7 +413,9 @@ export const TitleAndLobby: React.FC = () => {
                 <div className="parchment-card flex items-center gap-2 px-2.5 py-1.5">
                   <ResourceIcon type="levies" size={16} />
                   <div>
-                    <div className="text-[9px] font-bold uppercase text-[#755841]">Levies</div>
+                    <div className="text-[9px] font-bold uppercase text-[#755841]">
+                      {activeGov?.levyLabel ?? 'Levies'}
+                    </div>
                     <div className="font-display text-xs font-bold">
                       {formatPop(activeCountry.availableLevies)}
                     </div>

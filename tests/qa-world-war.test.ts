@@ -1040,4 +1040,260 @@ describe('QA World & War — Global Geography, Naval Crossings, Diplomacy, Colon
     expect(state.countries['usa'].prestige).toBeGreaterThan(prestigeBefore);
     assertWorldNumericalIntegrity(state, 'playthrough-2026-events');
   });
+
+  it('8. v4 Hyper-Realistic World: 165+ Sovereign Nations in 2026, Zero Merged Blobs, Sub-National Detail & Prominent Water-Isolated Hawaii', () => {
+    const engine = new SimulationEngine(2026, 'usa', '2026');
+    const state = engine.state;
+    const countries = Object.values(state.countries);
+
+    // 8a. Total sovereign nations in 2026 (>= 160) with valid capitals, iso2 & modern flags
+    expect(countries.length, '2026 should have ~167 independent sovereign nations').toBeGreaterThanOrEqual(160);
+    for (const c of countries) {
+      const cap = state.locations[c.capitalLocationId];
+      expect(cap, `2026 ${c.id} capital ${c.capitalLocationId} missing`).toBeDefined();
+      expect(cap.isSea, `2026 ${c.id} capital must be land`).toBe(false);
+      expect(cap.ownerId, `2026 ${c.id} must own its capital`).toBe(c.id);
+      expect(c.iso2, `2026 ${c.id} must have iso2`).toBeTruthy();
+      expect(c.flagSpec?.useModernFlag, `2026 ${c.id} must use modern flag`).toBe(true);
+    }
+
+    // 8b. Africa: ALL major nations independent & Nigeria ONLY owns Nigeria (no West Africa blob!)
+    const requiredAfrica = [
+      'nigeria', 'egypt', 'algeria', 'morocco', 'tunisia', 'libya', 'sudan', 'south_sudan',
+      'ethiopia', 'eritrea', 'somalia', 'kenya', 'tanzania', 'uganda', 'rwanda', 'burundi',
+      'dr_congo', 'republic_congo', 'cameroon', 'ghana', 'ivory_coast', 'senegal', 'mali',
+      'niger', 'burkina_faso', 'chad', 'central_african_republic', 'gabon', 'angola',
+      'zambia', 'zimbabwe', 'mozambique', 'madagascar', 'namibia', 'botswana', 'south_africa',
+      'malawi', 'mauritania', 'guinea', 'sierra_leone', 'liberia', 'benin', 'togo',
+    ];
+    for (const cid of requiredAfrica) {
+      expect(state.countries[cid], `2026 African nation ${cid} must exist independently`).toBeDefined();
+    }
+    const nigeriaLocs = Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === 'nigeria');
+    expect(nigeriaLocs.length, 'Nigeria must ONLY own Nigerian provinces (no West African blob)').toBeGreaterThanOrEqual(1);
+    expect(nigeriaLocs.length, 'Nigeria must NOT absorb West Africa').toBeLessThanOrEqual(6);
+    expect(state.locations['accra']?.ownerId).toBe('ghana');
+    expect(state.locations['dakar']?.ownerId).toBe('senegal');
+
+    // 8c. Europe: Finland (Stubb, FI), Iceland (Tómasdóttir, IS), Eastern Europe & Nordics all independent
+    const requiredEurope = [
+      'finland', 'iceland', 'sweden', 'norway', 'denmark', 'great_britain', 'ireland',
+      'france', 'spain', 'portugal', 'italy', 'germany', 'poland', 'ukraine', 'belarus',
+      'lithuania', 'latvia', 'estonia', 'czechia', 'slovakia', 'hungary', 'romania',
+      'bulgaria', 'moldova', 'greece', 'serbia', 'croatia', 'bosnia', 'slovenia',
+      'albania', 'austria', 'switzerland', 'netherlands', 'belgium', 'cyprus',
+    ];
+    for (const cid of requiredEurope) {
+      expect(state.countries[cid], `2026 European nation ${cid} must exist independently`).toBeDefined();
+    }
+    expect(state.countries['finland'].iso2).toBe('FI');
+    expect(state.countries['finland'].ruler.name).toBe('Alexander Stubb');
+    expect(state.countries['iceland'].iso2).toBe('IS');
+    expect(state.countries['iceland'].ruler.name).toBe('Halla Tómasdóttir');
+
+    // 8d. Middle East & Central Asia: Iran/Iraq/Syria/Turkey/Israel/Lebanon/Jordan all independent
+    const requiredMiddleEast = [
+      'iran', 'iraq', 'syria', 'turkey', 'israel', 'lebanon', 'jordan', 'saudi_arabia',
+      'yemen', 'oman', 'uae', 'qatar', 'kuwait', 'georgia', 'armenia', 'azerbaijan',
+      'kazakhstan', 'uzbekistan', 'turkmenistan', 'kyrgyzstan', 'tajikistan', 'afghanistan', 'pakistan',
+    ];
+    for (const cid of requiredMiddleEast) {
+      expect(state.countries[cid], `2026 Middle East/Central Asia nation ${cid} must exist independently`).toBeDefined();
+    }
+    expect(state.locations['baghdad']?.ownerId).toBe('iraq');
+    expect(state.locations['damascus']?.ownerId).toBe('syria');
+    expect(state.locations['beirut']?.ownerId).toBe('lebanon');
+    expect(state.locations['amman']?.ownerId).toBe('jordan');
+    expect(state.locations['tel_aviv']?.ownerId).toBe('israel');
+    expect(state.locations['tehran']?.ownerId).toBe('iran');
+    expect(state.locations['ankara']?.ownerId).toBe('turkey');
+
+    // 8e. Asia & Oceania: Independent Mongolia + SE Asia nations
+    const requiredAsiaOceania = [
+      'china', 'mongolia', 'taiwan', 'japan', 'south_korea', 'north_korea',
+      'india', 'bangladesh', 'sri_lanka', 'nepal', 'bhutan',
+      'myanmar', 'thailand', 'laos', 'cambodia', 'vietnam', 'malaysia', 'indonesia', 'philippines',
+      'papua_new_guinea', 'australia', 'new_zealand',
+    ];
+    for (const cid of requiredAsiaOceania) {
+      expect(state.countries[cid], `2026 Asia/Oceania nation ${cid} must exist independently`).toBeDefined();
+    }
+    const mongoliaLocs = Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === 'mongolia');
+    expect(mongoliaLocs.length, 'Mongolia must be independent from China').toBeGreaterThanOrEqual(1);
+
+    // 8f. Americas & Caribbean
+    const requiredAmericas = [
+      'usa', 'canada', 'mexico', 'guatemala', 'honduras', 'nicaragua', 'costa_rica', 'panama',
+      'cuba', 'jamaica', 'haiti', 'dominican_republic',
+      'colombia', 'venezuela', 'guyana', 'suriname', 'ecuador', 'peru', 'bolivia',
+      'brazil', 'paraguay', 'uruguay', 'chile', 'argentina',
+    ];
+    for (const cid of requiredAmericas) {
+      expect(state.countries[cid], `2026 Americas nation ${cid} must exist independently`).toBeDefined();
+    }
+
+    // 8g. Sub-national detail counts & Prominent Water-Isolated Hawaii
+    const countOwned = (cid: string) =>
+      Object.values(state.locations).filter((l) => !l.isSea && l.ownerId === cid).length;
+    expect(countOwned('usa'), 'USA must have 50+ states/territories').toBeGreaterThanOrEqual(50);
+    expect(countOwned('france'), 'France must have 13+ regions').toBeGreaterThanOrEqual(13);
+    expect(countOwned('great_britain'), 'UK must have 12+ regions').toBeGreaterThanOrEqual(12);
+    expect(countOwned('china'), 'China must have 28+ provinces').toBeGreaterThanOrEqual(28);
+    expect(countOwned('canada'), 'Canada must have 13+ provinces/territories').toBeGreaterThanOrEqual(13);
+
+    const hawaii = state.locations['us_hawaii'];
+    expect(hawaii, 'us_hawaii must exist').toBeDefined();
+    expect(hawaii.ownerId).toBe('usa');
+    expect(hawaii.isMajorCity).toBe(true);
+    expect(hawaii.landmarkName).toMatch(/Pearl Harbor/i);
+    let minX = Infinity, maxX = -Infinity;
+    for (const [x] of hawaii.polygon) {
+      if (x < minX) minX = x;
+      if (x > maxX) maxX = x;
+    }
+    const hawaiiSpanX = maxX - minX;
+    expect(hawaiiSpanX, `Hawaii polygon spanX (${hawaiiSpanX.toFixed(2)}) must be >= 2.5 for Pacific visibility`).toBeGreaterThanOrEqual(2.5);
+    expect(hasRawLandPath(state, 'us_hawaii', 'san_francisco'), 'Hawaii must remain water-isolated from mainland').toBe(false);
+    expect(hasRawLandPath(state, 'us_hawaii', 'tokyo'), 'Hawaii must remain water-isolated from Asia').toBe(false);
+  });
+
+  it('9. v4.1 HOI4 Military Operations (All 7 Strikes, 5 Doctrines, Army Orders + Entrenchment/Planning, Ordnance) & Zero Royal Marriage in 2026', () => {
+    const engine = new SimulationEngine(2026, 'usa', '2026');
+    const state = engine.state;
+    const usa = state.countries['usa'];
+    usa.treasury = 50000;
+
+    // 9a. SET_MILITARY_DOCTRINE across doctrines
+    engine.dispatch({ type: 'SET_MILITARY_DOCTRINE', doctrine: 'blitzkrieg_spearhead' });
+    expect(usa.militaryDoctrine).toBe('blitzkrieg_spearhead');
+    engine.dispatch({ type: 'SET_MILITARY_DOCTRINE', doctrine: 'asymmetric_drone' });
+    expect(usa.militaryDoctrine).toBe('asymmetric_drone');
+    engine.dispatch({ type: 'SET_MILITARY_DOCTRINE', doctrine: 'air_land_battle' });
+    expect(usa.militaryDoctrine).toBe('air_land_battle');
+
+    // 9b. PRODUCE_ORDNANCE across all 4 ordnance types
+    const airBefore = usa.airWings ?? 0;
+    const cmBefore = usa.cruiseMissiles ?? 0;
+    const droneBefore = usa.droneSwarms ?? 0;
+    const nukeBefore = usa.nuclearStockpile ?? 0;
+    engine.dispatch({ type: 'PRODUCE_ORDNANCE', ordnanceType: 'air_wing' });
+    engine.dispatch({ type: 'PRODUCE_ORDNANCE', ordnanceType: 'cruise_missile' });
+    engine.dispatch({ type: 'PRODUCE_ORDNANCE', ordnanceType: 'drone_swarm' });
+    engine.dispatch({ type: 'PRODUCE_ORDNANCE', ordnanceType: 'nuclear_warhead' });
+    expect(usa.airWings).toBeGreaterThan(airBefore);
+    expect(usa.cruiseMissiles).toBeGreaterThan(cmBefore);
+    expect(usa.droneSwarms).toBeGreaterThan(droneBefore);
+    expect(usa.nuclearStockpile).toBe(nukeBefore + 1);
+
+    // 9c. SET_ARMY_ORDER & daily entrenchment / planningBonus growth
+    const usArmies = Object.values(state.armies).filter((a) => a.ownerId === 'usa');
+    expect(usArmies.length).toBeGreaterThanOrEqual(2);
+    const entrenchArmy = usArmies[0]!;
+    const spearheadArmy = usArmies[1]!;
+    entrenchArmy.entrenchment = 0;
+    spearheadArmy.planningBonus = 0;
+
+    engine.dispatch({ type: 'SET_ARMY_ORDER', armyId: entrenchArmy.id, order: 'entrench_defense' });
+    engine.dispatch({ type: 'SET_ARMY_ORDER', armyId: spearheadArmy.id, order: 'spearhead' });
+    expect(entrenchArmy.order).toBe('entrench_defense');
+    expect(spearheadArmy.order).toBe('spearhead');
+
+    engine.dispatch({ type: 'STEP_DAYS', days: 12 });
+    expect(entrenchArmy.entrenchment ?? 0, 'Entrench defense order must build entrenchment daily').toBeGreaterThan(0);
+    expect(spearheadArmy.planningBonus ?? 0, 'Spearhead order must build planningBonus daily').toBeGreaterThan(0);
+
+    // 9d. All 7 LAUNCH_MILITARY_STRIKE types (covert cyber at peace + 6 wartime strikes incl. nuclear)
+    // First test covert cyber_strike BEFORE declaring war!
+    const iranStabBefore = state.countries['iran'].stability;
+    engine.dispatch({
+      type: 'LAUNCH_MILITARY_STRIKE',
+      strikeType: 'cyber_strike',
+      targetLocationId: 'tehran',
+      intensity: 1,
+    });
+    expect(
+      (state.strikeEvents ?? []).some((e) => e.strikeType === 'cyber_strike' && e.targetLocationId === 'tehran'),
+      'Covert cyber_strike should succeed even at peace and emit MilitaryStrikeEvent',
+    ).toBe(true);
+    expect(state.countries['iran'].stability).toBeLessThan(iranStabBefore);
+
+    // Declare war on Iran & execute all 5 conventional wartime strikes
+    engine.dispatch({
+      type: 'DECLARE_WAR',
+      targetCountryId: 'iran',
+      cbType: 'orbital_supremacy',
+      callAllies: false,
+    });
+    expect(areAtWar(state, 'usa', 'iran')).toBe(true);
+
+    // Ensure ample ordnance for full salvo sweep
+    usa.airWings = 40;
+    usa.cruiseMissiles = 40;
+    usa.droneSwarms = 40;
+    state.locations['tehran'].fortLevel = 4;
+
+    const wartimeConventional: Array<'airstrike' | 'cruise_missile' | 'drone_swarm' | 'carrier_strike' | 'strategic_bombing'> = [
+      'airstrike',
+      'cruise_missile',
+      'drone_swarm',
+      'carrier_strike',
+      'strategic_bombing',
+    ];
+    for (const strikeType of wartimeConventional) {
+      engine.dispatch({
+        type: 'LAUNCH_MILITARY_STRIKE',
+        strikeType,
+        targetLocationId: 'tehran',
+        intensity: 1,
+      });
+      expect(
+        (state.strikeEvents ?? []).some((e) => e.strikeType === strikeType && e.targetLocationId === 'tehran'),
+        `Strike ${strikeType} must execute and record MilitaryStrikeEvent`,
+      ).toBe(true);
+    }
+    expect(state.locations['tehran'].fortLevel, 'Bunker-busting/bombing strikes should damage forts').toBeLessThan(4);
+    expect(state.locations['tehran'].devastation).toBeGreaterThan(0);
+
+    // 7th strike type: nuclear_strike via LAUNCH_MILITARY_STRIKE -> delegates cleanly to launchNuke
+    const stockBeforeNuke = usa.nuclearStockpile ?? 0;
+    engine.dispatch({
+      type: 'LAUNCH_MILITARY_STRIKE',
+      strikeType: 'nuclear_strike',
+      targetLocationId: 'isfahan',
+      intensity: 1,
+    });
+    expect(usa.nuclearStockpile).toBe(stockBeforeNuke - 1);
+    expect(state.locations['isfahan'].radiationLevel ?? 0).toBeGreaterThanOrEqual(65);
+    expect(
+      (state.strikeEvents ?? []).some((e) => e.strikeType === 'nuclear_strike' && e.targetLocationId === 'isfahan'),
+      'nuclear_strike via LAUNCH_MILITARY_STRIKE must record MilitaryStrikeEvent',
+    ).toBe(true);
+
+    // 9e. ZERO "Royal Marriage" text in 2026 diplomacy actions or AI notifications over 24 monthly ticks!
+    const cleanEngine = new SimulationEngine(2026, 'usa', '2026');
+    const cleanState = cleanEngine.state;
+    const notifBefore = cleanState.notifications.length;
+    cleanEngine.dispatch({
+      type: 'DIPLOMACY_ACTION',
+      action: 'royal_marriage',
+      targetCountryId: 'france',
+    });
+    const recentNotifs = cleanState.notifications.slice(notifBefore);
+    for (const n of recentNotifs) {
+      expect(`${n.title} ${n.body}`).not.toMatch(/royal marriage/i);
+    }
+
+    // Advance 24 monthly ticks in 2026 and ensure ZERO "Royal Marriage" spam from AI
+    for (let m = 0; m < 24; m++) {
+      cleanEngine.dispatch({ type: 'STEP_DAYS', days: 31 });
+    }
+    const royalMarriageNotifs = cleanState.notifications.filter((n) =>
+      /royal marriage/i.test(`${n.title} ${n.body}`),
+    );
+    expect(
+      royalMarriageNotifs,
+      `Found medieval Royal Marriage notifications in 2026: ${JSON.stringify(royalMarriageNotifs)}`,
+    ).toEqual([]);
+    assertWorldNumericalIntegrity(cleanState, 'playthrough-2026-v4-hoi4-clean');
+  }, 45000);
 });

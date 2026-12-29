@@ -20,14 +20,19 @@ import type {
 } from '../shared/protocol';
 import type {
   AchievementDef,
+  ArmyOrder,
   CloudSaveMeta,
   CloudSecurityStatus,
   CloudUserProfile,
+  GovernmentType,
   LinkedProviderId,
   MapMode,
+  MilitaryDoctrine,
+  MilitaryStrikeType,
   MultiplayerChatMsg,
   MultiplayerQueuedCmd,
   MultiplayerRoom,
+  OrdnanceType,
   SaveGamePayload,
   SimSpeed,
   StartDateId,
@@ -142,6 +147,8 @@ export interface GameStoreState {
   peaceModalWarId: string | null;
   declareWarTargetId: string | null;
   nukeTargetLocationId: string | null;
+  strikeTargetLocationId: string | null;
+  strikeDefaultType: MilitaryStrikeType;
   pendingInvasionOrder: PendingInvasionOrder | null;
 
   // Camera focus requests (observed by MapEngine wrapper)
@@ -205,8 +212,20 @@ export interface GameStoreState {
   closeDeclareWarModal: () => void;
   openNukeModal: (locationId: string | null) => void;
   closeNukeModal: () => void;
+  openStrikeModal: (locationId: string | null, defaultType?: MilitaryStrikeType) => void;
+  closeStrikeModal: () => void;
+  launchMilitaryStrike: (
+    strikeType: MilitaryStrikeType,
+    targetLocationId: string,
+    intensity?: number
+  ) => void;
+  setArmyOrder: (armyId: string, order: ArmyOrder) => void;
+  setMilitaryDoctrine: (doctrine: MilitaryDoctrine) => void;
+  produceOrdnance: (ordnanceType: OrdnanceType) => void;
   launchNuke: (targetLocationId: string, warheadCount?: number) => void;
   buildNuclearWarhead: () => void;
+  transitionGovernment: (targetGovernment: GovernmentType) => void;
+  callElection: () => void;
   setPendingInvasionOrder: (order: PendingInvasionOrder | null) => void;
   requestArmyMove: (armyId: string, targetLocationId: string) => void;
   confirmPendingInvasionAndMarch: () => void;
@@ -338,6 +357,8 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   peaceModalWarId: null,
   declareWarTargetId: null,
   nukeTargetLocationId: null,
+  strikeTargetLocationId: null,
+  strikeDefaultType: 'airstrike',
   pendingInvasionOrder: null,
 
   cameraFocusLocationId: null,
@@ -614,6 +635,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       activeDrawer: null,
       declareWarTargetId: null,
       nukeTargetLocationId: null,
+      strikeTargetLocationId: null,
       pendingInvasionOrder: null,
       cameraFocusLocationId: capitalId ?? state.cameraFocusLocationId,
       cameraFocusNonce: capitalId ? state.cameraFocusNonce + 1 : state.cameraFocusNonce,
@@ -630,6 +652,7 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
       peaceModalWarId: null,
       declareWarTargetId: null,
       nukeTargetLocationId: null,
+      strikeTargetLocationId: null,
       pendingInvasionOrder: null,
     });
   },
@@ -746,24 +769,72 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   },
 
   openNukeModal: (locationId) => {
-    if (locationId) soundEngine.play('war');
-    set({ nukeTargetLocationId: locationId });
+    get().openStrikeModal(locationId, 'nuclear_strike');
   },
 
   closeNukeModal: () => {
+    get().closeStrikeModal();
+  },
+
+  openStrikeModal: (locationId, defaultType = 'airstrike') => {
+    if (locationId) soundEngine.play('war');
+    set({
+      strikeTargetLocationId: locationId,
+      strikeDefaultType: defaultType,
+      nukeTargetLocationId: defaultType === 'nuclear_strike' ? locationId : null,
+    });
+  },
+
+  closeStrikeModal: () => {
     soundEngine.play('click');
-    set({ nukeTargetLocationId: null });
+    set({ strikeTargetLocationId: null, nukeTargetLocationId: null });
+  },
+
+  launchMilitaryStrike: (strikeType, targetLocationId, intensity = 1) => {
+    soundEngine.play('battle');
+    get().sendCommand({
+      type: 'LAUNCH_MILITARY_STRIKE',
+      strikeType,
+      targetLocationId,
+      intensity,
+    });
+    set({ strikeTargetLocationId: null, nukeTargetLocationId: null });
+  },
+
+  setArmyOrder: (armyId, order) => {
+    soundEngine.play('march');
+    get().sendCommand({ type: 'SET_ARMY_ORDER', armyId, order });
+  },
+
+  setMilitaryDoctrine: (doctrine) => {
+    soundEngine.play('advance');
+    get().sendCommand({ type: 'SET_MILITARY_DOCTRINE', doctrine });
+  },
+
+  produceOrdnance: (ordnanceType) => {
+    soundEngine.play('build');
+    get().sendCommand({ type: 'PRODUCE_ORDNANCE', ordnanceType });
   },
 
   launchNuke: (targetLocationId, warheadCount = 1) => {
     soundEngine.play('battle');
     get().sendCommand({ type: 'LAUNCH_NUKE', targetLocationId, warheadCount });
-    set({ nukeTargetLocationId: null });
+    set({ strikeTargetLocationId: null, nukeTargetLocationId: null });
   },
 
   buildNuclearWarhead: () => {
     soundEngine.play('build');
     get().sendCommand({ type: 'BUILD_NUCLEAR_WARHEAD' });
+  },
+
+  transitionGovernment: (targetGovernment) => {
+    soundEngine.play('advance');
+    get().sendCommand({ type: 'TRANSITION_GOVERNMENT', targetGovernment });
+  },
+
+  callElection: () => {
+    soundEngine.play('page');
+    get().sendCommand({ type: 'CALL_ELECTION' });
   },
 
   setPendingInvasionOrder: (order) => {

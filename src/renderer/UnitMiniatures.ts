@@ -13,9 +13,17 @@ import type {
   RenderSiegeState,
   SimSnapshot,
 } from '../shared/protocol';
-import type { NukeStrikeEvent, UnitType, WorldStaticData } from '../shared/types';
+import type {
+  ArmyOrder,
+  FlagSpec,
+  MilitaryStrikeEvent,
+  NukeStrikeEvent,
+  UnitType,
+  WorldStaticData,
+} from '../shared/types';
 import {
   createCuteToonMaterial,
+  drawMiniFlagCanvas,
   drawRoundedRect,
   formatCompactNumber,
   getChibiFaceTexture,
@@ -92,6 +100,17 @@ interface NukeCloudActor {
   maxAge: number;
 }
 
+interface MilitaryStrikeVfxActor {
+  id: string;
+  strikeType: MilitaryStrikeEvent['strikeType'];
+  root: THREE.Group;
+  actors: THREE.Object3D[];
+  ring: THREE.Mesh;
+  curve?: THREE.QuadraticBezierCurve3;
+  age: number;
+  maxAge: number;
+}
+
 interface DustPuff {
   mesh: THREE.Mesh;
   vx: number;
@@ -111,10 +130,13 @@ export class UnitMiniatures {
   private readonly battles = new Map<string, BattleVfxActor>();
   private readonly sieges = new Map<string, SiegeVfxActor>();
 
-  // Nuclear Mushroom Cloud VFX registry
+  // Nuclear Mushroom Cloud & HOI4 Military Strike VFX registry
   private readonly nukeGroup = new THREE.Group();
   private readonly nukeClouds: NukeCloudActor[] = [];
   private readonly seenNukeIds = new Set<string>();
+  private readonly strikeGroup = new THREE.Group();
+  private readonly strikeVfxs: MilitaryStrikeVfxActor[] = [];
+  private readonly seenStrikeIds = new Set<string>();
 
   private selectedArmyId: string | null = null;
   private selectedNavyId: string | null = null;
@@ -207,7 +229,7 @@ export class UnitMiniatures {
     this.nukeStemGeo.translate(0, 1.6, 0);
     this.nukeShockGeo.rotateX(-Math.PI / 2);
 
-    this.group.add(this.dustGroup, this.arrowGroup, this.nukeGroup);
+    this.group.add(this.dustGroup, this.arrowGroup, this.nukeGroup, this.strikeGroup);
     scene.add(this.group);
   }
 
@@ -233,11 +255,12 @@ export class UnitMiniatures {
   public syncFrameState(renderFrame: RenderFrameState, snapshot: SimSnapshot | null = null): void {
     if (!this.worldStatic) return;
 
-    this.syncArmies(renderFrame.armies, snapshot);
-    this.syncNavies(renderFrame.navies, snapshot, renderFrame.date.year);
+    this.syncArmies(renderFrame.armies, snapshot, renderFrame.countryFlags);
+    this.syncNavies(renderFrame.navies, snapshot, renderFrame.date.year, renderFrame.countryFlags);
     this.syncBattles(renderFrame.battles);
     this.syncSieges(renderFrame.sieges);
     this.syncNukeStrikes(renderFrame.nukeStrikes ?? snapshot?.nukeStrikes ?? []);
+    this.syncMilitaryStrikes(renderFrame.strikeEvents ?? snapshot?.strikeEvents ?? [], snapshot);
     this.rebuildPickables();
   }
 
@@ -292,7 +315,11 @@ export class UnitMiniatures {
     return '⚔';
   }
 
-  private syncArmies(list: RenderArmyState[], snapshot: SimSnapshot | null): void {
+  private syncArmies(
+    list: RenderArmyState[],
+    snapshot: SimSnapshot | null,
+    countryFlags?: Record<string, FlagSpec>
+  ): void {
     const activeIds = new Set<string>();
     const stackIndexByLoc = new Map<string, number>();
 
@@ -323,7 +350,9 @@ export class UnitMiniatures {
       actor.selectionRing.visible = army.id === this.selectedArmyId;
 
       const icon = this.getDominantUnitIcon(army, snapshot);
-      this.updateArmyBadge(actor, army, icon);
+      const order = snapshot?.armies[army.id]?.order;
+      const flagSpec = countryFlags?.[army.ownerId] ?? snapshot?.countries[army.ownerId]?.flagSpec;
+      this.updateArmyBadge(actor, army, icon, flagSpec, order);
     }
 
     for (const [id, actor] of this.armies.entries()) {
@@ -439,10 +468,18 @@ export class UnitMiniatures {
     };
   }
 
-  private updateArmyBadge(actor: ArmyActor, army: RenderArmyState, icon: string): void {
+  private updateArmyBadge(
+    actor: ArmyActor,
+    army: RenderArmyState,
+    icon: string,
+    flagSpec?: FlagSpec,
+    order?: ArmyOrder
+  ): void {
     const strText = formatCompactNumber(army.totalStrength);
     const moraleBucket = Math.round(THREE.MathUtils.clamp(army.moraleRatio, 0, 1) * 20);
-    const key = `${strText}|${moraleBucket}|${army.color}|${icon}|${army.isRetreating ? 1 : 0}|${army.inBattle ? 1 : 0}`;
+    const flagKey = flagSpec ? `${flagSpec.iso2 ?? ''}:${flagSpec.layout}:${flagSpec.useModernFlag ? 1 : 0}` : 'none';
+    const orderKey = order ?? 'idle';
+    const key = `${strText}|${moraleBucket}|${army.color}|${icon}|${flagKey}|${orderKey}|${army.isRetreating ? 1 : 0}|${army.inBattle ? 1 : 0}`;
     if (key === actor.lastBadgeKey) return;
     actor.lastBadgeKey = key;
     actor.pickCollider.userData.locationId = army.locationId;
@@ -452,39 +489,58 @@ export class UnitMiniatures {
     const h = actor.badgeCanvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Sleek Paradox rectangular counter with crisp dark frame
+    // Sleek Paradox rectangular counter with crisp dark frame (blue/gold tint when entrenched or spearheading!)
     drawRoundedRect(ctx, 4, 4, w - 8, h - 8, 12);
     ctx.fillStyle = '#fff9ec';
     ctx.fill();
     ctx.lineWidth = 4;
-    ctx.strokeStyle = army.inBattle ? '#d93829' : '#3d2817';
+    ctx.strokeStyle = army.inBattle
+      ? '#d93829'
+      : order === 'spearhead'
+        ? '#e07a24'
+        : order === 'entrench_defense'
+          ? '#3278b8'
+          : '#3d2817';
     ctx.stroke();
 
-    // Left nation-color banner block
-    ctx.save();
-    drawRoundedRect(ctx, 6, 6, 48, h - 12, 9);
-    ctx.fillStyle = army.color || '#e0584f';
-    ctx.fill();
-    ctx.restore();
+    // Real National Flag on left side (falls back to nation heraldic color in medieval eras)
+    if (flagSpec?.useModernFlag) {
+      drawMiniFlagCanvas(ctx, 10, 13, 52, 36, flagSpec, army.color || '#e0584f');
+    } else {
+      ctx.save();
+      drawRoundedRect(ctx, 10, 10, 48, h - 20, 8);
+      ctx.fillStyle = army.color || '#e0584f';
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(icon, 34, h / 2 + 1);
+    }
 
-    // Unit-type glyph centered inside left nation block
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 23px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(icon, 30, h / 2 + 1);
-
-    // Crisp strength text
+    // Crisp strength + tiny unit glyph when using modern flag
     ctx.fillStyle = army.isRetreating ? '#c4453c' : '#2e1d10';
-    ctx.font = '900 25px "Fredoka", "Nunito", sans-serif';
+    ctx.font = '900 24px "Fredoka", "Nunito", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(strText, 64, h * 0.42);
+    const orderGlyph =
+      order === 'spearhead'
+        ? '⚡'
+        : order === 'entrench_defense'
+          ? '🛡'
+          : order === 'frontline_attack'
+            ? '»'
+            : '';
+    const displayText = flagSpec?.useModernFlag
+      ? `${icon}${strText}${orderGlyph}`
+      : `${strText}${orderGlyph}`;
+    ctx.fillText(displayText, 68, h * 0.41);
 
     // Sleek morale bar along lower strip
-    const barX = 64;
+    const barX = 68;
     const barY = h - 18;
-    const barW = w - 78;
+    const barW = w - 82;
     const barH = 7;
     drawRoundedRect(ctx, barX, barY, barW, barH, 3);
     ctx.fillStyle = '#dfd0b4';
@@ -522,7 +578,12 @@ export class UnitMiniatures {
     return { style: 'sail', carriers: 0 };
   }
 
-  private syncNavies(list: RenderNavyState[], snapshot: SimSnapshot | null, year: number): void {
+  private syncNavies(
+    list: RenderNavyState[],
+    snapshot: SimSnapshot | null,
+    year: number,
+    countryFlags?: Record<string, FlagSpec>
+  ): void {
     const activeIds = new Set<string>();
 
     for (const navy of list) {
@@ -553,7 +614,8 @@ export class UnitMiniatures {
       actor.isMoving = locInfo.moving;
       actor.selectionRing.visible = navy.id === this.selectedNavyId;
 
-      this.updateNavyBadge(actor, navy, carriers, style);
+      const flagSpec = countryFlags?.[navy.ownerId] ?? snapshot?.countries[navy.ownerId]?.flagSpec;
+      this.updateNavyBadge(actor, navy, carriers, style, flagSpec);
     }
 
     for (const [id, actor] of this.navies.entries()) {
@@ -697,9 +759,11 @@ export class UnitMiniatures {
     actor: NavyActor,
     navy: RenderNavyState,
     carriers: number,
-    style: NavalHullStyle
+    style: NavalHullStyle,
+    flagSpec?: FlagSpec
   ): void {
-    const key = `${navy.shipCount}|${carriers}|${style}|${navy.color}|${navy.mission}`;
+    const flagKey = flagSpec ? `${flagSpec.iso2 ?? ''}:${flagSpec.layout}:${flagSpec.useModernFlag ? 1 : 0}` : 'none';
+    const key = `${navy.shipCount}|${carriers}|${style}|${navy.color}|${flagKey}|${navy.mission}`;
     if (key === actor.lastBadgeKey) return;
     actor.lastBadgeKey = key;
     actor.pickCollider.userData.locationId = navy.locationId;
@@ -716,22 +780,30 @@ export class UnitMiniatures {
     ctx.strokeStyle = style === 'carrier' ? '#7ec8f2' : '#2d4e66';
     ctx.stroke();
 
-    drawRoundedRect(ctx, 6, 6, 40, h - 12, 8);
-    ctx.fillStyle = navy.color || '#3e85c4';
-    ctx.fill();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 21px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(style === 'carrier' ? '✈' : '⚓', 26, h / 2 + 1);
+    if (flagSpec?.useModernFlag) {
+      drawMiniFlagCanvas(ctx, 10, 12, 44, 32, flagSpec, navy.color || '#3e85c4');
+    } else {
+      drawRoundedRect(ctx, 6, 6, 40, h - 12, 8);
+      ctx.fillStyle = navy.color || '#3e85c4';
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(style === 'carrier' ? '✈' : '⚓', 26, h / 2 + 1);
+    }
 
     ctx.fillStyle = style === 'carrier' ? '#fff7e0' : '#243c4f';
-    ctx.font = '900 22px "Fredoka", sans-serif';
+    ctx.font = '900 20px "Fredoka", sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const label = carriers > 0 ? `CV×${carriers} (${navy.shipCount})` : `${navy.shipCount}`;
-    ctx.fillText(label, 54, h / 2 + 1);
+    const label =
+      carriers > 0
+        ? `✈ ${carriers} (${navy.shipCount})`
+        : flagSpec?.useModernFlag
+          ? `⚓ ${navy.shipCount}`
+          : `${navy.shipCount}`;
+    ctx.fillText(label, 60, h / 2 + 1);
 
     actor.badgeTex.needsUpdate = true;
   }
@@ -821,6 +893,141 @@ export class UnitMiniatures {
       shockwave,
       age: 0,
       maxAge: 14,
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // HOI4-Style 3D Military Strike VFX (Airstrikes, Cruise Missiles, Drones,
+  // Carrier Strikes, Cyber EMP Pulses & Strategic Bombing!)
+  // --------------------------------------------------------------------------
+  private syncMilitaryStrikes(strikes: MilitaryStrikeEvent[], snapshot: SimSnapshot | null): void {
+    for (const ev of strikes) {
+      if (this.seenStrikeIds.has(ev.id)) continue;
+      this.seenStrikeIds.add(ev.id);
+
+      if (ev.strikeType === 'nuclear_strike') {
+        // Dedup if already spawned via nukeStrikes
+        if (!this.seenNukeIds.has(ev.id)) {
+          this.seenNukeIds.add(ev.id);
+          this.spawnNuclearMushroomCloud({
+            id: ev.id,
+            attackerId: ev.attackerId,
+            targetLocationId: ev.targetLocationId,
+            x: ev.x,
+            z: ev.z,
+            dayCount: ev.dayCount,
+            casualties: ev.casualties,
+          });
+        }
+        continue;
+      }
+
+      this.spawnMilitaryStrikeVfx(ev, snapshot);
+    }
+  }
+
+  private spawnMilitaryStrikeVfx(ev: MilitaryStrikeEvent, snapshot: SimSnapshot | null): void {
+    const loc = this.worldStatic?.locations[ev.targetLocationId];
+    const tx = loc ? loc.centroid[0] : ev.x;
+    const tz = loc ? loc.centroid[1] : ev.z;
+    const ty = loc ? getLandTopY(loc) : 0.6;
+
+    const root = new THREE.Group();
+    root.position.set(tx, ty, tz);
+    root.scale.setScalar(1.4);
+
+    const actors: THREE.Object3D[] = [];
+    const ringColor =
+      ev.strikeType === 'cyber_strike'
+        ? '#5ef2ff'
+        : ev.strikeType === 'drone_swarm'
+          ? '#ffd24a'
+          : '#ff7043';
+    const ring = new THREE.Mesh(
+      this.nukeShockGeo,
+      new THREE.MeshBasicMaterial({
+        color: ringColor,
+        transparent: true,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.position.y = 0.2;
+    root.add(ring);
+
+    let curve: THREE.QuadraticBezierCurve3 | undefined;
+
+    if (ev.strikeType === 'cruise_missile') {
+      // Parabolic blazing missile from attacker capital (or offset direction) into target!
+      const capId = snapshot?.countries[ev.attackerId]?.capitalLocationId;
+      const capLoc = capId ? this.worldStatic?.locations[capId] : undefined;
+      const dx = capLoc ? capLoc.centroid[0] - tx : -12;
+      const dz = capLoc ? capLoc.centroid[1] - tz : -8;
+      const dist = Math.max(4, Math.min(28, Math.hypot(dx, dz)));
+      const dirX = dx / Math.max(0.1, Math.hypot(dx, dz));
+      const dirZ = dz / Math.max(0.1, Math.hypot(dx, dz));
+      const p0 = new THREE.Vector3(dirX * dist, 1.4, dirZ * dist);
+      const p2 = new THREE.Vector3(0, 0.25, 0);
+      const mid = p0.clone().lerp(p2, 0.5);
+      mid.y += Math.max(4.5, dist * 0.35);
+      curve = new THREE.QuadraticBezierCurve3(p0, mid, p2);
+
+      const missile = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.9, 6).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: '#fff2cc' })
+      );
+      const flame = new THREE.Mesh(
+        new THREE.SphereGeometry(0.24, 8, 6),
+        new THREE.MeshBasicMaterial({ color: '#ff6a26' })
+      );
+      flame.position.z = -0.5;
+      missile.add(flame);
+      root.add(missile);
+      actors.push(missile);
+    } else if (ev.strikeType === 'drone_swarm') {
+      // 10 tiny zippy autonomous drones buzzing in a vortex!
+      const droneGeo = new THREE.OctahedronGeometry(0.16, 0);
+      const droneMat = new THREE.MeshBasicMaterial({ color: '#ffe066' });
+      for (let i = 0; i < 10; i++) {
+        const d = new THREE.Mesh(droneGeo, droneMat);
+        root.add(d);
+        actors.push(d);
+      }
+    } else if (ev.strikeType === 'cyber_strike') {
+      // Rising pulsing cyan/violet cyber cubes + EMP ring!
+      const cubeGeo = new THREE.BoxGeometry(0.28, 0.28, 0.28);
+      const cubeMat = new THREE.MeshBasicMaterial({
+        color: '#64f5ff',
+        transparent: true,
+        opacity: 0.9,
+      });
+      for (let i = 0; i < 8; i++) {
+        const c = new THREE.Mesh(cubeGeo, cubeMat);
+        root.add(c);
+        actors.push(c);
+      }
+    } else {
+      // airstrike / carrier_strike / strategic_bombing: swooping jet squadron + bomb bursts!
+      const count = ev.strikeType === 'strategic_bombing' ? 5 : 3;
+      const jetGeo = new THREE.ConeGeometry(0.22, 0.72, 3).rotateX(Math.PI / 2);
+      for (let i = 0; i < count; i++) {
+        const jet = new THREE.Mesh(jetGeo, this.jetMat);
+        root.add(jet);
+        actors.push(jet);
+      }
+    }
+
+    this.strikeGroup.add(root);
+    this.strikeVfxs.push({
+      id: ev.id,
+      strikeType: ev.strikeType,
+      root,
+      actors,
+      ring,
+      curve,
+      age: 0,
+      maxAge: ev.strikeType === 'strategic_bombing' ? 6.5 : 5.0,
     });
   }
 
@@ -1294,6 +1501,71 @@ export class UnitMiniatures {
       (n.shockwave.material as THREE.MeshBasicMaterial).opacity = (1 - shockFrac) * 0.9;
     }
 
+    // Update HOI4 Military Strike VFX (Airstrikes, Cruise Missiles, Drone Swarms, Cyber EMP!)
+    for (let i = this.strikeVfxs.length - 1; i >= 0; i--) {
+      const sv = this.strikeVfxs[i];
+      sv.age += dt;
+      if (sv.age >= sv.maxAge) {
+        this.strikeGroup.remove(sv.root);
+        this.strikeVfxs.splice(i, 1);
+        continue;
+      }
+      const frac = sv.age / sv.maxAge;
+      const ringMat = sv.ring.material as THREE.MeshBasicMaterial;
+
+      if (sv.strikeType === 'cruise_missile' && sv.curve && sv.actors[0]) {
+        const flight = THREE.MathUtils.clamp(sv.age / 1.8, 0, 1);
+        const missile = sv.actors[0];
+        missile.visible = flight < 1;
+        if (flight < 1) {
+          const pos = sv.curve.getPoint(flight);
+          const next = sv.curve.getPoint(Math.min(1, flight + 0.03));
+          missile.position.copy(pos);
+          missile.lookAt(sv.root.position.clone().add(next));
+          sv.ring.visible = false;
+        } else {
+          const blast = THREE.MathUtils.clamp((sv.age - 1.8) / 1.8, 0, 1);
+          sv.ring.visible = blast < 1;
+          sv.ring.scale.setScalar(0.6 + blast * 4.2);
+          ringMat.opacity = (1 - blast) * 0.92;
+        }
+      } else if (sv.strikeType === 'drone_swarm') {
+        sv.ring.scale.setScalar(0.7 + frac * 2.8);
+        ringMat.opacity = Math.sin(frac * Math.PI) * 0.72;
+        for (let k = 0; k < sv.actors.length; k++) {
+          const a = elapsed * 5.8 + (k / sv.actors.length) * Math.PI * 2;
+          const r = 0.55 + Math.sin(elapsed * 4 + k) * 0.65;
+          sv.actors[k].position.set(
+            Math.cos(a) * r,
+            0.7 + Math.sin(elapsed * 7 + k * 1.4) * 0.45,
+            Math.sin(a) * r
+          );
+          sv.actors[k].scale.setScalar(Math.max(0.05, Math.sin(frac * Math.PI) * 1.1));
+        }
+      } else if (sv.strikeType === 'cyber_strike') {
+        sv.ring.scale.setScalar(0.6 + ((sv.age * 1.2) % 1) * 4.4);
+        ringMat.opacity = (1 - ((sv.age * 1.2) % 1)) * 0.9;
+        for (let k = 0; k < sv.actors.length; k++) {
+          const a = (k / sv.actors.length) * Math.PI * 2 + elapsed * 1.8;
+          const lift = ((sv.age * 0.9 + k * 0.14) % 1) * 2.6;
+          sv.actors[k].position.set(Math.cos(a) * 1.2, 0.35 + lift, Math.sin(a) * 1.2);
+          sv.actors[k].rotation.set(elapsed * 3, elapsed * 2.5, 0);
+          sv.actors[k].scale.setScalar(Math.max(0.05, (1 - frac) * 1.1));
+        }
+      } else {
+        // Airstrike / Carrier Strike / Strategic Bombing jet swoop pass
+        sv.ring.scale.setScalar(0.6 + frac * 3.8);
+        ringMat.opacity = Math.sin(frac * Math.PI) * 0.85;
+        for (let k = 0; k < sv.actors.length; k++) {
+          const offset = (k - (sv.actors.length - 1) / 2) * 0.72;
+          const sweep = (frac - 0.5) * 14;
+          const alt = 1.65 + Math.abs(frac - 0.5) * 2.8;
+          sv.actors[k].position.set(sweep, alt, offset);
+          sv.actors[k].rotation.y = Math.PI / 2;
+        }
+      }
+    }
+
     for (let i = this.dustPuffs.length - 1; i >= 0; i--) {
       const p = this.dustPuffs[i];
       p.age += dt;
@@ -1411,6 +1683,11 @@ export class UnitMiniatures {
     }
     this.nukeClouds.length = 0;
     this.seenNukeIds.clear();
+    for (const sv of this.strikeVfxs) {
+      this.strikeGroup.remove(sv.root);
+    }
+    this.strikeVfxs.length = 0;
+    this.seenStrikeIds.clear();
     this.pickableUnitMeshes.length = 0;
   }
 

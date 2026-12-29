@@ -355,7 +355,7 @@ export const MultiplayerModal: React.FC = () => {
                           className="flex items-center justify-between gap-2 rounded-xl border border-[#e3cfa6] bg-[#fffdf5] px-2.5 py-1.5"
                         >
                           <div className="flex items-center gap-2 min-w-0">
-                            {claimed && <FlagShield flag={claimed.flag} size={20} />}
+                            {claimed && <FlagShield flag={claimed.flag} flagSpec={claimed.flagSpec} iso2={claimed.iso2} size={20} />}
                             <div className="min-w-0">
                               <div className="truncate font-bold text-[#4a3525]">
                                 {p.displayName}

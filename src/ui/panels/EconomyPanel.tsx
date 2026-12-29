@@ -13,6 +13,7 @@ import {
   Route,
   X,
 } from 'lucide-react';
+import { getGovernmentDef } from '../../shared/constants';
 import { useGameStore } from '../../store/gameStore';
 import { formatDucats } from '../formatters';
 
@@ -36,6 +37,8 @@ export const EconomyPanel: React.FC = () => {
   if (!snapshot || !worldStatic) return null;
   const player = snapshot.countries[snapshot.playerCountryId];
   if (!player) return null;
+  const gov = getGovernmentDef(player.governmentType);
+  const isModern = gov.eraTier === 'modern' || gov.eraTier === 'future' || snapshot.date.year >= 1914;
 
   const b = player.monthlyBalance;
   const targetLoc =
@@ -81,8 +84,8 @@ export const EconomyPanel: React.FC = () => {
             <div className="text-[10px] font-extrabold uppercase text-[#3c8753]">
               Income (+{b.totalIncome.toFixed(1)})
             </div>
-            <Row label="Estate Taxes" val={`+${b.taxIncome.toFixed(2)}`} good />
-            <Row label="Crown Estates" val={`+${b.crownIncome.toFixed(2)}`} good />
+            <Row label={isModern ? 'Tax Revenue' : 'Estate Taxes'} val={`+${b.taxIncome.toFixed(2)}`} good />
+            <Row label={isModern ? `${gov.estateLabels.crown} Revenue` : 'Crown Estates'} val={`+${b.crownIncome.toFixed(2)}`} good />
             <Row label="Trade Profit" val={`+${b.tradeIncome.toFixed(2)}`} good />
             <Row label="Gold & Silver" val={`+${b.goldIncome.toFixed(2)}`} good />
             <Row label="Subjects" val={`+${b.vassalIncome.toFixed(2)}`} good />

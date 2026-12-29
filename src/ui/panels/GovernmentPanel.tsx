@@ -1,38 +1,133 @@
 // ============================================================================
-// Government Panel — Estates, Crown Power, 12 Societal Values, Laws,
-// Parliament Agenda/Votes & Cute Chibi Cabinet Ministers
+// Era-Adaptive Government Panel — Regime Evolution & Elections, Interest Groups
+// / Estates, 12 Societal Values, Laws, Legislature/Parliament & Modern Cabinet
 // ============================================================================
 
 import React, { useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Building2,
+  CheckCircle2,
   Crown,
   Landmark,
   Scale,
   SlidersHorizontal,
   UserCheck,
+  Vote,
 } from 'lucide-react';
 import {
   CABINET_MISSIONS,
   ESTATE_LIST,
   ESTATES,
+  GOVERNMENT_DEFS,
+  GOVERNMENT_LIST,
   SOCIETAL_VALUES,
+  getGovernmentDef,
 } from '../../shared/constants';
-import type { CabinetMissionType, EstateId } from '../../shared/types';
+import type { CabinetMissionType, EstateId, GovernmentType } from '../../shared/types';
 import { useGameStore } from '../../store/gameStore';
 import { EstateIcon } from '../CuteIcons';
 import { PortraitAvatar } from '../PortraitAvatar';
-import { formatDucats, formatSigned } from '../formatters';
+import { formatDucats, formatSigned, titleCase } from '../formatters';
 
-type GovSubTab = 'estates' | 'values' | 'laws' | 'parliament' | 'cabinet';
+type GovSubTab = 'regime' | 'estates' | 'values' | 'laws' | 'parliament' | 'cabinet';
+
+const MODERN_CHARTER_LABELS: Record<string, { name: string; description: string }> = {
+  // Tech & Corporate / Oligarchs
+  priv_noble_levy_rights: {
+    name: 'Defense Contractor Compacts',
+    description: 'Private aerospace and defense firms rapidly mobilize reserve supply lines.',
+  },
+  priv_noble_counsel: {
+    name: 'Executive Advisory Council',
+    description: 'Industry leaders advise the administration on global summits and state prestige.',
+  },
+  priv_noble_tax_exemption: {
+    name: 'Corporate R&D Tax Credits',
+    description: 'Cuts corporate capital levies, boosting investor confidence and defense tech.',
+  },
+  priv_noble_officer_corps: {
+    name: 'War College Officer Track',
+    description: 'Funds elite military academies and joint-staff command commissions.',
+  },
+  priv_noble_fort_custody: {
+    name: 'Border Defense Procurement',
+    description: 'Co-funds hardened air-defense networks and regional fortification systems.',
+  },
+  // Civic & Media / Judiciary
+  priv_clergy_monastic_schools: {
+    name: 'Public University Endowments',
+    description: 'Funds national research universities, STEM grants, and public libraries.',
+  },
+  priv_clergy_sanctuary: {
+    name: 'Civil Liberties & Press Charter',
+    description: 'Protects independent journalism and civic rights, calming public unrest.',
+  },
+  priv_clergy_tithe_share: {
+    name: 'Civic Foundation Funding Pact',
+    description: 'Coordinates public-service budgets cleanly with civic institutions.',
+  },
+  priv_clergy_hospital_order: {
+    name: 'National Public Health Network',
+    description: 'Expands regional hospitals, epidemic readiness, and preventative medicine.',
+  },
+  priv_clergy_inquisitorial_zeal: {
+    name: 'National Broadcast Service',
+    description: 'Public media channels rally civic unity and strengthen national morale.',
+  },
+  // Professionals / Business
+  priv_burgher_free_fairs: {
+    name: 'Free Trade & Export Zones',
+    description: 'Streamlined customs zones attract global commerce and high-value trade.',
+  },
+  priv_burgher_guild_autonomy: {
+    name: 'Tech Venture & Startup Grants',
+    description: 'Supports independent engineering hubs, lifting industrial productivity.',
+  },
+  priv_burgher_merchant_fleet: {
+    name: 'Commercial Shipping Subsidies',
+    description: 'Co-funds container fleets, deepwater ports, and maritime security patrols.',
+  },
+  priv_burgher_indebted_credit: {
+    name: 'Central Bank Bond Facility',
+    description: 'Institutional bond syndicates lower sovereign borrowing rates and tame inflation.',
+  },
+  priv_burgher_free_cities: {
+    name: 'Metropolitan Innovation Hubs',
+    description: 'Empowers city councils to attract talent and accelerate urban literacy.',
+  },
+  // Labor & Voters
+  priv_commoner_commons_grazing: {
+    name: 'Agricultural & Food Subsidies',
+    description: 'Supports family farms and conservation lands, boosting harvests and approval.',
+  },
+  priv_commoner_yeoman_militia: {
+    name: 'National Reserve Training Act',
+    description: 'Funds volunteer reserve drills, expanding ready national manpower.',
+  },
+  priv_commoner_grain_dole: {
+    name: 'Strategic Food & Energy Reserve',
+    description: 'Maintains emergency supply buffers to prevent shortages and speed recovery.',
+  },
+  priv_commoner_corvee_roads: {
+    name: 'Federal Highway & Rail Corps',
+    description: 'Public infrastructure crews expand highways and bridges, lowering transit costs.',
+  },
+  priv_commoner_free_movement: {
+    name: 'Labor Mobility & Workforce Act',
+    description: 'Removes regional barriers so workers move freely to growing metro centers.',
+  },
+};
 
 export const GovernmentPanel: React.FC = () => {
   const snapshot = useGameStore((s) => s.snapshot);
   const worldStatic = useGameStore((s) => s.worldStatic);
   const sendCommand = useGameStore((s) => s.sendCommand);
+  const transitionGovernment = useGameStore((s) => s.transitionGovernment);
+  const callElection = useGameStore((s) => s.callElection);
 
-  const [subTab, setSubTab] = useState<GovSubTab>('estates');
+  const [subTab, setSubTab] = useState<GovSubTab>('regime');
   const [expandedEstate, setExpandedEstate] = useState<EstateId | null>('nobles');
   const [cabinetTargets, setCabinetTargets] = useState<
     Record<string, { mission: CabinetMissionType | ''; locId: string; countryId: string }>
@@ -56,6 +151,14 @@ export const GovernmentPanel: React.FC = () => {
   const player = snapshot.countries[snapshot.playerCountryId];
   if (!player) return null;
 
+  const gov = getGovernmentDef(player.governmentType);
+  const isModern = gov.eraTier === 'modern' || gov.eraTier === 'future' || snapshot.date.year >= 1914;
+  const currentGovId: GovernmentType = player.governmentType ?? 'feudal_monarchy';
+  const seats = player.parliamentSeats ?? { ruling: 54, opposition: 46 };
+  const totalSeats = Math.max(1, seats.ruling + seats.opposition);
+  const rulingSeatPct = Math.round((seats.ruling / totalSeats) * 100);
+  const approvalVal = Math.round(player.approvalRating ?? player.legitimacy);
+
   const privilegesByEstate = Object.values(worldStatic.privileges).reduce<
     Record<string, typeof worldStatic.privileges[string][]>
   >((acc, priv) => {
@@ -65,14 +168,15 @@ export const GovernmentPanel: React.FC = () => {
 
   return (
     <div className="space-y-3">
-      {/* Sub-tab Pills */}
-      <div className="grid grid-cols-5 gap-1">
+      {/* Sub-tab Pills (6 clean tabs) */}
+      <div className="grid grid-cols-6 gap-1">
         {(
           [
-            { id: 'estates', label: 'Estates', icon: Crown },
+            { id: 'regime', label: 'Regime', icon: Building2 },
+            { id: 'estates', label: isModern ? 'Groups' : 'Estates', icon: Crown },
             { id: 'values', label: 'Values', icon: SlidersHorizontal },
             { id: 'laws', label: 'Laws', icon: Scale },
-            { id: 'parliament', label: 'Parl.', icon: Landmark },
+            { id: 'parliament', label: gov.isDemocratic ? 'Cong.' : 'Parl.', icon: Landmark },
             { id: 'cabinet', label: 'Cabinet', icon: UserCheck },
           ] as const
         ).map((t) => {
@@ -82,7 +186,7 @@ export const GovernmentPanel: React.FC = () => {
             <button
               key={t.id}
               onClick={() => setSubTab(t.id)}
-              className={`flex flex-col items-center gap-0.5 rounded-xl border-2 px-1.5 py-1.5 text-[10px] font-extrabold transition ${
+              className={`flex flex-col items-center gap-0.5 rounded-xl border-2 px-1 py-1.5 text-[9.5px] font-extrabold transition ${
                 active
                   ? 'border-[#4a3525] bg-[#fce3a4] text-[#3d2410] shadow-[0_2px_0_#4a3525]'
                   : 'border-[#cbb28b] bg-[#fffcf3] text-[#755841] hover:border-[#4a3525]'
@@ -95,15 +199,168 @@ export const GovernmentPanel: React.FC = () => {
         })}
       </div>
 
-      {/* 1. ESTATES & CROWN POWER */}
+      {/* 0. REGIME EVOLUTION, ELECTIONS & REFORM */}
+      {subTab === 'regime' && (
+        <div className="space-y-2.5 text-xs">
+          {/* Active Regime Card */}
+          <div className="parchment-card space-y-2.5 border-2 border-[#4a3525] bg-gradient-to-b from-[#fffdf5] to-[#f8e7c5] p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-extrabold uppercase tracking-wide text-[#755841]">
+                  {titleCase(gov.eraTier)} Government · {gov.isDemocratic ? 'Democratic' : 'Non-Democratic'}
+                </div>
+                <div className="font-display text-base font-bold text-[#3d2410]">
+                  {gov.name}
+                </div>
+                {player.rulingPartyName && (
+                  <div className="text-[11px] font-bold text-[#2c668a]">
+                    Ruling Party: {player.rulingPartyName}
+                  </div>
+                )}
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-bold text-[#755841]">
+                  {gov.legitimacyLabel}
+                </div>
+                <div
+                  className={`font-display text-base font-bold ${
+                    approvalVal >= 55
+                      ? 'text-[#3c8753]'
+                      : approvalVal >= 35
+                        ? 'text-[#b57b1d]'
+                        : 'text-[#cc4b41]'
+                  }`}
+                >
+                  {approvalVal}%
+                </div>
+              </div>
+            </div>
+
+            <p className="text-[11px] font-semibold text-[#5e4430]">{gov.description}</p>
+
+            {/* Legislature / Congress Seat Split & Election Countdown */}
+            {gov.isDemocratic && (
+              <div className="space-y-1.5 rounded-xl border border-[#cbb28b] bg-[#fffdf5] p-2.5">
+                <div className="flex items-center justify-between text-[11px] font-bold">
+                  <span className="flex items-center gap-1 text-[#2c668a]">
+                    <Vote className="h-3.5 w-3.5" />
+                    Legislature Seats ({seats.ruling} vs {seats.opposition})
+                  </span>
+                  <span className="text-[#5e4430]">
+                    Next Election: {player.nextElectionYear ?? snapshot.date.year + Math.max(1, gov.electionCycleYears)}
+                  </span>
+                </div>
+                <div className="flex h-2.5 overflow-hidden rounded-full border border-[#4a3525] bg-[#f4e4c1]">
+                  <div
+                    className="h-full bg-[#4c9cc4]"
+                    style={{ width: `${rulingSeatPct}%` }}
+                    title={`Ruling Coalition: ${seats.ruling}`}
+                  />
+                  <div
+                    className="h-full bg-[#e07a5f]"
+                    style={{ width: `${100 - rulingSeatPct}%` }}
+                    title={`Opposition: ${seats.opposition}`}
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={callElection}
+                  className="storybook-btn storybook-btn-gold mt-1 w-full py-1.5 text-xs"
+                >
+                  <Vote className="h-3.5 w-3.5" />
+                  Call National Election
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Government Evolution Tree */}
+          <div className="parchment-card space-y-2 p-3">
+            <div className="font-display text-sm font-bold text-[#4a3525]">
+              Government Evolution &amp; Reform
+            </div>
+            <p className="text-[10px] font-semibold text-[#755841]">
+              Evolve your state from Feudal Monarchy to Constitutional Monarchy,
+              Modern Democracy, or Future Technocracy as technology advances.
+            </p>
+            <div className="space-y-1.5">
+              {GOVERNMENT_LIST.map((govId) => {
+                const def = GOVERNMENT_DEFS[govId];
+                const isCurrent = def.id === currentGovId;
+                const hasReqAdv = def.requiresAdvanceId
+                  ? player.researchedAdvanceIds.includes(def.requiresAdvanceId)
+                  : false;
+                const meetsMinYear =
+                  def.minYear !== undefined ? snapshot.date.year >= def.minYear : false;
+                const unlocked =
+                  def.requiresAdvanceId || def.minYear !== undefined
+                    ? hasReqAdv || meetsMinYear
+                    : true;
+                const fromOk = def.canTransitionFrom.includes(currentGovId);
+                const canTransition = !isCurrent && unlocked && fromOk;
+
+                return (
+                  <div
+                    key={def.id}
+                    className={`flex items-center justify-between gap-2 rounded-xl border-2 px-2.5 py-2 ${
+                      isCurrent
+                        ? 'border-[#4a3525] bg-[#fce3a4]'
+                        : canTransition
+                          ? 'border-[#74c489] bg-[#fffdf5]'
+                          : 'border-[#e3cfa6] bg-[#f7efe0] opacity-75'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 font-display text-xs font-bold text-[#4a3525]">
+                        {isCurrent && <CheckCircle2 className="h-3.5 w-3.5 text-[#3c8753]" />}
+                        <span>{def.name}</span>
+                        <span className="rounded bg-[#f4e4c1] px-1 text-[9px] font-extrabold uppercase text-[#755841]">
+                          {def.eraTier}
+                        </span>
+                      </div>
+                      <div className="text-[10px] font-semibold text-[#5e4430]">
+                        {def.description}
+                      </div>
+                      <div className="mt-0.5 text-[9.5px] font-bold text-[#755841]">
+                        {def.minYear ? `Era ${def.minYear}+ · ` : ''}
+                        {def.isDemocratic
+                          ? `Elections every ${def.electionCycleYears}y · `
+                          : ''}
+                        Cost: -{def.reformCostStability} Stability
+                      </div>
+                    </div>
+
+                    {isCurrent ? (
+                      <span className="shrink-0 rounded-lg bg-[#4f9e66] px-2 py-0.5 text-[10px] font-extrabold text-white">
+                        Active
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={!canTransition}
+                        onClick={() => transitionGovernment(def.id)}
+                        className="storybook-btn storybook-btn-gold shrink-0 px-2.5 py-1 text-[10px]"
+                      >
+                        Reform
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 1. INTEREST GROUPS / ESTATES & EXECUTIVE AUTHORITY */}
       {subTab === 'estates' && (
         <div className="space-y-2.5">
-          {/* Crown Power Gauge */}
+          {/* Executive Authority / Crown Power Gauge */}
           <div className="parchment-card p-3">
             <div className="flex items-center justify-between">
               <span className="flex items-center gap-1.5 font-display text-sm font-bold">
                 <EstateIcon estateId="crown" size={20} />
-                Crown Power Balance
+                {gov.crownLabel} Balance
               </span>
               <span className="font-display text-base font-bold text-[#b57b1d]">
                 {Math.round(player.crownPower)}%
@@ -120,7 +377,7 @@ export const GovernmentPanel: React.FC = () => {
                       width: `${est.power}%`,
                       backgroundColor: ESTATES[eid].color,
                     }}
-                    title={`${ESTATES[eid].name}: ${est.power.toFixed(1)}%`}
+                    title={`${gov.estateLabels[eid]}: ${est.power.toFixed(1)}%`}
                   />
                 );
               })}
@@ -132,16 +389,16 @@ export const GovernmentPanel: React.FC = () => {
                     className="h-2 w-2 rounded-full border border-[#4a3525]"
                     style={{ backgroundColor: ESTATES[eid].color }}
                   />
-                  {ESTATES[eid].name} {Math.round(player.estates[eid]?.power ?? 0)}%
+                  {gov.estateLabels[eid]} {Math.round(player.estates[eid]?.power ?? 0)}%
                 </span>
               ))}
             </div>
           </div>
 
-          {/* 5 Estate Cards */}
+          {/* 4 Interest Group / Estate Cards */}
           {ESTATE_LIST.filter((e) => e !== 'crown').map((eid) => {
             const est = player.estates[eid];
-            const meta = ESTATES[eid];
+            const displayName = gov.estateLabels[eid];
             const privs = privilegesByEstate[eid] ?? [];
             const isExpanded = expandedEstate === eid;
             if (!est) return null;
@@ -153,10 +410,10 @@ export const GovernmentPanel: React.FC = () => {
                     <EstateIcon estateId={eid} size={26} />
                     <div>
                       <div className="font-display text-sm font-bold text-[#4a3525]">
-                        {meta.name}
+                        {displayName}
                       </div>
                       <div className="text-[10px] font-bold text-[#755841]">
-                        Power {Math.round(est.power)}% · Wealth {formatDucats(est.wealth)}d
+                        Influence {Math.round(est.power)}% · Capital {formatDucats(est.wealth)}d
                       </div>
                     </div>
                   </div>
@@ -170,7 +427,7 @@ export const GovernmentPanel: React.FC = () => {
                             : 'text-[#cc4b41]'
                       }`}
                     >
-                      {Math.round(est.satisfaction)}% Sat.
+                      {Math.round(est.satisfaction)}% {isModern ? 'Approval' : 'Sat.'}
                     </div>
                     <div className="text-[10px] font-bold text-[#755841]">
                       Target {Math.round(est.targetSatisfaction)}%
@@ -181,7 +438,7 @@ export const GovernmentPanel: React.FC = () => {
                 {/* Tax Rate Slider */}
                 <div className="rounded-xl border border-[#e3cfa6] bg-[#fdf8ea] px-2.5 py-1.5">
                   <div className="flex items-center justify-between text-[11px] font-bold">
-                    <span>Estate Tax Rate</span>
+                    <span>{isModern ? 'Sector Tax Rate' : 'Estate Tax Rate'}</span>
                     <span className="font-display text-[#8c5a18]">
                       {Math.round(est.taxRate * 100)}%
                     </span>
@@ -203,18 +460,19 @@ export const GovernmentPanel: React.FC = () => {
                   />
                 </div>
 
-                {/* Privileges Toggle */}
+                {/* Policy Concessions / Privileges Toggle */}
                 <div>
                   <button
                     onClick={() => setExpandedEstate(isExpanded ? null : eid)}
                     className="text-[11px] font-extrabold text-[#755841] hover:text-[#4a3525]"
                   >
-                    {isExpanded ? '▾' : '▸'} Privileges ({est.privileges.length}/{privs.length})
+                    {isExpanded ? '▾' : '▸'} {isModern ? 'Policy Charters' : 'Privileges'} ({est.privileges.length}/{privs.length})
                   </button>
                   {isExpanded && (
                     <div className="mt-1.5 space-y-1">
                       {privs.map((priv) => {
                         const granted = est.privileges.includes(priv.id);
+                        const modernCopy = isModern ? MODERN_CHARTER_LABELS[priv.id] : undefined;
                         return (
                           <div
                             key={priv.id}
@@ -225,16 +483,19 @@ export const GovernmentPanel: React.FC = () => {
                             }`}
                           >
                             <div className="min-w-0">
-                              <div className="font-bold text-[#4a3525]">{priv.name}</div>
+                              <div className="font-bold text-[#4a3525]">
+                                {modernCopy?.name ?? priv.name}
+                              </div>
                               <div className="text-[10px] text-[#755841]">
-                                {priv.description}
+                                {modernCopy?.description ?? priv.description}
                               </div>
                               <div className="mt-0.5 flex flex-wrap gap-1 text-[9px] font-extrabold">
                                 <span className="rounded bg-[#fff8e7] px-1 text-[#3c8753]">
-                                  Sat {formatSigned(priv.satisfactionDelta)}
+                                  {isModern ? 'Approval' : 'Sat'}{' '}
+                                  {formatSigned(priv.satisfactionDelta)}
                                 </span>
                                 <span className="rounded bg-[#fff8e7] px-1 text-[#cc4b41]">
-                                  Crown {formatSigned(priv.crownPowerDelta)}
+                                  {gov.crownLabel.split(' ')[0]} {formatSigned(priv.crownPowerDelta)}
                                 </span>
                               </div>
                             </div>
@@ -264,12 +525,12 @@ export const GovernmentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 2. 12 EU5 SOCIETAL VALUES */}
+      {/* 2. 12 SOCIETAL VALUES */}
       {subTab === 'values' && (
         <div className="space-y-2">
           <div className="parchment-card px-3 py-2 text-[11px] font-semibold text-[#5e4430]">
             Societal Values drift monthly toward their target based on your Laws,
-            Estate Privileges, and Events.
+            Regime Reforms, and National Events.
           </div>
           {SOCIETAL_VALUES.map((meta) => {
             const st = player.societalValues[meta.id] ?? { value: 0, target: 0 };
@@ -294,11 +555,8 @@ export const GovernmentPanel: React.FC = () => {
                   <span style={{ color: meta.rightColor }}>{meta.rightLabel}</span>
                 </div>
 
-                {/* Tug-of-war bar */}
                 <div className="relative mt-1.5 h-3 w-full overflow-hidden rounded-full border-2 border-[#4a3525] bg-[#f4e4c1]">
-                  {/* Center divider */}
                   <div className="absolute top-0 bottom-0 left-1/2 w-[2px] -translate-x-1/2 bg-[#4a3525]/35" />
-                  {/* Fill from center */}
                   <div
                     className="absolute top-0 bottom-0 transition-all"
                     style={{
@@ -307,7 +565,6 @@ export const GovernmentPanel: React.FC = () => {
                       backgroundColor: st.value < 0 ? meta.leftColor : meta.rightColor,
                     }}
                   />
-                  {/* Target pin */}
                   <div
                     className="absolute top-0 bottom-0 w-1 bg-[#4a3525]"
                     style={{ left: `calc(${targetPct}% - 2px)` }}
@@ -383,7 +640,7 @@ export const GovernmentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 4. PARLIAMENT */}
+      {/* 4. LEGISLATURE / CONGRESS / PARLIAMENT */}
       {subTab === 'parliament' && (
         <div className="parchment-card space-y-3 p-3.5 text-xs">
           <div className="flex items-center justify-between">
@@ -391,14 +648,18 @@ export const GovernmentPanel: React.FC = () => {
               <Landmark className="h-5 w-5 text-[#b57b1d]" />
               <div>
                 <div className="font-display text-sm font-bold text-[#4a3525]">
-                  Estates Parliament
+                  {gov.isDemocratic
+                    ? player.governmentType === 'presidential_republic'
+                      ? 'National Congress'
+                      : 'National Parliament'
+                    : 'State Assembly'}
                 </div>
                 <div className="text-[11px] font-semibold text-[#755841]">
                   {player.parliament.inSession
-                    ? 'Parliament is currently in session!'
+                    ? 'A major bill is currently on the floor!'
                     : player.parliament.cooldownMonths > 0
-                      ? `Next session ready in ${player.parliament.cooldownMonths} months`
-                      : 'Ready to summon the Estates'}
+                      ? `Next legislative session ready in ${player.parliament.cooldownMonths} months`
+                      : 'Ready to introduce a national agenda'}
                 </div>
               </div>
             </div>
@@ -421,10 +682,9 @@ export const GovernmentPanel: React.FC = () => {
                 Reward: {player.parliament.agenda.rewardEffect}
               </div>
 
-              {/* Support Meter */}
               <div>
                 <div className="flex justify-between text-[11px] font-bold">
-                  <span>Parliament Support</span>
+                  <span>Floor Support</span>
                   <span
                     className={
                       player.parliament.agenda.support >= 50
@@ -449,7 +709,6 @@ export const GovernmentPanel: React.FC = () => {
                 </div>
               </div>
 
-              {/* Bribe / Persuade Estates */}
               <div className="grid grid-cols-2 gap-1.5 pt-1">
                 {ESTATE_LIST.filter((e) => e !== 'crown').map((eid) => {
                   const cost = player.parliament.agenda?.estateBribeCost[eid] ?? 25;
@@ -462,11 +721,11 @@ export const GovernmentPanel: React.FC = () => {
                       }
                       className="storybook-btn flex items-center justify-between px-2 py-1.5 text-[11px]"
                     >
-                      <span className="flex items-center gap-1">
+                      <span className="flex items-center gap-1 truncate">
                         <EstateIcon estateId={eid} size={16} />
-                        {ESTATES[eid].name}
+                        <span className="truncate">{gov.estateLabels[eid]}</span>
                       </span>
-                      <span className="text-[#8c5a18]">{cost}d</span>
+                      <span className="shrink-0 text-[#8c5a18]">{cost}d</span>
                     </button>
                   );
                 })}
@@ -479,7 +738,7 @@ export const GovernmentPanel: React.FC = () => {
               className="storybook-btn storybook-btn-gold w-full py-2.5 text-sm"
             >
               <Landmark className="h-4 w-4" />
-              Summon Parliament
+              {gov.isDemocratic ? 'Convene Legislative Session' : 'Summon Assembly'}
             </button>
           )}
 
@@ -491,10 +750,10 @@ export const GovernmentPanel: React.FC = () => {
         </div>
       )}
 
-      {/* 5. CABINET MINISTERS */}
+      {/* 5. ERA-ADAPTIVE CABINET */}
       {subTab === 'cabinet' && (
         <div className="space-y-2.5">
-          {player.cabinet.map((slot) => {
+          {player.cabinet.map((slot, idx) => {
             const draft = cabinetTargets[slot.id] ?? {
               mission: slot.mission ?? 'increase_control',
               locId: slot.targetLocationId ?? playerLocations[0]?.id ?? '',
@@ -502,6 +761,7 @@ export const GovernmentPanel: React.FC = () => {
             };
             const missionMeta = draft.mission ? CABINET_MISSIONS[draft.mission] : null;
             const currentMeta = slot.mission ? CABINET_MISSIONS[slot.mission] : null;
+            const roleTitle = gov.cabinetRoles[idx % gov.cabinetRoles.length] ?? 'Minister';
 
             return (
               <div key={slot.id} className="parchment-card space-y-2 p-3 text-xs">
@@ -512,6 +772,8 @@ export const GovernmentPanel: React.FC = () => {
                     estateId={slot.estateId}
                     cultureId={player.primaryCultureId}
                     religionId={player.religionId}
+                    governmentType={player.governmentType}
+                    year={snapshot.date.year}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between">
@@ -523,7 +785,7 @@ export const GovernmentPanel: React.FC = () => {
                       </span>
                     </div>
                     <div className="text-[10px] font-bold text-[#755841]">
-                      {ESTATES[slot.estateId]?.name} Minister ·{' '}
+                      {roleTitle} ({gov.estateLabels[slot.estateId]}) ·{' '}
                       {currentMeta ? currentMeta.label : 'Idle'}
                     </div>
                     {slot.mission && (
@@ -537,7 +799,6 @@ export const GovernmentPanel: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Mission Controls */}
                 <div className="grid grid-cols-1 gap-1.5">
                   <select
                     value={draft.mission}

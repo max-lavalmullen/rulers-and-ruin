@@ -8,9 +8,11 @@ import type {
   CountryFlag,
   EstateId,
   FlagEmblem,
+  FlagSpec,
   MapMode,
   PopClass,
 } from '../shared/types';
+import { RealFlagSVG } from './RealFlags';
 
 const INK = '#4a3525';
 
@@ -171,10 +173,25 @@ function renderEmblem(emblem: FlagEmblem, color: string) {
 
 export const FlagShield: React.FC<{
   flag: CountryFlag;
+  flagSpec?: FlagSpec;
+  iso2?: string;
   size?: number;
   className?: string;
-}> = ({ flag, size = 32, className = '' }) => {
+}> = ({ flag, flagSpec, iso2, size = 32, className = '' }) => {
   const clipId = React.useId();
+
+  // Render authentic real national vector flag for modern / flagSpec nations
+  if (flagSpec?.useModernFlag || (flagSpec && flagSpec.layout !== 'historical')) {
+    return (
+      <RealFlagSVG
+        iso2={iso2 ?? flagSpec.iso2}
+        flagSpec={flagSpec}
+        size={size}
+        className={className}
+      />
+    );
+  }
+
   const shieldPath = 'M4 4.5 C4 3, 5.2 2, 7 2 H25 C26.8 2, 28 3, 28 4.5 V16.5 C28 23.5, 21.5 28.5, 16 30.5 C10.5 28.5, 4 23.5, 4 16.5 Z';
 
   return (

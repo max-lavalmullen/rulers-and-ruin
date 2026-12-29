@@ -1,17 +1,21 @@
 // ============================================================================
-// EU5 Government: Estates, Crown Power, Laws, Parliament,
-// 12 Societal Values, Cabinet Missions & Royal Succession
+// Rulers & Ruin Government: Era-Evolving Regimes (1337 -> Modern Democracy ->
+// Technocracy), Democratic Elections, Interest Groups / Estates, Crown / Executive
+// Power, Laws, Parliament, 12 Societal Values, Cabinet Missions & Succession
 // ============================================================================
 
 import {
   ESTATE_LIST,
+  GOVERNMENT_DEFS,
   POP_CLASSES,
   SOCIETAL_VALUES,
+  getGovernmentDef,
 } from '../../shared/constants';
 import type {
   Country,
   EstateId,
   GameState,
+  GovernmentType,
   ParliamentAgenda,
   SocietalValueId,
 } from '../../shared/types';
@@ -34,16 +38,16 @@ interface ParliamentTemplate {
 const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
   {
     id: 'war_taxes',
-    title: 'Royal Subsidy & War Chest',
-    description: 'Petition the Estates for an extraordinary treasury grant to fund the realm.',
-    rewardEffect: '+Treasury (10 months income) & +5 Crown Power drift',
+    title: 'Budget & Defense Appropriation',
+    description: 'Petition the legislature for an extraordinary treasury grant to fund the realm.',
+    rewardEffect: '+Treasury (10 months income) & +5 Executive Authority drift',
     apply: (state, country) => {
       const grant = Math.max(60, Math.round(country.monthlyBalance.totalIncome * 10));
       country.treasury = Number((country.treasury + grant).toFixed(2));
       country.crownPower = clamp(country.crownPower + 3, 0, 100);
       addNotification(state, {
-        title: 'Parliament Passed: Royal Subsidy',
-        body: `The Estates approved ${grant} ducats for the royal treasury!`,
+        title: 'Measure Passed: Treasury Appropriation',
+        body: `The assembly approved ${grant} ducats for the state treasury!`,
         severity: 'good',
         countryId: country.id,
       });
@@ -51,19 +55,22 @@ const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
   },
   {
     id: 'crown_charter',
-    title: 'Charter of Realm Stability',
-    description: 'Reaffirm ancient liberties alongside royal justice to calm the realm.',
-    rewardEffect: '+15 Stability, +10 Legitimacy, +8 Estate Satisfaction',
+    title: 'Charter of National Stability',
+    description: 'Reaffirm constitutional liberties alongside civic justice to calm the nation.',
+    rewardEffect: '+15 Stability, +10 Mandate/Approval, +8 Interest Group Satisfaction',
     apply: (state, country) => {
       country.stability = clamp(country.stability + 15, -100, 100);
       country.legitimacy = clamp(country.legitimacy + 10, 0, 100);
+      if (country.approvalRating !== undefined) {
+        country.approvalRating = clamp(country.approvalRating + 8, 0, 100);
+      }
       for (const id of ESTATE_LIST) {
         const est = country.estates[id];
         if (est) est.satisfaction = clamp(est.satisfaction + 8, 0, 100);
       }
       addNotification(state, {
-        title: 'Parliament Passed: Charter of Stability',
-        body: 'Realm stability and estate harmony blossomed across the kingdom.',
+        title: 'Measure Passed: Charter of Stability',
+        body: 'National stability and institutional trust rose across the country.',
         severity: 'good',
         countryId: country.id,
       });
@@ -71,9 +78,9 @@ const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
   },
   {
     id: 'roads_and_bridges',
-    title: 'Roads & Markets Act',
-    description: 'Authorize provincial tolls to pave royal highways and enrich local towns.',
-    rewardEffect: '+1 Road Level in Capital region & +10 Prosperity across realm',
+    title: 'Infrastructure & Transit Act',
+    description: 'Authorize public works to upgrade highways, ports, and local commerce.',
+    rewardEffect: '+1 Road Level in Capital & +8 Prosperity across owned provinces',
     apply: (state, country) => {
       const cap = state.locations[country.capitalLocationId];
       if (cap && cap.roadLevel < 3) cap.roadLevel += 1;
@@ -83,8 +90,8 @@ const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
         }
       }
       addNotification(state, {
-        title: 'Parliament Passed: Roads & Markets Act',
-        body: 'New cobbles and thriving fairs raise prosperity across the realm!',
+        title: 'Measure Passed: Infrastructure Act',
+        body: 'Upgraded highways and thriving markets raise prosperity across the nation!',
         severity: 'good',
         countryId: country.id,
       });
@@ -92,8 +99,8 @@ const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
   },
   {
     id: 'levy_ordinance',
-    title: 'Militia & Arsenal Ordinance',
-    description: 'Standardize armories and levy muster rolls across all provinces.',
+    title: 'Defense & Reserves Ordinance',
+    description: 'Modernize recruitment, armories, and reserve readiness nationwide.',
     rewardEffect: '+25% Max Manpower surge & +10 Army Tradition',
     apply: (state, country) => {
       country.manpower = Math.min(
@@ -102,8 +109,8 @@ const PARLIAMENT_TEMPLATES: ParliamentTemplate[] = [
       );
       country.armyTradition = clamp(country.armyTradition + 10, 0, 100);
       addNotification(state, {
-        title: 'Parliament Passed: Militia Ordinance',
-        body: 'Fresh recruits and sharpened halberds bolster the realm’s defenses.',
+        title: 'Measure Passed: Defense Readiness Act',
+        body: 'Fresh recruits and modernized logistics bolster national defense.',
         severity: 'good',
         countryId: country.id,
       });
@@ -140,6 +147,32 @@ const RULER_FIRST_NAMES = [
   'Christian',
 ];
 
+const MODERN_LEADER_NAMES = [
+  'Elena Vance',
+  'Marcus Sterling',
+  'Claire Laurent',
+  'Henrik Lindqvist',
+  'Sofia Morales',
+  'Kenji Takahashi',
+  'Amina Okafor',
+  'David Brennan',
+  'Nadia Kovacs',
+  'Lucas Meyer',
+  'Priya Deshmukh',
+  'Mateo Alvarez',
+  'Hannah Lindholm',
+  'Tariq Al-Mansoor',
+  'Daniel Park',
+  'Rachel Goldstein',
+];
+
+const DEMOCRATIC_PARTIES: Array<[string, string]> = [
+  ['National Union', 'Civic Reform Coalition'],
+  ['Liberal Democratic Party', 'Social Democratic Alliance'],
+  ['Conservative Front', 'Progressive Renewal'],
+  ['Constitutional Center', 'Peoples Democratic Bloc'],
+];
+
 const RULER_TRAITS = [
   'Just',
   'Architect',
@@ -148,21 +181,147 @@ const RULER_TRAITS = [
   'Brave',
   'Meticulous',
   'Charitable',
-  'Merchant Prince',
+  'Economist',
   'Tactician',
-  'Pious',
+  'Reformer',
 ];
 
+function pickPartyPair(country: Country): [string, string] {
+  let hash = 0;
+  for (let i = 0; i < country.id.length; i++) {
+    hash = (hash * 31 + country.id.charCodeAt(i)) | 0;
+  }
+  return DEMOCRATIC_PARTIES[Math.abs(hash) % DEMOCRATIC_PARTIES.length] ?? DEMOCRATIC_PARTIES[0];
+}
+
+function getDefaultPartyName(country: Country, govType: GovernmentType): string {
+  switch (govType) {
+    case 'one_party_state':
+      return 'Central Vanguard Party';
+    case 'theocratic_republic':
+      return 'Guardian Council';
+    case 'technocracy':
+      return 'Core Alignment Directorate';
+    case 'presidential_republic':
+    case 'parliamentary_republic':
+    case 'constitutional_monarchy':
+      return pickPartyPair(country)[0];
+    default:
+      return `${country.ruler.dynasty || 'Royal'} Court`;
+  }
+}
+
 /**
- * Recomputes Estate Power, Crown Power, Estate Satisfaction, Societal Value
- * Targets & Drift, Cabinet Mission progression, and Parliament sessions.
+ * Executes a democratic general or snap election for a country, computing
+ * incumbent vs opposition vote share from Approval Rating, Stability,
+ * Economic Balance, and Interest Group satisfaction.
+ */
+export function runDemocraticElection(
+  state: GameState,
+  country: Country,
+  rng: () => number,
+  isSnapElection = false,
+): { incumbentWon: boolean; rulingSeats: number; oppositionSeats: number } {
+  const govDef = getGovernmentDef(country.governmentType);
+  const cycle = Math.max(4, govDef.electionCycleYears || 4);
+
+  let satSum = 0;
+  let satCount = 0;
+  for (const eid of ESTATE_LIST) {
+    if (eid === 'crown') continue;
+    const est = country.estates[eid];
+    if (est) {
+      satSum += est.satisfaction;
+      satCount += 1;
+    }
+  }
+  const avgSat = satCount > 0 ? satSum / satCount : 55;
+  const approval = country.approvalRating ?? country.legitimacy ?? 55;
+  const econSwing = country.monthlyBalance.netBalance >= 0 ? 4.5 : -5.5;
+  const stabSwing = (country.stability / 100) * 8;
+  const warSwing = -country.warExhaustion * 0.9;
+  const randomSwing = (rng() - 0.5) * 14;
+
+  const incumbentShare = Math.round(
+    clamp(
+      approval * 0.58 + avgSat * 0.28 + econSwing + stabSwing + warSwing + randomSwing,
+      24,
+      76,
+    ),
+  );
+  const incumbentWon = incumbentShare >= 50;
+  const rulingSeats = incumbentWon ? incumbentShare : 100 - incumbentShare;
+  const oppositionSeats = 100 - rulingSeats;
+
+  country.parliamentSeats = { ruling: rulingSeats, opposition: oppositionSeats };
+  country.nextElectionYear = state.date.year + cycle;
+
+  const [partyA, partyB] = pickPartyPair(country);
+  if (incumbentWon) {
+    country.rulingPartyName = country.rulingPartyName || partyA;
+    country.approvalRating = Number(clamp(approval + 6, 15, 95).toFixed(1));
+    country.legitimacy = Number(clamp(country.legitimacy + 10, 0, 100).toFixed(1));
+    country.stability = Number(clamp(country.stability + 4, -100, 100).toFixed(1));
+
+    if (country.id === state.playerCountryId) {
+      addNotification(state, {
+        title: `${isSnapElection ? 'Snap ' : ''}Election Victory: ${country.ruler.title} ${country.ruler.name}`,
+        body: `${country.rulingPartyName} secured a renewed mandate (${rulingSeats}% – ${oppositionSeats}%). Next election in ${country.nextElectionYear}.`,
+        severity: 'good',
+        countryId: country.id,
+      });
+    }
+  } else {
+    const nextParty = country.rulingPartyName === partyA ? partyB : partyA;
+    const fullName =
+      MODERN_LEADER_NAMES[Math.floor(rng() * MODERN_LEADER_NAMES.length)] ?? 'Claire Laurent';
+    const nameParts = fullName.split(' ');
+    const surname = nameParts[nameParts.length - 1] ?? 'Coalition';
+    const t1 = RULER_TRAITS[Math.floor(rng() * RULER_TRAITS.length)] ?? 'Reformer';
+    const t2 = RULER_TRAITS[Math.floor(rng() * RULER_TRAITS.length)] ?? 'Economist';
+
+    country.rulingPartyName = nextParty;
+    country.ruler = {
+      ...country.ruler,
+      id: `elected_${country.id}_${state.date.year}_${Math.floor(rng() * 10000)}`,
+      name: fullName,
+      dynasty: surname,
+      title: govDef.rulerTitle,
+      portraitKey: undefined,
+      admin: Math.round(45 + rng() * 50),
+      diplo: Math.round(45 + rng() * 50),
+      mil: Math.round(40 + rng() * 50),
+      age: Math.round(42 + rng() * 22),
+      portraitSeed: Math.floor(rng() * 100000),
+      traits: t1 === t2 ? [t1] : [t1, t2],
+    };
+    country.approvalRating = Number(clamp(54 + rng() * 14, 48, 72).toFixed(1));
+    country.legitimacy = Number(clamp(country.approvalRating + 8, 55, 92).toFixed(1));
+
+    if (country.id === state.playerCountryId) {
+      addNotification(state, {
+        title: `New Government Elected: ${country.ruler.title} ${country.ruler.name}`,
+        body: `The ${nextParty} won the ${state.date.year} election (${rulingSeats}% – ${oppositionSeats}%). Next election in ${country.nextElectionYear}.`,
+        severity: 'info',
+        countryId: country.id,
+      });
+    }
+  }
+
+  return { incumbentWon, rulingSeats, oppositionSeats };
+}
+
+/**
+ * Recomputes Estate/Interest-Group Power, Executive/Crown Power, Satisfaction,
+ * Approval Rating, Democratic Elections, Societal Value Drift, Cabinet Missions,
+ * and Parliament sessions across all countries (O(L + C) pre-indexed for 175+ nations).
  */
 export function tickGovernmentMonthly(
   state: GameState,
   rng: () => number,
   applyMonthlyTick = true,
 ): void {
-  // Pre-compute pop weights per country & estate
+  // Pre-compute pop weights per country & estate in a single pass
   const popWeightByCountry = new Map<string, Record<EstateId, number>>();
   for (const loc of Object.values(state.locations)) {
     if (loc.isSea || !loc.ownerId) continue;
@@ -185,21 +344,55 @@ export function tickGovernmentMonthly(
     for (const cid of war.defenders) atWarCountries.add(cid);
   }
 
+  // Pre-index law option definitions for O(1) lookup across 175+ countries
+  const lawOptByCatAndId = new Map<string, Map<string, (typeof state.lawCategories)[number]['options'][number]>>();
+  for (const cat of state.lawCategories) {
+    const m = new Map<string, (typeof cat.options)[number]>();
+    for (const opt of cat.options) m.set(opt.id, opt);
+    lawOptByCatAndId.set(cat.id, m);
+  }
+
   for (const country of Object.values(state.countries)) {
+    const govDef = getGovernmentDef(country.governmentType);
     const mods = computeCountryModifiers(state, country);
+
+    // Ensure democratic metadata defaults exist
+    if (govDef.isDemocratic) {
+      if (country.approvalRating === undefined) {
+        country.approvalRating = Number(clamp(50 + country.stability * 0.25, 25, 85).toFixed(1));
+      }
+      if (!country.parliamentSeats) {
+        country.parliamentSeats = { ruling: 54, opposition: 46 };
+      }
+      if (!country.nextElectionYear && govDef.electionCycleYears > 0) {
+        country.nextElectionYear = state.date.year + govDef.electionCycleYears;
+      }
+      if (!country.rulingPartyName) {
+        country.rulingPartyName = getDefaultPartyName(country, govDef.id);
+      }
+    }
 
     // 1. Societal Values target calculation & monthly drift
     const lawPrivilegePull: Partial<Record<SocietalValueId, number>> = {};
-    for (const cat of state.lawCategories) {
-      const optId = country.laws[cat.id];
-      const opt = cat.options.find((o) => o.id === optId);
-      if (opt?.societalDrift) {
+    const lawSatBonus: Partial<Record<EstateId, number>> = {};
+
+    for (const [catId, optId] of Object.entries(country.laws)) {
+      const opt = lawOptByCatAndId.get(catId)?.get(optId);
+      if (!opt) continue;
+      if (opt.societalDrift) {
         for (const [svId, delta] of Object.entries(opt.societalDrift)) {
           const k = svId as SocietalValueId;
           lawPrivilegePull[k] = (lawPrivilegePull[k] ?? 0) + (delta ?? 0);
         }
       }
+      if (opt.estateSatisfaction) {
+        for (const [eid, val] of Object.entries(opt.estateSatisfaction)) {
+          const k = eid as EstateId;
+          lawSatBonus[k] = (lawSatBonus[k] ?? 0) + (val ?? 0);
+        }
+      }
     }
+
     for (const estId of ESTATE_LIST) {
       const est = country.estates[estId];
       if (!est) continue;
@@ -238,7 +431,7 @@ export function tickGovernmentMonthly(
       }
     }
 
-    // 2. Estate Power & Crown Power Normalization
+    // 2. Estate / Interest Group Power & Executive/Crown Power Normalization
     const weights = popWeightByCountry.get(country.id) ?? {
       crown: 1,
       nobles: 2,
@@ -291,19 +484,7 @@ export function tickGovernmentMonthly(
     }
     country.crownPower = country.estates.crown?.power ?? 25;
 
-    // 3. Estate Satisfaction Convergence & Low-Satisfaction Penalties
-    const lawSatBonus: Partial<Record<EstateId, number>> = {};
-    for (const cat of state.lawCategories) {
-      const optId = country.laws[cat.id];
-      const opt = cat.options.find((o) => o.id === optId);
-      if (opt?.estateSatisfaction) {
-        for (const [eid, val] of Object.entries(opt.estateSatisfaction)) {
-          const k = eid as EstateId;
-          lawSatBonus[k] = (lawSatBonus[k] ?? 0) + (val ?? 0);
-        }
-      }
-    }
-
+    // 3. Estate / Interest Group Satisfaction Convergence & Unrest
     let nonCrownSatSum = 0;
     let nonCrownCount = 0;
 
@@ -316,7 +497,13 @@ export function tickGovernmentMonthly(
           clamp(55 + country.legitimacy * 0.3 + country.stability * 0.15, 10, 100).toFixed(1),
         );
         est.satisfaction = applyMonthlyTick
-          ? Number(clamp(est.satisfaction + (est.targetSatisfaction - est.satisfaction) * 0.18, 0, 100).toFixed(1))
+          ? Number(
+              clamp(
+                est.satisfaction + (est.targetSatisfaction - est.satisfaction) * 0.18,
+                0,
+                100,
+              ).toFixed(1),
+            )
           : est.targetSatisfaction;
         continue;
       }
@@ -350,9 +537,10 @@ export function tickGovernmentMonthly(
           country.stability = clamp(country.stability - 0.35, -100, 100);
           if (est.satisfaction < 18 && rng() < 0.08 && country.id === state.playerCountryId) {
             country.stability = clamp(country.stability - 4, -100, 100);
+            const groupLabel = govDef.estateLabels[estId] ?? estId;
             addNotification(state, {
-              title: `${estId.charAt(0).toUpperCase() + estId.slice(1)} Unrest!`,
-              body: `Discontented ${estId} protested high taxes (-4 Stability). Lower their tax rate or grant a privilege!`,
+              title: `${groupLabel} Unrest!`,
+              body: `Discontented ${groupLabel} protested high tax burdens (-4 Stability). Lower their tax rate or grant concessions!`,
               severity: 'danger',
               countryId: country.id,
             });
@@ -364,7 +552,36 @@ export function tickGovernmentMonthly(
       nonCrownCount += 1;
     }
 
+    const avgGroupSat = nonCrownCount > 0 ? nonCrownSatSum / nonCrownCount : 55;
+
     if (!applyMonthlyTick) continue;
+
+    // 3b. Democratic Approval Rating drift & Periodic Automatic Elections
+    if (govDef.isDemocratic) {
+      const econBonus = country.monthlyBalance.netBalance >= 0 ? 6 : -7;
+      const targetApproval = clamp(
+        avgGroupSat * 0.55 +
+          (country.stability + 100) * 0.15 +
+          country.legitimacy * 0.15 +
+          econBonus -
+          country.warExhaustion * 1.4,
+        10,
+        95,
+      );
+      const curApproval = country.approvalRating ?? 55;
+      country.approvalRating = Number(
+        clamp(curApproval + (targetApproval - curApproval) * 0.12, 5, 98).toFixed(1),
+      );
+
+      // Automatic periodic election when calendar reaches nextElectionYear
+      if (
+        govDef.electionCycleYears > 0 &&
+        country.nextElectionYear !== undefined &&
+        state.date.year >= country.nextElectionYear
+      ) {
+        runDemocraticElection(state, country, rng, false);
+      }
+    }
 
     // 4. Cabinet Monthly Execution
     for (const slot of country.cabinet) {
@@ -511,8 +728,7 @@ export function tickGovernmentMonthly(
       parl.cooldownMonths -= 1;
     }
     if (parl.inSession && parl.agenda) {
-      const avgSat = nonCrownCount > 0 ? nonCrownSatSum / nonCrownCount : 55;
-      const supportDrift = avgSat >= 55 ? 1.8 : avgSat < 40 ? -1.4 : 0.4;
+      const supportDrift = avgGroupSat >= 55 ? 1.8 : avgGroupSat < 40 ? -1.4 : 0.4;
       parl.agenda.support = Number(clamp(parl.agenda.support + supportDrift, 0, 100).toFixed(1));
       parl.agenda.monthsRemaining -= 1;
 
@@ -527,8 +743,8 @@ export function tickGovernmentMonthly(
           parl.lastOutcome = `Rejected: ${parl.agenda.title} (-5 Stability)`;
           if (country.id === state.playerCountryId) {
             addNotification(state, {
-              title: 'Parliament Agenda Rejected',
-              body: `The Estates voted down "${parl.agenda.title}" (-5 Stability).`,
+              title: 'Legislative Agenda Rejected',
+              body: `The assembly voted down "${parl.agenda.title}" (-5 Stability).`,
               severity: 'warning',
               countryId: country.id,
             });
@@ -551,9 +767,10 @@ export function tickGovernmentMonthly(
       country.warExhaustion = Number(Math.max(0, country.warExhaustion - 0.14).toFixed(2));
     }
 
-    // Gentle drift of legitimacy toward 75, prestige toward 0, stability gently toward 0 if extreme
+    // Gentle drift of legitimacy toward 75 (or approvalRating in democracies) and prestige toward 0
+    const legTarget = govDef.isDemocratic ? (country.approvalRating ?? 60) : 75;
     country.legitimacy = Number(
-      clamp(country.legitimacy + (75 - country.legitimacy) * 0.008, 0, 100).toFixed(1),
+      clamp(country.legitimacy + (legTarget - country.legitimacy) * 0.015, 0, 100).toFixed(1),
     );
     country.prestige = Number(
       clamp(country.prestige + (0 - country.prestige) * 0.01, -100, 100).toFixed(1),
@@ -569,14 +786,19 @@ export function tickGovernmentMonthly(
 }
 
 /**
- * Yearly Ruler aging and peaceful dynastic succession.
+ * Yearly Ruler aging and peaceful dynastic succession (for monarchies/autocracies;
+ * democracies rotate leaders primarily via periodic elections).
  */
 export function tickYearlyRulers(state: GameState, rng: () => number): void {
   for (const country of Object.values(state.countries)) {
     country.ruler.age += 1;
+    const govDef = getGovernmentDef(country.governmentType);
 
-    const deathChance =
-      country.ruler.age < 52
+    const deathChance = govDef.isDemocratic
+      ? country.ruler.age < 82
+        ? 0.002
+        : 0.12
+      : country.ruler.age < 52
         ? 0.006
         : country.ruler.age < 65
           ? 0.03
@@ -586,7 +808,10 @@ export function tickYearlyRulers(state: GameState, rng: () => number): void {
 
     if (rng() < deathChance) {
       const oldName = `${country.ruler.title} ${country.ruler.name}`;
-      const nextName = RULER_FIRST_NAMES[Math.floor(rng() * RULER_FIRST_NAMES.length)] ?? 'Charles';
+      const isModern = govDef.eraTier === 'modern' || govDef.eraTier === 'future' || state.date.year >= 1900;
+      const nextName = isModern
+        ? MODERN_LEADER_NAMES[Math.floor(rng() * MODERN_LEADER_NAMES.length)] ?? 'Elena Vance'
+        : RULER_FIRST_NAMES[Math.floor(rng() * RULER_FIRST_NAMES.length)] ?? 'Charles';
       const trait1 = RULER_TRAITS[Math.floor(rng() * RULER_TRAITS.length)] ?? 'Just';
       const trait2 = RULER_TRAITS[Math.floor(rng() * RULER_TRAITS.length)] ?? 'Scholar';
 
@@ -594,20 +819,24 @@ export function tickYearlyRulers(state: GameState, rng: () => number): void {
         ...country.ruler,
         id: `ruler_${country.id}_${state.date.year}`,
         name: nextName,
+        title: govDef.rulerTitle || country.ruler.title,
+        portraitKey: undefined,
         admin: Math.round(35 + rng() * 60),
         diplo: Math.round(35 + rng() * 60),
         mil: Math.round(35 + rng() * 60),
-        age: Math.round(18 + rng() * 18),
+        age: isModern ? Math.round(42 + rng() * 20) : Math.round(18 + rng() * 18),
         portraitSeed: Math.floor(rng() * 100000),
         traits: trait1 === trait2 ? [trait1] : [trait1, trait2],
       };
 
-      country.stability = Number(clamp(country.stability - 4, -100, 100).toFixed(1));
+      country.stability = Number(clamp(country.stability - (govDef.isDemocratic ? 1 : 4), -100, 100).toFixed(1));
 
       if (country.id === state.playerCountryId) {
         addNotification(state, {
-          title: `Long Live ${country.ruler.title} ${country.ruler.name}!`,
-          body: `${oldName} has passed peacefully. ${country.ruler.title} ${country.ruler.name} ${country.ruler.dynasty} ascends the throne (${country.ruler.admin}/${country.ruler.diplo}/${country.ruler.mil}).`,
+          title: govDef.isDemocratic
+            ? `Succession: ${country.ruler.title} ${country.ruler.name}`
+            : `Long Live ${country.ruler.title} ${country.ruler.name}!`,
+          body: `${oldName} has passed peacefully. ${country.ruler.title} ${country.ruler.name} takes office (${country.ruler.admin}/${country.ruler.diplo}/${country.ruler.mil}).`,
           severity: 'info',
           countryId: country.id,
         });
@@ -617,7 +846,7 @@ export function tickYearlyRulers(state: GameState, rng: () => number): void {
 }
 
 /**
- * Handles player Government, Estate, Law, Parliament & Cabinet commands.
+ * Handles player Government, Regime Reform, Elections, Estate, Law, Parliament & Cabinet commands.
  */
 export function handleGovernmentCommand(
   state: GameState,
@@ -628,6 +857,125 @@ export function handleGovernmentCommand(
   if (!player) return { handled: false };
 
   switch (command.type) {
+    case 'TRANSITION_GOVERNMENT': {
+      const currentGov: GovernmentType = player.governmentType ?? 'feudal_monarchy';
+      const curDef = getGovernmentDef(currentGov);
+      const targetDef = GOVERNMENT_DEFS[command.targetGovernment];
+      if (!targetDef || currentGov === targetDef.id) return { handled: true };
+
+      if (!targetDef.canTransitionFrom.includes(currentGov)) {
+        addNotification(state, {
+          title: 'Constitutional Transition Blocked',
+          body: `Cannot transition directly from ${curDef.name} to ${targetDef.name}. Reform through an intermediate system first.`,
+          severity: 'warning',
+          countryId: player.id,
+        });
+        return { handled: true };
+      }
+
+      const hasReqAdv = targetDef.requiresAdvanceId
+        ? player.researchedAdvanceIds.includes(targetDef.requiresAdvanceId)
+        : false;
+      const meetsMinYear =
+        targetDef.minYear !== undefined ? state.date.year >= targetDef.minYear : false;
+
+      const unlocked =
+        targetDef.requiresAdvanceId || targetDef.minYear !== undefined
+          ? hasReqAdv || meetsMinYear
+          : true;
+
+      if (!unlocked) {
+        const reqs: string[] = [];
+        if (targetDef.minYear !== undefined) reqs.push(`Year ${targetDef.minYear}+`);
+        if (targetDef.requiresAdvanceId) {
+          const advName =
+            state.advances[targetDef.requiresAdvanceId]?.name ?? targetDef.requiresAdvanceId;
+          reqs.push(`Advance "${advName}"`);
+        }
+        addNotification(state, {
+          title: `${targetDef.name} Locked`,
+          body: `Requires ${reqs.join(' or ')} before reforming into a ${targetDef.name}.`,
+          severity: 'warning',
+          countryId: player.id,
+        });
+        return { handled: true };
+      }
+
+      player.governmentType = targetDef.id;
+      player.stability = Number(
+        clamp(player.stability - targetDef.reformCostStability, -100, 100).toFixed(1),
+      );
+      player.ruler = {
+        ...player.ruler,
+        title: targetDef.rulerTitle,
+      };
+
+      if (targetDef.isDemocratic) {
+        const cycle = Math.max(4, targetDef.electionCycleYears || 4);
+        player.nextElectionYear = state.date.year + cycle;
+        player.approvalRating = Number(
+          clamp(player.approvalRating ?? (55 + player.stability * 0.2), 30, 88).toFixed(1),
+        );
+        player.parliamentSeats = player.parliamentSeats ?? { ruling: 55, opposition: 45 };
+        player.rulingPartyName = getDefaultPartyName(player, targetDef.id);
+      } else {
+        player.nextElectionYear = undefined;
+        player.rulingPartyName = getDefaultPartyName(player, targetDef.id);
+        if (targetDef.id === 'one_party_state') {
+          player.parliamentSeats = { ruling: 92, opposition: 8 };
+        } else if (targetDef.id === 'technocracy') {
+          player.parliamentSeats = { ruling: 82, opposition: 18 };
+        } else if (targetDef.id === 'theocratic_republic') {
+          player.parliamentSeats = { ruling: 74, opposition: 26 };
+        }
+      }
+
+      tickGovernmentMonthly(state, rng, false);
+      tickControlMonthly(state, false);
+      tickEconomyMonthly(state, false);
+
+      addNotification(state, {
+        title: `Government Reformed: ${targetDef.name}`,
+        body: `${player.name} transitioned from ${curDef.name} to ${targetDef.name} (-${targetDef.reformCostStability} Stability).${targetDef.isDemocratic && player.nextElectionYear ? ` Next election set for ${player.nextElectionYear}.` : ''}`,
+        severity: 'good',
+        countryId: player.id,
+      });
+      return { handled: true, soundHint: 'event' };
+    }
+
+    case 'CALL_ELECTION': {
+      const govDef = getGovernmentDef(player.governmentType);
+      if (!govDef.isDemocratic) {
+        addNotification(state, {
+          title: 'Elections Unavailable',
+          body: `${govDef.name} does not hold democratic elections. Reform into a Constitutional Monarchy or Republic first!`,
+          severity: 'warning',
+          countryId: player.id,
+        });
+        return { handled: true };
+      }
+
+      const cycle = Math.max(4, govDef.electionCycleYears || 4);
+      // Cooldown: prevent calling another snap election in the same year one was just held
+      if (
+        player.nextElectionYear !== undefined &&
+        player.nextElectionYear >= state.date.year + cycle
+      ) {
+        addNotification(state, {
+          title: 'Election Already Held',
+          body: `Voters just went to the polls! You may call a snap election again next year (scheduled: ${player.nextElectionYear}).`,
+          severity: 'warning',
+          countryId: player.id,
+        });
+        return { handled: true };
+      }
+
+      player.stability = Number(clamp(player.stability - 4, -100, 100).toFixed(1));
+      runDemocraticElection(state, player, rng, true);
+      tickGovernmentMonthly(state, rng, false);
+      return { handled: true, soundHint: 'event' };
+    }
+
     case 'SET_ESTATE_TAX': {
       if (command.estateId === 'crown') return { handled: true };
       const est = player.estates[command.estateId];
@@ -717,7 +1065,7 @@ export function handleGovernmentCommand(
       player.parliament.inSession = true;
       player.parliament.agenda = agenda;
       addNotification(state, {
-        title: 'Parliament Convened!',
+        title: 'Legislative Session Convened!',
         body: `Debate opened on "${agenda.title}". Build 50% support within 6 months to pass it!`,
         severity: 'info',
         countryId: player.id,

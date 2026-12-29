@@ -887,4 +887,148 @@ describe('QA Future & Space Playthrough Suite v3 (Playthroughs D, E, F)', () => 
       expect(state.singularity!.computePower).toBeGreaterThanOrEqual(aiTechCompute + 45);
     });
   });
+
+  // ==========================================================================
+  // PLAYTHROUGH G (v4): 1337 -> Modern Democracy -> AI Technocracy Evolution,
+  // Democratic Elections & 167-Nation 2026 Performance / Stability
+  // ==========================================================================
+  describe('Playthrough G (v4): 1337 -> Democracy -> AI Technocracy Evolution, Elections & 167-Nation Performance', () => {
+    it('G1. Transitions step-by-step from 1337 Feudal Monarchy -> Absolute -> Constitutional -> Presidential Republic -> AI Technocracy', () => {
+      const engine = new SimulationEngine(1337, 'france', '1337');
+      const state = engine.state;
+      const france = state.countries['france']!;
+
+      expect(france.governmentType).toBe('feudal_monarchy');
+      france.stability = 80;
+
+      // Guard: cannot jump straight from 1337 feudal_monarchy to technocracy (both transition path & year/tech locked)
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'technocracy' });
+      expect(france.governmentType).toBe('feudal_monarchy');
+
+      // Step 1: feudal_monarchy -> absolute_monarchy (minYear 1600)
+      // Locked in 1337:
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'absolute_monarchy' });
+      expect(france.governmentType).toBe('feudal_monarchy');
+
+      state.date = { year: 1620, month: 5, day: 1 };
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'absolute_monarchy' });
+      expect(france.governmentType).toBe('absolute_monarchy');
+      expect(france.ruler.title).toBe('Sovereign');
+
+      // Step 2: absolute_monarchy -> constitutional_monarchy (minYear 1688, democratic!)
+      state.date = { year: 1700, month: 5, day: 1 };
+      france.stability = 70;
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'constitutional_monarchy' });
+      expect(france.governmentType).toBe('constitutional_monarchy');
+      expect(france.ruler.title).toBe('Prime Minister');
+      expect(france.nextElectionYear).toBe(1705);
+      expect(france.approvalRating).toBeGreaterThanOrEqual(30);
+      expect(france.parliamentSeats).toBeDefined();
+
+      // Step 3: constitutional_monarchy -> presidential_republic (minYear 1776)
+      state.date = { year: 1792, month: 9, day: 21 };
+      france.stability = 70;
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'presidential_republic' });
+      expect(france.governmentType).toBe('presidential_republic');
+      expect(france.ruler.title).toBe('President');
+      expect(france.nextElectionYear).toBe(1796);
+      expect(france.rulingPartyName).toBeTruthy();
+
+      // Step 4: presidential_republic -> parliamentary_republic -> technocracy (minYear 2026 or agentic_swarms)
+      france.stability = 70;
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'parliamentary_republic' });
+      expect(france.governmentType).toBe('parliamentary_republic');
+      expect(france.ruler.title).toBe('Prime Minister');
+
+      // Locked before 2026 without agentic_swarms
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'technocracy' });
+      expect(france.governmentType).toBe('parliamentary_republic');
+
+      // Unlock via agentic_swarms or year 2026+
+      france.researchedAdvanceIds.push('agentic_swarms');
+      france.stability = 70;
+      engine.dispatch({ type: 'TRANSITION_GOVERNMENT', targetGovernment: 'technocracy' });
+      expect(france.governmentType).toBe('technocracy');
+      expect(france.ruler.title).toBe('Chief Architect');
+      expect(france.nextElectionYear).toBeUndefined();
+      expect(france.parliamentSeats?.ruling).toBe(82);
+      expect(france.rulingPartyName).toContain('Alignment');
+
+      assertCleanState(state, 'Government evolution chain');
+    });
+
+    it('G2. Democratic Elections: CALL_ELECTION & periodic elections update rulingPartyName, parliamentSeats, approvalRating & rotate leader on low approval', () => {
+      const engine = new SimulationEngine(2026, 'usa', '2026');
+      const state = engine.state;
+      const usa = state.countries['usa']!;
+
+      expect(usa.governmentType).toBe('presidential_republic');
+      const initialLeader = usa.ruler.name;
+      const initialParty = usa.rulingPartyName;
+      expect(initialLeader).toBe('Donald Trump');
+      expect(usa.nextElectionYear).toBeDefined();
+
+      // 1. Call Snap Election with HIGH approval -> incumbent wins & extends mandate
+      usa.nextElectionYear = 2028; // ensure snap election not on same-year cooldown
+      usa.approvalRating = 88;
+      usa.stability = 65;
+      for (const est of Object.values(usa.estates)) {
+        est.satisfaction = 82;
+      }
+      engine.dispatch({ type: 'CALL_ELECTION' });
+      expect(usa.nextElectionYear).toBe(2030);
+      expect(usa.parliamentSeats).toBeDefined();
+      expect(usa.parliamentSeats!.ruling + usa.parliamentSeats!.opposition).toBe(100);
+      expect(usa.parliamentSeats!.ruling).toBeGreaterThanOrEqual(50);
+      expect(usa.ruler.name).toBe(initialLeader);
+
+      // Cooldown guard: calling another snap election in the same year is blocked
+      const prevStab = usa.stability;
+      engine.dispatch({ type: 'CALL_ELECTION' });
+      expect(usa.stability).toBe(prevStab);
+
+      // 2. Trigger Automatic Periodic Election with VERY LOW approval -> opposition wins & rotates leader/party!
+      usa.approvalRating = 18;
+      usa.stability = -60;
+      usa.warExhaustion = 12;
+      for (const est of Object.values(usa.estates)) {
+        est.satisfaction = 20;
+      }
+      state.date = { year: 2029, month: 12, day: 28 };
+      usa.nextElectionYear = 2030;
+
+      // Step into Jan 2030 so monthly tick fires periodic democratic election
+      for (let d = 0; d < 8; d++) engine.stepDay();
+      expect(state.date.year).toBe(2030);
+      expect(usa.nextElectionYear).toBe(2034);
+      expect(usa.ruler.name, 'Low approval periodic election should rotate leader').not.toBe(initialLeader);
+      expect(usa.rulingPartyName, 'Low approval periodic election should rotate ruling party').not.toBe(initialParty);
+      expect(usa.approvalRating).toBeGreaterThanOrEqual(45);
+      expect(usa.parliamentSeats!.ruling + usa.parliamentSeats!.opposition).toBe(100);
+
+      assertCleanState(state, 'Democratic elections');
+    });
+
+    it('G3. 167-Nation 2026 World Performance & Stability: runs 24 monthly ticks cleanly with 0 NaNs and fast tick latency', () => {
+      const tBootStart = performance.now();
+      const engine = new SimulationEngine(2026, 'usa', '2026');
+      const bootMs = performance.now() - tBootStart;
+      const state = engine.state;
+
+      const countryCount = Object.keys(state.countries).length;
+      expect(countryCount, '2026 should have ~167 independent sovereign nations').toBeGreaterThanOrEqual(155);
+      expect(bootMs, `2026 167-nation boot should complete quickly (took ${Math.round(bootMs)}ms)`).toBeLessThan(15000);
+
+      // Simulate 24 full months (730 days) on the 167-nation world and measure speed
+      const tSimStart = performance.now();
+      for (let d = 0; d < 730; d++) {
+        engine.stepDay();
+      }
+      const simMs = performance.now() - tSimStart;
+
+      expect(state.date.year).toBeGreaterThanOrEqual(2028);
+      expect(simMs, `24 monthly ticks on ${countryCount} nations took ${Math.round(simMs)}ms`).toBeLessThan(20000);
+      assertCleanState(state, '167-nation 2028 after 24 months');
+    }, 30000);
+  });
 });

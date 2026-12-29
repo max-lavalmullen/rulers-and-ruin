@@ -413,6 +413,61 @@ export type CountryType =
 
 export type CountryRank = 'county' | 'duchy' | 'kingdom' | 'empire';
 
+export type GovernmentType =
+  | 'feudal_monarchy'
+  | 'absolute_monarchy'
+  | 'constitutional_monarchy'
+  | 'presidential_republic'
+  | 'parliamentary_republic'
+  | 'one_party_state'
+  | 'theocratic_republic'
+  | 'steppe_horde'
+  | 'technocracy';
+
+export interface GovernmentDef {
+  id: GovernmentType;
+  name: string;
+  eraTier: 'feudal' | 'early_modern' | 'industrial' | 'modern' | 'future';
+  isDemocratic: boolean;
+  electionCycleYears: number; // 0 if none, 4 or 5 if democratic
+  rulerTitle: string;
+  legitimacyLabel: string;
+  crownLabel: string;
+  levyLabel: string;
+  estateLabels: Record<EstateId, string>;
+  popLabels: Record<PopClass, string>;
+  cabinetRoles: [string, string, string];
+  requiresAdvanceId?: string;
+  minYear?: number;
+  canTransitionFrom: GovernmentType[];
+  reformCostStability: number;
+  description: string;
+}
+
+export type FlagLayout =
+  | 'tricolor_v'
+  | 'tricolor_h'
+  | 'bicolor_h'
+  | 'bicolor_v'
+  | 'nordic_cross'
+  | 'canton_stripes'
+  | 'union_jack'
+  | 'chevron'
+  | 'saltire'
+  | 'solid_emblem'
+  | 'triband_center'
+  | 'y_pall'
+  | 'diagonal'
+  | 'historical';
+
+export interface FlagSpec {
+  iso2?: string;
+  layout: FlagLayout;
+  colors: string[];
+  emblem?: string;
+  useModernFlag?: boolean;
+}
+
 export type EstateId = 'crown' | 'nobles' | 'clergy' | 'burghers' | 'commoners';
 
 export type SocietalValueId =
@@ -483,6 +538,7 @@ export interface Ruler {
   mil: number;   // 0..100
   age: number;
   portraitSeed: number;
+  portraitKey?: string; // e.g. 'trump', 'xi', 'putin', 'netanyahu', 'macron', 'starmer', 'modi'
   cultureId: string;
   religionId: string;
   traits: string[];
@@ -597,12 +653,21 @@ export interface Country {
   rank: CountryRank;
   color: string;
   flag: CountryFlag;
+  iso2?: string;
+  flagSpec?: FlagSpec;
   capitalLocationId: string;
   primaryCultureId: string;
   acceptedCultureIds: string[];
   religionId: string;
   isAI: boolean;
   description: string;
+
+  // Era-Evolving Government & Democratic Institutions
+  governmentType?: GovernmentType;
+  nextElectionYear?: number;
+  rulingPartyName?: string;
+  approvalRating?: number; // 0..100 (modern democratic counterpart to legitimacy)
+  parliamentSeats?: { ruling: number; opposition: number };
 
   // Ruler
   ruler: Ruler;
@@ -675,11 +740,67 @@ export interface Country {
   spaceCompute?: number;
   spaceMinerals?: number;
 
-  // Nuclear Arsenal & Modern Power Projection
+  // Nuclear Arsenal, Modern Power Projection & HOI4 Operations
   nuclearStockpile?: number;  // Ready nuclear warheads
   nuclearReadiness?: boolean; // Launch-capable triad/ICBM unlocked
   defconLevel?: DefconLevel;  // 5 = peacetime .. 1 = nuclear war
   carrierCount?: number;      // Cached active aircraft carriers
+  militaryDoctrine?: MilitaryDoctrine;
+  airWings?: number;          // Tactical/stealth strike air wings
+  cruiseMissiles?: number;    // Precision long-range cruise missiles
+  droneSwarms?: number;       // Autonomous strike/recon drone swarms
+}
+
+export type MilitaryStrikeType =
+  | 'airstrike'
+  | 'cruise_missile'
+  | 'drone_swarm'
+  | 'carrier_strike'
+  | 'cyber_strike'
+  | 'strategic_bombing'
+  | 'nuclear_strike';
+
+export type MilitaryDoctrine =
+  | 'combined_arms'
+  | 'blitzkrieg_spearhead'
+  | 'deep_battle'
+  | 'air_land_battle'
+  | 'asymmetric_drone';
+
+export type ArmyOrder =
+  | 'idle'
+  | 'spearhead'
+  | 'frontline_attack'
+  | 'entrench_defense'
+  | 'garrison';
+
+export type OrdnanceType = 'air_wing' | 'cruise_missile' | 'drone_swarm' | 'nuclear_warhead';
+
+export interface MilitaryStrikeEvent {
+  id: string;
+  strikeType: MilitaryStrikeType;
+  attackerId: string;
+  targetLocationId: string;
+  x: number;
+  z: number;
+  dayCount: number;
+  casualties: number;
+  fortDamage: number;
+}
+
+export interface CountrySummary {
+  id: string;
+  name: string;
+  tag: string;
+  color: string;
+  iso2?: string;
+  flagSpec?: FlagSpec;
+  governmentType?: GovernmentType;
+  nextElectionYear?: number;
+  rulingPartyName?: string;
+  approvalRating?: number;
+  nuclearStockpile?: number;
+  carrierCount?: number;
 }
 
 export type DefconLevel = 1 | 2 | 3 | 4 | 5;
@@ -758,6 +879,10 @@ export interface Army {
   generalSkill: number;   // 0..100
   inBattleId: string | null;
   siegingLocationId: string | null;
+  // HOI4 Tactical Army Orders & Planning
+  order?: ArmyOrder;
+  entrenchment?: number;  // 0..100 defensive fortification bonus
+  planningBonus?: number; // 0..100 offensive preparation bonus
 }
 
 export type ShipType =
@@ -1152,6 +1277,7 @@ export interface GameState {
   greatPowerRanks?: GreatPowerRank[];
   defconLevel?: DefconLevel;
   nukeStrikes?: NukeStrikeEvent[];
+  strikeEvents?: MilitaryStrikeEvent[];
 
   // 2-Tier Solaris / Space Conquest & Singularity Layer
   spaceBodies?: Record<string, CelestialBody>;

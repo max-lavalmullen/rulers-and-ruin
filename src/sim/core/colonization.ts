@@ -353,12 +353,18 @@ export function refreshGlobalMetrics(state: GameState): void {
   if (!state.rebelFactions) state.rebelFactions = [];
   if (!state.defconLevel) state.defconLevel = 5;
   if (!state.nukeStrikes) state.nukeStrikes = [];
+  if (!state.strikeEvents) state.strikeEvents = [];
 
-  // Keep recent nuclear strike VFX events cleanly bounded (all within 120 days, or newest 20)
+  // Keep recent nuclear strike & HOI4 military strike VFX events cleanly bounded
   if (state.nukeStrikes.length > 20) {
     const cutoff = state.dayCount - 120;
     const recent = state.nukeStrikes.filter((ev) => ev.dayCount >= cutoff);
     state.nukeStrikes = recent.length >= 20 ? recent : state.nukeStrikes.slice(-20);
+  }
+  if (state.strikeEvents.length > 25) {
+    const cutoff = state.dayCount - 60;
+    const recent = state.strikeEvents.filter((ev) => ev.dayCount >= cutoff);
+    state.strikeEvents = recent.length >= 25 ? recent : state.strikeEvents.slice(-25);
   }
 
   // Count active Aircraft Carriers per country & sync nuclear readiness / DEFCON
@@ -374,6 +380,9 @@ export function refreshGlobalMetrics(state: GameState): void {
     }
   }
 
+  const isModernEra = state.date.year >= 1995;
+  const isIndustrialAirEra = state.date.year >= 1914;
+
   for (const c of Object.values(state.countries)) {
     c.carrierCount = carriersByCountry.get(c.id) ?? 0;
     c.nuclearStockpile = Math.max(0, Math.round(c.nuclearStockpile ?? 0));
@@ -383,6 +392,55 @@ export function refreshGlobalMetrics(state: GameState): void {
         c.researchedAdvanceIds.includes('nuclear_fission'),
     );
     c.defconLevel = c.defconLevel ?? state.defconLevel;
+    if (!c.militaryDoctrine) {
+      c.militaryDoctrine = isModernEra
+        ? c.id === 'usa' || c.id === 'israel' || c.id === 'great_britain' || c.id === 'france'
+          ? 'air_land_battle'
+          : c.id === 'ukraine' || c.id === 'iran'
+            ? 'asymmetric_drone'
+            : 'combined_arms'
+        : 'combined_arms';
+    }
+    if (c.airWings === undefined) {
+      if (isModernEra) {
+        c.airWings =
+          c.id === 'usa'
+            ? 28
+            : c.id === 'china' || c.id === 'russia'
+              ? 18
+              : c.carrierCount >= 1 || c.nuclearStockpile >= 50
+                ? 10
+                : c.rank === 'empire' || c.rank === 'kingdom'
+                  ? 5
+                  : 2;
+      } else if (isIndustrialAirEra) {
+        c.airWings = c.rank === 'empire' || c.rank === 'kingdom' ? 3 : 1;
+      } else {
+        c.airWings = 0;
+      }
+    }
+    if (c.cruiseMissiles === undefined) {
+      c.cruiseMissiles = isModernEra
+        ? c.id === 'usa'
+          ? 120
+          : c.id === 'china' || c.id === 'russia'
+            ? 80
+            : c.carrierCount >= 1 || c.nuclearStockpile >= 50
+              ? 40
+              : 10
+        : 0;
+    }
+    if (c.droneSwarms === undefined) {
+      c.droneSwarms = isModernEra
+        ? c.id === 'usa'
+          ? 80
+          : c.id === 'china' || c.id === 'russia' || c.id === 'ukraine' || c.id === 'iran' || c.id === 'turkey'
+            ? 60
+            : c.carrierCount >= 1 || c.nuclearStockpile >= 50
+              ? 35
+              : 12
+        : 0;
+    }
   }
 
   // Count owned Sol System bodies (excluding Earth & Sun) for Tier 2 dominance check
@@ -486,8 +544,11 @@ export function refreshGlobalMetrics(state: GameState): void {
   }));
   state.greatPowerRanks = ranks;
 
+  const rankByCountryId = new Map<string, number>();
+  for (const r of ranks) {
+    rankByCountryId.set(r.countryId, r.rank);
+  }
   for (const c of Object.values(state.countries)) {
-    const found = ranks.find((r) => r.countryId === c.id);
-    c.greatPowerRank = found?.rank;
+    c.greatPowerRank = rankByCountryId.get(c.id);
   }
 }

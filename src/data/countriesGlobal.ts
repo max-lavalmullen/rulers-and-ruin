@@ -17,6 +17,8 @@ import type {
   EstateState,
   FlagEmblem,
   FlagPattern,
+  FlagSpec,
+  GovernmentType,
   MonthlyBalance,
   Navy,
   Regiment,
@@ -28,6 +30,12 @@ import type {
   UnitType,
 } from '../shared/types';
 
+import {
+  CORE_COUNTRY_FLAGS,
+  MODERN_2026_COUNTRY_LIST,
+  MODERN_GOV_2026,
+} from './modernCountries2026';
+
 export interface GlobalCountryDef {
   id: string;
   name: string;
@@ -37,6 +45,8 @@ export interface GlobalCountryDef {
   rank: CountryRank;
   color: string;
   flag: CountryFlag;
+  iso2?: string;
+  flagSpec?: FlagSpec;
   capitalLocationId: string;
   primaryCultureId: string;
   acceptedCultureIds?: string[];
@@ -234,7 +244,19 @@ export const GLOBAL_COUNTRY_LIST: GlobalCountryDef[] = [
   // ==================== OCEANIA ====================
   C('australia', 'Australia', 'Australian', 'AUS', 'kingdom', '#4eb8cf', F('#3b6cb7', '#d94848', '#ffffff', 'star', 'quarters'), 'sydney', 'australian', 'protestant', 'Canberra Parliament', 'Commonwealth', 'Prime Minister', 'Continental island powerhouse of minerals, sheep stations, and Southern Cross skies.', { treasury: 440, prestige: 42, navy: { heavy: 3, light: 6, transport: 5, seaZoneId: 'sea_tasman' } }),
   C('new_zealand', 'New Zealand', 'Kiwi', 'NZL', 'kingdom', '#4a9ec4', F('#2b4c8c', '#ffffff', '#d94848', 'star', 'quarters'), 'auckland', 'polynesian', 'protestant', 'Wellington Parliament', 'Aotearoa', 'Prime Minister', 'Lush twin-island maritime nation of emerald fjords and South Pacific horizons.', { acceptedCultureIds: ['australian'], treasury: 310, navy: { light: 4, transport: 3, seaZoneId: 'sea_tasman' } }),
+
+  // ==================== ~106 ADDITIONAL SOVEREIGN 2026 NATIONS ====================
+  ...MODERN_2026_COUNTRY_LIST,
 ];
+
+// Attach real ISO2 + FlagSpec to every core country
+for (const c of GLOBAL_COUNTRY_LIST) {
+  const meta = CORE_COUNTRY_FLAGS[c.id];
+  if (meta) {
+    if (!c.iso2) c.iso2 = meta.iso2;
+    if (!c.flagSpec) c.flagSpec = meta.flagSpec;
+  }
+}
 
 export const GLOBAL_COUNTRY_DEFS: Record<string, GlobalCountryDef> = Object.fromEntries(
   GLOBAL_COUNTRY_LIST.map((c) => [c.id, c])
@@ -308,24 +330,104 @@ export function instantiateCountry(
   const accepted = Array.from(new Set([def.primaryCultureId, ...(def.acceptedCultureIds ?? [])]));
   const yearMult = bookmarkId === '2026' ? 2.4 : bookmarkId === '1914' ? 1.8 : bookmarkId === '1789' ? 1.4 : 1.0;
 
+  // Era-aware real FlagSpec vs medieval heraldry
+  const useModernFlag =
+    bookmarkId === '2026' ||
+    bookmarkId === '1914' ||
+    (bookmarkId === '1789' && ['usa', 'france', 'great_britain', 'netherlands'].includes(def.id));
+  const resolvedFlagSpec: FlagSpec | undefined = def.flagSpec
+    ? { ...def.flagSpec, colors: [...def.flagSpec.colors], useModernFlag: useModernFlag && def.flagSpec.layout !== 'historical' }
+    : undefined;
+
+  // Era-aware Government Type, Elections & Parliamentary Seats
+  let governmentType: GovernmentType = 'feudal_monarchy';
+  let rulingPartyName: string | undefined;
+  let nextElectionYear: number | undefined;
+  let approvalRating: number | undefined;
+  let parliamentSeats: { ruling: number; opposition: number } | undefined;
+
+  if (bookmarkId === '1337' || bookmarkId === '1444' || bookmarkId === '1492') {
+    governmentType = def.countryType === 'army_based' ? 'steppe_horde' : 'feudal_monarchy';
+  } else if (bookmarkId === '1618') {
+    governmentType = ['england', 'netherlands'].includes(def.id) ? 'constitutional_monarchy' : 'absolute_monarchy';
+  } else if (bookmarkId === '1789') {
+    if (def.id === 'usa') {
+      governmentType = 'presidential_republic';
+      rulingPartyName = 'Federalist Coalition';
+      nextElectionYear = 1792;
+      approvalRating = 78;
+      parliamentSeats = { ruling: 48, opposition: 17 };
+    } else if (['great_britain', 'netherlands', 'switzerland'].includes(def.id)) {
+      governmentType = 'constitutional_monarchy';
+      rulingPartyName = 'Parliamentary Majority';
+      nextElectionYear = 1794;
+      approvalRating = 62;
+      parliamentSeats = { ruling: 320, opposition: 238 };
+    } else {
+      governmentType = 'absolute_monarchy';
+    }
+  } else if (bookmarkId === '1914') {
+    if (['usa', 'france', 'brazil', 'mexico', 'argentina', 'colombia', 'peru', 'chile', 'china', 'portugal', 'switzerland'].includes(def.id)) {
+      governmentType = 'presidential_republic';
+      rulingPartyName = 'National Republic';
+      nextElectionYear = 1916;
+      approvalRating = 60;
+      parliamentSeats = { ruling: 240, opposition: 185 };
+    } else if (['russia', 'ottomans', 'austria_hungary', 'persia', 'ethiopia'].includes(def.id)) {
+      governmentType = 'absolute_monarchy';
+    } else {
+      governmentType = 'constitutional_monarchy';
+      rulingPartyName = 'Coalition Cabinet';
+      nextElectionYear = 1918;
+      approvalRating = 58;
+      parliamentSeats = { ruling: 260, opposition: 210 };
+    }
+  } else {
+    const gov2026 = MODERN_GOV_2026[def.id];
+    governmentType = gov2026?.governmentType ?? 'parliamentary_republic';
+    rulingPartyName = gov2026?.rulingPartyName ?? 'National Coalition';
+    nextElectionYear = gov2026?.nextElectionYear;
+    approvalRating = gov2026?.approvalRating ?? 58;
+    parliamentSeats = gov2026?.parliamentSeats ? { ...gov2026.parliamentSeats } : { ruling: 118, opposition: 82 };
+  }
+
+  // Modernize historical nation display names in 2026 (e.g. Mali Empire -> Mali)
+  const displayName = bookmarkId === '2026' && def.id === 'mali' ? 'Mali' : def.name;
+  const historicPortraitKey =
+    bookmarkId === '1337' && def.id === 'england'
+      ? 'edward_iii'
+      : bookmarkId === '1337' && def.id === 'france'
+        ? 'philip_vi'
+        : bookmarkId === '1789' && def.id === 'usa'
+          ? 'washington'
+          : def.ruler.portraitKey;
+
   const country: Country = {
     id: def.id,
-    name: def.name,
+    name: displayName,
     adjective: def.adjective,
     tag: def.tag,
     countryType: def.countryType ?? 'settled',
     rank: def.rank,
     color: def.color,
     flag: def.flag,
+    iso2: def.iso2,
+    flagSpec: resolvedFlagSpec,
     capitalLocationId: def.capitalLocationId,
     primaryCultureId: def.primaryCultureId,
     acceptedCultureIds: accepted,
     religionId: def.religionId,
     isAI: true,
     description: def.description,
+    governmentType,
+    nextElectionYear,
+    rulingPartyName,
+    approvalRating,
+    parliamentSeats,
     ruler: {
       id: `ruler_${def.id}_${bookmarkId}`,
       ...def.ruler,
+      portraitKey: historicPortraitKey,
       cultureId: def.primaryCultureId,
       religionId: def.religionId,
     },

@@ -65,7 +65,7 @@ export const MapHoverTooltip: React.FC = () => {
   return (
     <div className="pointer-events-none fixed top-[66px] left-1/2 z-10 -translate-x-1/2">
       <div className="parchment-panel flex flex-wrap items-center gap-2 px-3 py-1.5 text-xs font-bold shadow-md">
-        {owner && <FlagShield flag={owner.flag} size={22} />}
+        {owner && <FlagShield flag={owner.flag} flagSpec={owner.flagSpec} iso2={owner.iso2} size={22} />}
 
         <div className="leading-tight">
           <div className="flex items-center gap-1.5">

@@ -55,6 +55,7 @@ interface CountryLabelRecord {
   baseWidth: number;
   baseHeight: number;
   baseY: number;
+  sizeTier: 0 | 1 | 2; // 0=major global, 1=regional, 2=compact
 }
 
 interface RegionLabelRecord {
@@ -63,6 +64,7 @@ interface RegionLabelRecord {
   material: THREE.MeshBasicMaterial;
   texture: THREE.CanvasTexture;
   isMajorCity: boolean;
+  isProminentIsland: boolean;
   baseY: number;
 }
 
@@ -583,23 +585,28 @@ export class WorldTerrain {
       const normKey = text.toLowerCase();
       if (seenLabels.has(normKey)) continue;
 
-      // Minimum spacing to avoid overlapping labels on tiny adjacent tiles
-      let tooClose = false;
-      const minGap = loc.isMajorCity ? 1.55 : 2.15;
-      for (const p of placed) {
-        if (Math.hypot(loc.centroid[0] - p.x, loc.centroid[1] - p.z) < minGap) {
-          tooClose = true;
-          break;
+      const isHawaii = loc.id === 'us_hawaii' || normKey === 'hawaii';
+      if (!isHawaii) {
+        // Minimum spacing to avoid overlapping labels on tiny adjacent tiles
+        let tooClose = false;
+        const minGap = loc.isMajorCity ? 1.55 : 2.15;
+        for (const p of placed) {
+          if (Math.hypot(loc.centroid[0] - p.x, loc.centroid[1] - p.z) < minGap) {
+            tooClose = true;
+            break;
+          }
         }
+        if (tooClose) continue;
       }
-      if (tooClose) continue;
 
       seenLabels.add(normKey);
       placed.push({ x: loc.centroid[0], z: loc.centroid[1] });
 
-      const { texture, aspect } = createRegionLabelTexture(text, Boolean(loc.isMajorCity));
+      const { texture, aspect } = createRegionLabelTexture(text, Boolean(loc.isMajorCity || isHawaii));
       const rad = polygonBounds(loc.polygon).radius;
-      const width = THREE.MathUtils.clamp(rad * 1.15, 2.2, 5.4);
+      const width = isHawaii
+        ? Math.max(4.6, Math.min(6.4, rad * 1.45))
+        : THREE.MathUtils.clamp(rad * 1.15, 2.2, 5.4);
       const height = width / aspect;
 
       const geo = new THREE.PlaneGeometry(width, height);
@@ -611,10 +618,10 @@ export class WorldTerrain {
         depthWrite: false,
       });
 
-      const baseY = this.getLocationTopY(loc.id) + 0.34;
+      const baseY = this.getLocationTopY(loc.id) + (isHawaii ? 0.65 : 0.34);
       const mesh = new THREE.Mesh(geo, mat);
-      mesh.position.set(loc.centroid[0], baseY, loc.centroid[1] + 0.42);
-      mesh.renderOrder = 12;
+      mesh.position.set(loc.centroid[0], baseY, loc.centroid[1] + (isHawaii ? 1.1 : 0.42));
+      mesh.renderOrder = isHawaii ? 15 : 12;
       this.regionLabelGroup.add(mesh);
 
       this.regionLabels.push({
@@ -622,7 +629,8 @@ export class WorldTerrain {
         mesh,
         material: mat,
         texture,
-        isMajorCity: Boolean(loc.isMajorCity),
+        isMajorCity: Boolean(loc.isMajorCity || isHawaii),
+        isProminentIsland: isHawaii,
         baseY,
       });
     }
@@ -1032,9 +1040,16 @@ export class WorldTerrain {
         angle = THREE.MathUtils.clamp(angle, -0.3, 0.3);
       }
 
-      const isCompact = bestComponent.length <= 2;
-      const span = Math.max(3.6, Math.hypot(maxX - minX, maxZ - minZ));
-      const baseWidth = THREE.MathUtils.clamp(span * 0.88, isCompact ? 3.8 : 4.4, 34);
+      // 3-tier multi-scale LOD for 170+ sovereign countries so regional & compact nations never collide!
+      const rawSpan = Math.hypot(maxX - minX, maxZ - minZ);
+      const sizeTier: 0 | 1 | 2 = rawSpan >= 12 ? 0 : rawSpan >= 5 ? 1 : 2;
+      const isCompact = sizeTier === 2;
+      const baseWidth =
+        sizeTier === 0
+          ? THREE.MathUtils.clamp(rawSpan * 0.84, 8.8, 34)
+          : sizeTier === 1
+            ? THREE.MathUtils.clamp(rawSpan * 0.88, 4.2, 10.5)
+            : THREE.MathUtils.clamp(Math.max(2.4, rawSpan) * 0.94, 2.4, 4.5);
       const colorHex = renderFrame.countryColors[countryId] ?? '#e0b060';
       const { texture, aspect } = createCountryLabelTexture(name, colorHex);
       const baseHeight = baseWidth / aspect;
@@ -1049,7 +1064,7 @@ export class WorldTerrain {
       });
 
       const mesh = new THREE.Mesh(planeGeo, mat);
-      const baseY = maxTopY + (isCompact ? 0.78 : 0.58);
+      const baseY = maxTopY + (isCompact ? 0.72 : 0.58);
       mesh.position.set(cx, baseY, cz);
       mesh.rotation.y = -angle;
       mesh.renderOrder = isCompact ? 14 : 10;
@@ -1063,6 +1078,7 @@ export class WorldTerrain {
         baseWidth,
         baseHeight,
         baseY,
+        sizeTier,
       });
     }
   }
@@ -1207,33 +1223,84 @@ export class WorldTerrain {
 
     this.riverMaterial.emissiveIntensity = 0.18 + Math.sin(elapsed * 2.6) * 0.08;
 
-    // Multi-Scale Zoom Labels:
-    // Zoomed out -> Country names dominate; Zoomed in -> State/Region/Major City names fade in!
+    // Multi-Scale Zoom Labels for 170+ Sovereign Nations + Sub-National States/Provinces:
     if (this.labelsVisible) {
-      const countryScale = THREE.MathUtils.lerp(0.58, 1.55, zoomFraction);
-      const countryOpacity = THREE.MathUtils.clamp(
-        THREE.MathUtils.mapLinear(zoomFraction, 0.06, 0.32, 0.22, 0.96),
-        0.18,
-        0.96
-      );
+      const majorScale = THREE.MathUtils.lerp(0.55, 1.48, zoomFraction);
+      const regionalScale = THREE.MathUtils.lerp(0.68, 1.18, zoomFraction);
+      const compactScale = THREE.MathUtils.lerp(0.75, 1.05, Math.min(1, zoomFraction / 0.5));
+
       for (const rec of this.countryLabels.values()) {
-        rec.mesh.scale.setScalar(countryScale);
-        rec.mesh.position.y = rec.baseY + zoomFraction * 1.1;
-        rec.material.opacity = countryOpacity;
+        if (rec.sizeTier === 0) {
+          // Major nations: always legible globally, soften at very close zoom so US States/French/UK/Chinese/Canadian provinces shine!
+          rec.mesh.visible = true;
+          rec.mesh.scale.setScalar(majorScale);
+          rec.mesh.position.y = rec.baseY + zoomFraction * 1.1;
+          rec.material.opacity = THREE.MathUtils.clamp(
+            THREE.MathUtils.mapLinear(zoomFraction, 0.06, 0.28, 0.2, 0.96),
+            0.18,
+            0.96
+          );
+        } else if (rec.sizeTier === 1) {
+          // Regional nations (Finland, Iceland, Ukraine, Iraq, Kenya, Chile, etc.): crisp across regional/continental views
+          const show = zoomFraction < 0.84;
+          rec.mesh.visible = show;
+          if (show) {
+            rec.mesh.scale.setScalar(regionalScale);
+            rec.mesh.position.y = rec.baseY + zoomFraction * 0.85;
+            const fadeOutFar = THREE.MathUtils.clamp(
+              THREE.MathUtils.mapLinear(zoomFraction, 0.62, 0.84, 0.95, 0.0),
+              0,
+              0.95
+            );
+            const fadeClose = THREE.MathUtils.clamp(
+              THREE.MathUtils.mapLinear(zoomFraction, 0.04, 0.16, 0.45, 0.95),
+              0.45,
+              0.95
+            );
+            rec.material.opacity = Math.min(fadeOutFar, fadeClose);
+          }
+        } else {
+          // Compact nations (Israel, Taiwan, Cuba, Baltics, Balkans, Central America, West Africa): crisp zero-overlap on zoom-in!
+          const show = zoomFraction < 0.54;
+          rec.mesh.visible = show;
+          if (show) {
+            rec.mesh.scale.setScalar(compactScale);
+            rec.mesh.position.y = rec.baseY + zoomFraction * 0.65;
+            rec.material.opacity = THREE.MathUtils.clamp(
+              THREE.MathUtils.mapLinear(zoomFraction, 0.34, 0.54, 0.96, 0.0),
+              0,
+              0.96
+            );
+          }
+        }
       }
 
-      const showRegions = zoomFraction < 0.36;
-      this.regionLabelGroup.visible = showRegions;
-      if (showRegions) {
+      // Sub-national states/regions (US 50 States, France 13, UK 13, China 30, Canada 13) + prominent ★ HAWAII
+      const showAnyRegions = zoomFraction < 0.68;
+      this.regionLabelGroup.visible = showAnyRegions;
+      if (showAnyRegions) {
         const regOpacity = THREE.MathUtils.clamp(
           THREE.MathUtils.mapLinear(zoomFraction, 0.08, 0.34, 0.96, 0.0),
           0,
           0.96
         );
-        const regScale = THREE.MathUtils.lerp(0.85, 1.25, zoomFraction / 0.36);
+        const hawaiiOpacity = THREE.MathUtils.clamp(
+          THREE.MathUtils.mapLinear(zoomFraction, 0.42, 0.68, 0.96, 0.0),
+          0,
+          0.96
+        );
+        const regScale = THREE.MathUtils.lerp(0.85, 1.25, Math.min(1, zoomFraction / 0.36));
         for (const rl of this.regionLabels) {
-          rl.material.opacity = rl.isMajorCity ? Math.min(1, regOpacity * 1.15) : regOpacity;
-          rl.mesh.scale.setScalar(regScale);
+          if (rl.isProminentIsland) {
+            rl.mesh.visible = hawaiiOpacity > 0.02;
+            rl.material.opacity = hawaiiOpacity;
+            rl.mesh.scale.setScalar(THREE.MathUtils.lerp(0.9, 1.45, zoomFraction / 0.68));
+          } else {
+            const op = rl.isMajorCity ? Math.min(1, regOpacity * 1.15) : regOpacity;
+            rl.mesh.visible = op > 0.02;
+            rl.material.opacity = op;
+            rl.mesh.scale.setScalar(regScale);
+          }
         }
       }
     }

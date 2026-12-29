@@ -7,6 +7,7 @@ import type {
   AgeFocus,
   AgeId,
   Army,
+  ArmyOrder,
   Battle,
   CabinetMissionType,
   CasusBelliType,
@@ -14,16 +15,22 @@ import type {
   Country,
   DefconLevel,
   EstateId,
+  FlagSpec,
   GameDate,
   GameState,
+  GovernmentType,
   GreatPowerRank,
   InternationalOrganization,
   Location,
   Market,
+  MilitaryDoctrine,
+  MilitaryStrikeEvent,
+  MilitaryStrikeType,
   Navy,
   NavalMission,
   NotificationItem,
   NukeStrikeEvent,
+  OrdnanceType,
   PeaceTreatyProposal,
   Province,
   RebelFaction,
@@ -114,6 +121,8 @@ export type SimCommand =
   | { type: 'CALL_PARLIAMENT'; agendaId?: string }
   | { type: 'BRIBE_PARLIAMENT_ESTATE'; estateId: EstateId }
   | { type: 'ASSIGN_CABINET'; slotId: string; mission: CabinetMissionType | null; targetLocationId?: string | null; targetCountryId?: string | null }
+  | { type: 'TRANSITION_GOVERNMENT'; targetGovernment: GovernmentType }
+  | { type: 'CALL_ELECTION' }
   // Military & Naval
   | { type: 'RAISE_LEVIES'; locationIds?: string[] }
   | { type: 'DISBAND_LEVIES' }
@@ -125,9 +134,13 @@ export type SimCommand =
   | { type: 'SPLIT_ARMY'; armyId: string }
   | { type: 'MOVE_NAVY'; navyId: string; targetLocationId: string }
   | { type: 'SET_NAVY_MISSION'; navyId: string; mission: NavalMission }
-  // Nuclear Arsenal & Strategic Deterrence
+  // Nuclear Arsenal, HOI4 Military Operations & Strategic Deterrence
   | { type: 'BUILD_NUCLEAR_WARHEAD' }
   | { type: 'LAUNCH_NUKE'; targetLocationId: string; warheadCount?: number }
+  | { type: 'LAUNCH_MILITARY_STRIKE'; strikeType: MilitaryStrikeType; targetLocationId: string; intensity?: number }
+  | { type: 'SET_ARMY_ORDER'; armyId: string; order: ArmyOrder }
+  | { type: 'SET_MILITARY_DOCTRINE'; doctrine: MilitaryDoctrine }
+  | { type: 'PRODUCE_ORDNANCE'; ordnanceType: OrdnanceType }
   // Diplomacy, Espionage, Subjects, Rebels & Wars
   | { type: 'DIPLOMACY_ACTION'; targetCountryId: string; action: DiplomacyActionType }
   | { type: 'FABRICATE_CB'; targetCountryId: string; cbType?: CasusBelliType; warGoalLocationId?: string }
@@ -266,9 +279,11 @@ export interface RenderFrameState {
   tradeArcs: RenderTradeArc[];
   countryColors: Record<string, string>;
   countryNames: Record<string, string>;
+  countryFlags?: Record<string, FlagSpec>;
   // Nuclear, Space & Global overlays
   defconLevel?: DefconLevel;
   nukeStrikes?: NukeStrikeEvent[];
+  strikeEvents?: MilitaryStrikeEvent[];
   spaceBodies?: Record<string, CelestialBody>;
   spaceFleets?: Record<string, SpaceFleet>;
   spaceBattles?: SpaceBattle[];
@@ -313,6 +328,7 @@ export interface SimSnapshot {
   greatPowerRanks?: GreatPowerRank[];
   defconLevel?: DefconLevel;
   nukeStrikes?: NukeStrikeEvent[];
+  strikeEvents?: MilitaryStrikeEvent[];
 
   // 2-Tier Space & Singularity Endgame
   spaceBodies?: Record<string, CelestialBody>;

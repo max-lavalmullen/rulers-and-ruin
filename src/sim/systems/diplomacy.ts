@@ -5,6 +5,7 @@
 import type {
   CasusBelliType,
   GameState,
+  GovernmentType,
   GreatPowerRank,
   InternationalOrganization,
   PeaceTreatyEvaluation,
@@ -20,6 +21,7 @@ import type {
 } from '../../shared/protocol';
 import {
   areAtWar,
+  buildLocationsByCountry,
   clamp,
   dateToMonthIndex,
   getArmyStrength,
@@ -214,23 +216,65 @@ export function performDiplomacyAction(
     }
 
     case 'royal_marriage': {
+      const isMonarchyGov = (gov?: GovernmentType): boolean =>
+        gov === undefined ||
+        gov === 'feudal_monarchy' ||
+        gov === 'absolute_monarchy' ||
+        gov === 'constitutional_monarchy' ||
+        gov === 'steppe_horde';
+      const isRoyalEra =
+        state.date.year < 1900 &&
+        isMonarchyGov(actor.governmentType) &&
+        isMonarchyGov(target.governmentType);
+
       if (actor.royalMarriages.includes(targetId)) {
-        return { ok: false, message: `Already have royal ties with ${target.name}.` };
+        return {
+          ok: false,
+          message: isRoyalEra
+            ? `Already have royal ties with ${target.name}.`
+            : `Already have a Strategic Partnership with ${target.name}.`,
+        };
       }
-      const rA = state.religions[actor.religionId];
-      const rB = state.religions[target.religionId];
-      if (rA && rB && rA.group !== rB.group) {
-        return { ok: false, message: 'Royal marriages require the same religious group.' };
+      if (isRoyalEra) {
+        const rA = state.religions[actor.religionId];
+        const rB = state.religions[target.religionId];
+        if (rA && rB && rA.group !== rB.group) {
+          return { ok: false, message: 'Royal marriages require the same religious group.' };
+        }
       }
       if (opinion < -10) {
-        return { ok: false, message: `${target.name} refuses royal marriage (Opinion ${opinion}).` };
+        return {
+          ok: false,
+          message: isRoyalEra
+            ? `${target.name} refuses royal marriage (Opinion ${opinion}).`
+            : `${target.name} declines a Strategic Partnership (Opinion ${opinion}).`,
+        };
       }
       actor.diplomats = Math.max(0, actor.diplomats - 1);
       actor.royalMarriages.push(targetId);
       if (!target.royalMarriages.includes(actorId)) target.royalMarriages.push(actorId);
       actor.legitimacy = clamp(actor.legitimacy + 2, 0, 100);
+      if (!isRoyalEra && actor.approvalRating !== undefined) {
+        actor.approvalRating = clamp(actor.approvalRating + 2, 0, 100);
+      }
       adjustBaseRelations(state, actorId, targetId, 20, true);
-      return { ok: true, message: `Arranged royal marriage with ${target.name}.`, soundHint: 'peace' };
+      if (actorId === state.playerCountryId || targetId === state.playerCountryId) {
+        pushNotification(state, {
+          title: isRoyalEra ? 'Royal Marriage Celebrated' : 'Strategic Partnership Signed',
+          body: isRoyalEra
+            ? `${actor.name} and ${target.name} cemented a dynastic union (+20 Relations).`
+            : `${actor.name} and ${target.name} signed a bilateral Strategic Partnership (+20 Relations).`,
+          severity: 'good',
+          countryId: targetId,
+        });
+      }
+      return {
+        ok: true,
+        message: isRoyalEra
+          ? `Arranged royal marriage with ${target.name}.`
+          : `Signed Strategic Partnership with ${target.name}.`,
+        soundHint: 'peace',
+      };
     }
 
     case 'rival': {
@@ -1231,6 +1275,14 @@ function addAntagonismPulse(
 export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
   const nowMonth = dateToMonthIndex(state.date.year, state.date.month);
 
+  // Pre-index locations & warring countries once in O(L + W) for 175+ country performance!
+  const locsByCountry = buildLocationsByCountry(state);
+  const warringSet = new Set<string>();
+  for (const war of Object.values(state.wars)) {
+    for (const id of war.attackers) warringSet.add(id);
+    for (const id of war.defenders) warringSet.add(id);
+  }
+
   // 1. Country diplomatic upkeep: diplomats, antagonism decay, war exhaustion, truces, CBs
   for (const country of Object.values(state.countries)) {
     country.diplomats = country.maxDiplomats;
@@ -1271,8 +1323,7 @@ export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
     }
 
     // War exhaustion
-    const activeWars = getCountryWars(state, country.id);
-    if (activeWars.length > 0) {
+    if (warringSet.has(country.id)) {
       country.warExhaustion = clamp(country.warExhaustion + 0.08, 0, 20);
     } else {
       country.warExhaustion = clamp(country.warExhaustion - 0.18, 0, 20);
@@ -1334,7 +1385,7 @@ export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
   // 3. Subject Liberty Desire & Diplomatic Annexation Progress
   for (const overlord of Object.values(state.countries)) {
     if (overlord.subjects.length === 0) continue;
-    const overlordLocs = Math.max(1, getOwnedLocations(state, overlord.id).length);
+    const overlordLocs = Math.max(1, (locsByCountry.get(overlord.id) ?? []).length);
 
     for (const subId of [...overlord.subjects]) {
       const sub = state.countries[subId];
@@ -1343,7 +1394,7 @@ export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
         continue;
       }
       const st = ensureSubjectState(state, overlord.id, subId)!;
-      const subLocs = getOwnedLocations(state, subId).length;
+      const subLocs = (locsByCountry.get(subId) ?? []).length;
       const opinion = calculateOpinion(state, subId, overlord.id);
       const targetLD = clamp(
         25 + (subLocs / overlordLocs) * 45 - opinion * 0.2 - Math.max(0, overlord.prestige) * 0.1,
@@ -1399,7 +1450,7 @@ export function tickDiplomacyMonthly(state: GameState): SoundHint | undefined {
     if (hasUnrest && nextRandom(state) < 0.08) {
       const existing = state.rebelFactions.find((f) => f.countryId === country.id);
       if (!existing) {
-        const owned = getOwnedLocations(state, country.id);
+        const owned = locsByCountry.get(country.id) ?? [];
         if (owned.length > 0) {
           const unhappyEstate = Object.values(country.estates).find(
             (e) => e.id !== 'crown' && e.satisfaction < 25,

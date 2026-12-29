@@ -19,6 +19,7 @@ import type {
 import { ADVANCES, ADVANCES_LIST, INSTITUTIONS, INSTITUTIONS_LIST } from './advancesAndInstitutions';
 import { buildBookmarkWorld } from './bookmarks';
 import { GLOBAL_COUNTRY_DEFS, GLOBAL_COUNTRY_LIST, instantiateCountry } from './countriesGlobal';
+import { CORE_COUNTRY_FLAGS, ISO_TO_2026_COUNTRY_FULL, MODERN_GOV_2026 } from './modernCountries2026';
 import {
   createInitialIOs,
   createInitialSituations,
@@ -67,6 +68,7 @@ export {
   BUILDINGS,
   BUILDINGS_LIST,
   buildBookmarkWorld,
+  CORE_COUNTRY_FLAGS,
   createInitialSingularityState,
   createInitialSpaceBattles,
   createInitialSpaceBodies,
@@ -85,10 +87,12 @@ export {
   INSTITUTIONS,
   INSTITUTIONS_LIST,
   instantiateCountry,
+  ISO_TO_2026_COUNTRY_FULL,
   LAND_SEEDS,
   LAW_CATEGORIES,
   lookupModernCountryIso,
   MARKET_SEEDS,
+  MODERN_GOV_2026,
   populateWorldPops,
   projectGeo,
   REGIONS,
@@ -131,9 +135,38 @@ const HISTORIC_UNIVERSITIES = new Set([
 ]);
 
 function seedInitialBuildings(locations: Record<string, Location>, year: number): void {
+  const isModernEra = year >= 1914;
+
   for (const loc of Object.values(locations)) {
     if (loc.isSea || !loc.ownerId) continue;
 
+    if (isModernEra) {
+      // Era-clean modern infrastructure (ZERO medieval castles, guild halls, or bailiff offices!)
+      if (loc.isCapital || loc.isMarketCenter || loc.development >= 30) {
+        addBuilding(loc, 'factory', loc.isCapital ? 2 : 1);
+        addBuilding(loc, 'power_plant', 1);
+        addBuilding(loc, 'marketplace', loc.isMarketCenter ? 2 : 1);
+      }
+      if (loc.isCapital || loc.development >= 36) {
+        addBuilding(loc, 'bank', 1);
+        addBuilding(loc, 'university', 1);
+        addBuilding(loc, 'hospital', 1);
+      }
+      if (loc.isCoastal && loc.naturalHarbor >= 80) {
+        addBuilding(loc, 'dockyard', 1);
+      }
+      if (year >= 2026 && (loc.isCapital || loc.isMarketCenter || loc.isMajorCity)) {
+        addBuilding(loc, 'airport', 1);
+        addBuilding(loc, 'research_lab', 1);
+        addBuilding(loc, 'data_center', 1);
+      }
+      if (year >= 2026 && loc.hasLaunchpad) {
+        addBuilding(loc, 'launchpad', 1);
+      }
+      continue;
+    }
+
+    // Historical eras (1337..1789): authentic medieval & early-modern buildings
     if (loc.fortLevel > 0) {
       addBuilding(loc, 'castle', Math.min(2, loc.fortLevel));
     }
@@ -155,20 +188,6 @@ function seedInitialBuildings(locations: Record<string, Location>, year: number)
     if (HISTORIC_CATHEDRALS.has(loc.id)) addBuilding(loc, 'cathedral', 1);
     if (HISTORIC_UNIVERSITIES.has(loc.id)) addBuilding(loc, 'university', 1);
     if (loc.isCapital && loc.development >= 34) addBuilding(loc, 'barracks', 1);
-
-    // Era-appropriate modern infrastructure for 1914 & 2026 starts
-    if (year >= 1914 && (loc.isCapital || loc.development >= 34)) {
-      addBuilding(loc, 'factory', 1);
-      addBuilding(loc, 'power_plant', 1);
-    }
-    if (year >= 2026 && (loc.isCapital || loc.isMarketCenter)) {
-      addBuilding(loc, 'airport', 1);
-      addBuilding(loc, 'research_lab', 1);
-      addBuilding(loc, 'data_center', 1);
-    }
-    if (year >= 2026 && loc.hasLaunchpad) {
-      addBuilding(loc, 'launchpad', 1);
-    }
   }
 }
 

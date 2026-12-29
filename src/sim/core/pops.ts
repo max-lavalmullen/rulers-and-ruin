@@ -157,11 +157,17 @@ export function refreshCountryDemographics(
     { pop: number; litWeighted: number; levies: number; maxManpower: number; maxSailors: number }
   >();
 
+  const modsCache = modsByCountry ?? new Map<string, ResolvedCountryModifiers>();
+
   for (const loc of Object.values(state.locations)) {
     if (loc.isSea || !loc.ownerId) continue;
     const country = state.countries[loc.ownerId];
     if (!country) continue;
-    const mods = modsByCountry?.get(country.id) ?? computeCountryModifiers(state, country);
+    let mods = modsCache.get(country.id);
+    if (!mods) {
+      mods = computeCountryModifiers(state, country);
+      modsCache.set(country.id, mods);
+    }
     const bldg = getLocationBuildingSums(state, loc);
 
     const acc = stats.get(country.id) ?? {

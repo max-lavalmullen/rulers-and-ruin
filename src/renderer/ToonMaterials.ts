@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { MAP_BOUNDS, TERRAIN_COLORS } from '../shared/constants';
-import type { LocationStatic, Season, TerrainType, Vec2 } from '../shared/types';
+import type { FlagSpec, LocationStatic, Season, TerrainType, Vec2 } from '../shared/types';
 
 // ----------------------------------------------------------------------------
 // Deterministic Hash & Seeded PRNG (stable diorama prop placement)
@@ -815,6 +815,253 @@ export function createRegionLabelTexture(
   tex.anisotropy = 4;
   tex.needsUpdate = true;
   return { texture: tex, aspect: canvas.width / canvas.height };
+}
+
+// ----------------------------------------------------------------------------
+// Crisp Real National Flag Canvas Renderer (for 3D Army & Navy Unit Counters!)
+// Supports all 14 FlagLayout types + bespoke iconic flags (US, GB, IL, CN, etc.)
+// ----------------------------------------------------------------------------
+export function drawMiniFlagCanvas(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  flagSpec: FlagSpec | undefined,
+  fallbackColor: string
+): void {
+  ctx.save();
+  drawRoundedRect(ctx, x, y, w, h, 4);
+  ctx.clip();
+
+  if (!flagSpec || (!flagSpec.useModernFlag && flagSpec.layout === 'historical')) {
+    ctx.fillStyle = fallbackColor || '#c95e4c';
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    drawRoundedRect(ctx, x, y, w, h, 4);
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#362314';
+    ctx.stroke();
+    return;
+  }
+
+  const iso = (flagSpec.iso2 ?? '').toUpperCase();
+  const cols = flagSpec.colors && flagSpec.colors.length > 0 ? flagSpec.colors : [fallbackColor, '#ffffff', '#224488'];
+  const c0 = cols[0] ?? fallbackColor;
+  const c1 = cols[1] ?? '#ffffff';
+  const c2 = cols[2] ?? '#224488';
+  const c3 = cols[3] ?? '#ffd24a';
+
+  if (iso === 'US' || flagSpec.layout === 'canton_stripes') {
+    // 7 alternating stripes + navy canton with tiny star dots
+    const stripes = 7;
+    for (let i = 0; i < stripes; i++) {
+      ctx.fillStyle = i % 2 === 0 ? (c0 || '#b22234') : (c1 || '#ffffff');
+      ctx.fillRect(x, y + (h * i) / stripes, w, h / stripes + 0.6);
+    }
+    ctx.fillStyle = c2 || '#3c3b6e';
+    ctx.fillRect(x, y, w * 0.45, h * 0.56);
+    ctx.fillStyle = '#ffffff';
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillRect(x + 3 + c * (w * 0.1), y + 3 + r * (h * 0.16), 2.2, 2.2);
+      }
+    }
+  } else if (iso === 'GB' || flagSpec.layout === 'union_jack') {
+    ctx.fillStyle = '#012169';
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = h * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x, y + h);
+    ctx.stroke();
+    ctx.strokeStyle = '#c8102e';
+    ctx.lineWidth = h * 0.1;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x, y + h);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x + w * 0.39, y, w * 0.22, h);
+    ctx.fillRect(x, y + h * 0.34, w, h * 0.32);
+    ctx.fillStyle = '#c8102e';
+    ctx.fillRect(x + w * 0.43, y, w * 0.14, h);
+    ctx.fillRect(x, y + h * 0.41, w, h * 0.18);
+  } else if (iso === 'IL') {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#0038b8';
+    ctx.fillRect(x, y + h * 0.12, w, h * 0.16);
+    ctx.fillRect(x, y + h * 0.72, w, h * 0.16);
+    // Crisp mini Star of David (two overlapping triangles)
+    const cx = x + w * 0.5;
+    const cy = y + h * 0.5;
+    const r = h * 0.19;
+    ctx.strokeStyle = '#0038b8';
+    ctx.lineWidth = 2.1;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      for (let k = 0; k < 3; k++) {
+        const a = (dir * Math.PI) / 2 + (k * Math.PI * 2) / 3;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (k === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+    }
+  } else if (iso === 'CN') {
+    ctx.fillStyle = '#de2910';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#ffde00';
+    ctx.beginPath();
+    ctx.arc(x + w * 0.24, y + h * 0.34, h * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    for (const [dx, dy] of [[0.42, 0.18], [0.47, 0.3], [0.47, 0.44], [0.42, 0.54]]) {
+      ctx.beginPath();
+      ctx.arc(x + w * dx, y + h * dy, h * 0.055, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (flagSpec.layout === 'nordic_cross') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h);
+    if (cols.length >= 3) {
+      // Fimbriated Nordic cross (Iceland, Norway)
+      ctx.fillStyle = c1;
+      ctx.fillRect(x + w * 0.26, y, w * 0.22, h);
+      ctx.fillRect(x, y + h * 0.35, w, h * 0.3);
+      ctx.fillStyle = c2;
+      ctx.fillRect(x + w * 0.31, y, w * 0.12, h);
+      ctx.fillRect(x, y + h * 0.42, w, h * 0.16);
+    } else {
+      ctx.fillStyle = c1;
+      ctx.fillRect(x + w * 0.29, y, w * 0.16, h);
+      ctx.fillRect(x, y + h * 0.39, w, h * 0.22);
+    }
+  } else if (flagSpec.layout === 'tricolor_v') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w / 3 + 0.5, h);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x + w / 3, y, w / 3 + 0.5, h);
+    ctx.fillStyle = c2;
+    ctx.fillRect(x + (w * 2) / 3, y, w / 3 + 0.5, h);
+  } else if (flagSpec.layout === 'tricolor_h') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h / 3 + 0.5);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y + h / 3, w, h / 3 + 0.5);
+    ctx.fillStyle = c2;
+    ctx.fillRect(x, y + (h * 2) / 3, w, h / 3 + 0.5);
+  } else if (flagSpec.layout === 'bicolor_h') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h * 0.5 + 0.5);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y + h * 0.5, w, h * 0.5 + 0.5);
+  } else if (flagSpec.layout === 'bicolor_v') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w * 0.5 + 0.5, h);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x + w * 0.5, y, w * 0.5 + 0.5, h);
+  } else if (flagSpec.layout === 'triband_center') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h * 0.26);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y + h * 0.25, w, h * 0.5);
+    ctx.fillStyle = c2 || c0;
+    ctx.fillRect(x, y + h * 0.74, w, h * 0.26);
+    if (flagSpec.emblem) {
+      ctx.fillStyle = c3;
+      ctx.beginPath();
+      ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (flagSpec.layout === 'chevron') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h / 3 + 0.5);
+    ctx.fillStyle = c1;
+    ctx.fillRect(x, y + h / 3, w, h / 3 + 0.5);
+    ctx.fillStyle = c2;
+    ctx.fillRect(x, y + (h * 2) / 3, w, h / 3 + 0.5);
+    ctx.fillStyle = cols[3] ?? '#ce1126';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w * 0.44, y + h * 0.5);
+    ctx.lineTo(x, y + h);
+    ctx.closePath();
+    ctx.fill();
+  } else if (flagSpec.layout === 'saltire') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = h * 0.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w, y + h);
+    ctx.moveTo(x + w, y);
+    ctx.lineTo(x, y + h);
+    ctx.stroke();
+  } else if (flagSpec.layout === 'y_pall') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h * 0.5);
+    ctx.fillStyle = c2;
+    ctx.fillRect(x, y + h * 0.5, w, h * 0.5);
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = h * 0.22;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + w * 0.42, y + h * 0.5);
+    ctx.lineTo(x + w, y + h * 0.5);
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w * 0.42, y + h * 0.5);
+    ctx.stroke();
+  } else if (flagSpec.layout === 'diagonal') {
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = h * 0.26;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h);
+    ctx.lineTo(x + w, y);
+    ctx.stroke();
+  } else {
+    // solid_emblem (Japan, Bangladesh, Brazil, Turkey, Saudi, Switzerland, etc.)
+    ctx.fillStyle = c0;
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = c1;
+    if (iso === 'CH') {
+      ctx.fillRect(x + w * 0.41, y + h * 0.2, w * 0.18, h * 0.6);
+      ctx.fillRect(x + w * 0.26, y + h * 0.39, w * 0.48, h * 0.22);
+    } else if (iso === 'BR') {
+      ctx.beginPath();
+      ctx.moveTo(x + w * 0.5, y + h * 0.14);
+      ctx.lineTo(x + w * 0.84, y + h * 0.5);
+      ctx.lineTo(x + w * 0.5, y + h * 0.86);
+      ctx.lineTo(x + w * 0.16, y + h * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = c2;
+      ctx.beginPath();
+      ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.19, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.beginPath();
+      ctx.arc(x + w * 0.5, y + h * 0.5, h * 0.26, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+  // Crisp miniature flag border
+  drawRoundedRect(ctx, x, y, w, h, 4);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#362314';
+  ctx.stroke();
 }
 
 // ----------------------------------------------------------------------------

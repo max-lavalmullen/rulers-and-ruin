@@ -69,7 +69,7 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
       expect(code, `${rel} must not render WebGPU/FPS badge`).not.toMatch(/WebGPU|WebGL2|\bFPS\b/);
     }
 
-    // (b) GameHUD strictly gates Lobby, Playing HUD, MapHoverTooltip, NukeConfirmModal & shared modals behind isAuthenticated
+    // (b) GameHUD strictly gates Lobby, Playing HUD, MapHoverTooltip, MilitaryStrikeModal & shared modals behind isAuthenticated
     expect(hudCode).toContain(
       'const isAuthenticated = Boolean(cloudUser) && isUserAllowedInCurrentEnv(cloudUser);',
     );
@@ -78,16 +78,21 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
     expect(hudCode).toContain('{phase === \'playing\' && isAuthenticated && (');
     expect(hudCode).toContain('{isAuthenticated && (');
     expect(hudCode).toContain('{isAuthenticated && <MapHoverTooltip />}');
-    expect(hudCode).toContain('<NukeConfirmModal />');
+    expect(hudCode).toContain('<MilitaryStrikeModal />');
     expect(hudCode).toContain('!isUserAllowedInCurrentEnv(st.cloudUser)');
 
-    // (c) v3 UX checks: MapHoverTooltip only renders while playing, NukeConfirmModal deduplicates stateOrRegionLabel,
+    // (c) v4/v4.1 UX checks: MapHoverTooltip only renders while playing, MilitaryStrikeModal deduplicates stateOrRegionLabel,
+    // DiplomacyPanel hides "Royal Marriage" in modern eras (shows Strategic Partnership), TopBar uses 36px leader portrait,
     // and gameStore.startCampaign never bypasses Turn-0 achievement guard for time_traveler
     const hoverCode = stripJsComments(readRootFile('src/ui/MapHoverTooltip.tsx'));
-    const nukeModalCode = stripJsComments(readRootFile('src/ui/NukeConfirmModal.tsx'));
+    const strikeModalCode = stripJsComments(readRootFile('src/ui/MilitaryStrikeModal.tsx'));
+    const diploCode = stripJsComments(readRootFile('src/ui/panels/DiplomacyPanel.tsx'));
     const storeCode = stripJsComments(readRootFile('src/store/gameStore.ts'));
     expect(hoverCode).toContain("phase !== 'playing'");
-    expect(nukeModalCode).toContain('loc.stateOrRegionLabel !== loc.name');
+    expect(strikeModalCode).toContain('loc.stateOrRegionLabel !== loc.name');
+    expect(diploCode).toContain('Strategic Partnership');
+    expect(diploCode).toContain('snapshot.date.year >= 1900');
+    expect(topBarCode).toContain('size={36}');
     expect(storeCode).not.toContain("unlockAchievement('time_traveler'");
 
     // (c) AuthGateScreen exposes Google, Apple, and Email login + Dev restriction block, with ZERO Skip/Guest/Close bypass
@@ -572,5 +577,97 @@ describe('Phase C QA — Mandatory Auth, Zero WebGPU Oval, Achievements, Multipl
       /(^|\/)\.env($|\.local$|\..*\.local$)|service[-_]?account.*\.json$|\.(pem|p8|key)$/i.test(f),
     );
     expect(leakedSecrets, 'No .env.local or service-account keys may be tracked in git').toEqual([]);
+  });
+
+  // --------------------------------------------------------------------------
+  // 5. v4/v4.1 Real Flags, Modern 2026 Buildings, Recognizable Portraits & Zero Medieval Diplomacy
+  // --------------------------------------------------------------------------
+  it('5. v4/v4.1 2026 nations have real flags (iso2/flagSpec), zero medieval buildings, recognizable portraitKeys, and modern diplomacy', () => {
+    const eng = new SimulationEngine(2026, 'usa', '2026');
+    const countries = Object.values(eng.state.countries);
+    expect(countries.length).toBeGreaterThanOrEqual(160);
+
+    // Every 2026 nation must have a real vector flag (iso2 or flagSpec)
+    for (const c of countries) {
+      expect(
+        Boolean(c.iso2 || c.flagSpec),
+        `2026 country ${c.id} (${c.name}) must define iso2 or flagSpec for real national flag`,
+      ).toBe(true);
+    }
+
+    // Specific 10 spotlight nations required by v4 QA must have exact ISO-2 codes & bespoke SVGs in RealFlags.tsx
+    const realFlagsCode = readRootFile('src/ui/RealFlags.tsx');
+    const spotlightFlags: Array<[string, string]> = [
+      ['iceland', 'IS'],
+      ['france', 'FR'],
+      ['finland', 'FI'],
+      ['usa', 'US'],
+      ['great_britain', 'GB'],
+      ['china', 'CN'],
+      ['israel', 'IL'],
+      ['iran', 'IR'],
+      ['nigeria', 'NG'],
+      ['brazil', 'BR'],
+    ];
+    for (const [cid, expectedIso] of spotlightFlags) {
+      const c = eng.state.countries[cid];
+      expect(c, `2026 country ${cid} must exist`).toBeDefined();
+      expect(c.iso2, `${cid} iso2`).toBe(expectedIso);
+      expect(realFlagsCode, `RealFlags.tsx must render bespoke SVG for ${expectedIso}`).toContain(
+        `case '${expectedIso}':`,
+      );
+    }
+
+    // Key 2026 world leaders must carry explicit bespoke portraitKey & zero medieval crowns in PortraitAvatar
+    const portraitCode = readRootFile('src/ui/PortraitAvatar.tsx');
+    const spotlightLeaders: Array<[string, string, string]> = [
+      ['usa', 'Donald Trump', 'trump'],
+      ['china', 'Xi Jinping', 'xi'],
+      ['france', 'Emmanuel Macron', 'macron'],
+      ['great_britain', 'Keir Starmer', 'starmer'],
+      ['israel', 'Benjamin Netanyahu', 'netanyahu'],
+    ];
+    for (const [cid, expectedName, expectedKey] of spotlightLeaders) {
+      const c = eng.state.countries[cid];
+      expect(c.ruler.name).toBe(expectedName);
+      expect(c.ruler.portraitKey).toBe(expectedKey);
+      expect(portraitCode).toContain(`${expectedKey}:`);
+    }
+
+    // Zero medieval buildings anywhere on Earth in 2026
+    const forbiddenMedievalBuildings = new Set([
+      'stone_castle',
+      'castle',
+      'guild_hall',
+      'bailiff_office',
+      'feudal_manor',
+      'cathedral',
+      'monastery',
+      'windmill',
+      'granary',
+      'wharf',
+      'royal_dockyard',
+    ]);
+    const medievalLeaks: string[] = [];
+    for (const loc of Object.values(eng.state.locations)) {
+      if (loc.isSea) continue;
+      for (const b of loc.buildings) {
+        if (forbiddenMedievalBuildings.has(b.buildingId)) {
+          medievalLeaks.push(`${loc.id}:${b.buildingId}`);
+        }
+      }
+    }
+    expect(medievalLeaks, '2026 bookmark must have ZERO medieval buildings').toEqual([]);
+
+    // Modern 2026 diplomacy: executing royal_marriage action produces Strategic Partnership with ZERO "Royal Marriage" text
+    const prevNotifCount = eng.state.notifications.length;
+    eng.dispatch({
+      type: 'DIPLOMACY_ACTION',
+      targetCountryId: 'france',
+      action: 'royal_marriage',
+    });
+    const newNotifs = eng.state.notifications.slice(prevNotifCount);
+    const notifText = newNotifs.map((n) => `${n.title} ${n.body}`).join(' ');
+    expect(notifText).not.toMatch(/Royal Marriage/i);
   });
 });

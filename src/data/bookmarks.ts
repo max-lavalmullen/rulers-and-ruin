@@ -21,6 +21,7 @@ import {
   GLOBAL_COUNTRY_DEFS,
   instantiateCountry,
 } from './countriesGlobal';
+import { ISO_TO_2026_COUNTRY_FULL, MODERN_GOV_2026 } from './modernCountries2026';
 
 // Age progression order for automatically granting prior-era advances & institutions
 const AGE_ORDER: AgeId[] = [
@@ -79,49 +80,9 @@ function getEraStartingTech(bookmarkId: StartDateId): {
 }
 
 // ----------------------------------------------------------------------------
-// Modern ISO-3166 Numeric ID -> Playable Country ID (for 2026 real 50m borders)
+// Modern ISO-3166 Numeric ID -> Independent Playable Country ID (ZERO Blobs!)
 // ----------------------------------------------------------------------------
-const ISO_TO_2026_COUNTRY: Record<string, string> = {
-  // North America & Caribbean
-  '840': 'usa', '124': 'canada', '484': 'mexico', '304': 'denmark',
-  '192': 'cuba', '214': 'mexico', '332': 'mexico', '388': 'mexico', '630': 'usa',
-  '320': 'mexico', '340': 'mexico', '558': 'mexico', '188': 'mexico', '591': 'colombia',
-  // South America
-  '076': 'brazil', '032': 'argentina', '858': 'argentina', '600': 'argentina',
-  '170': 'colombia', '862': 'colombia', '328': 'brazil', '740': 'brazil',
-  '604': 'peru', '218': 'peru', '068': 'peru', '152': 'chile', '238': 'great_britain',
-  // Europe
-  '826': 'great_britain', '372': 'ireland', '352': 'norway',
-  '250': 'france', '724': 'spain', '620': 'portugal',
-  '056': 'netherlands', '528': 'netherlands', '442': 'france',
-  '276': 'germany', '756': 'switzerland', '040': 'austria', '203': 'poland',
-  '380': 'italy', '208': 'denmark', '752': 'sweden', '578': 'norway', '246': 'sweden',
-  '616': 'poland', '440': 'poland', '428': 'poland', '233': 'poland',
-  '112': 'russia', '804': 'ukraine', '643': 'russia',
-  '348': 'hungary', '703': 'hungary', '191': 'austria', '705': 'austria',
-  '688': 'serbia', '070': 'serbia', '008': 'serbia', '807': 'serbia',
-  '100': 'bulgaria', '642': 'bulgaria', '498': 'ukraine', '300': 'italy',
-  // Middle East & Asia
-  '792': 'turkey', '196': 'turkey', '760': 'turkey', '422': 'israel', '376': 'israel', '275': 'israel', '400': 'saudi_arabia',
-  '368': 'iran', '682': 'saudi_arabia', '887': 'saudi_arabia', '512': 'saudi_arabia', '784': 'saudi_arabia', '414': 'saudi_arabia',
-  '268': 'turkey', '051': 'iran', '031': 'iran', '364': 'iran', '004': 'pakistan',
-  '398': 'russia', '860': 'russia', '795': 'iran', '417': 'russia', '762': 'russia',
-  '586': 'pakistan', '356': 'india', '050': 'india', '524': 'india', '144': 'india',
-  '156': 'china', '158': 'taiwan', '496': 'china',
-  '410': 'south_korea', '408': 'north_korea', '392': 'japan',
-  '704': 'vietnam', '764': 'siam', '116': 'siam', '418': 'siam', '104': 'siam',
-  '458': 'indonesia', '360': 'indonesia', '096': 'indonesia', '608': 'philippines',
-  // Africa
-  '818': 'egypt', '434': 'egypt', '788': 'tunis', '012': 'morocco', '504': 'morocco', '732': 'morocco',
-  '729': 'egypt', '728': 'ethiopia', '231': 'ethiopia', '232': 'ethiopia', '706': 'ethiopia',
-  '566': 'nigeria', '562': 'nigeria', '466': 'nigeria', '686': 'nigeria', '478': 'morocco',
-  '288': 'nigeria', '384': 'nigeria', '854': 'nigeria', '324': 'nigeria', '694': 'nigeria', '430': 'nigeria', '148': 'nigeria', '204': 'nigeria',
-  '120': 'kongo', '140': 'kongo', '266': 'kongo', '178': 'kongo', '180': 'kongo', '024': 'kongo', '894': 'zimbabwe',
-  '404': 'kenya', '800': 'kenya', '646': 'kenya', '834': 'kenya', '454': 'zimbabwe', '508': 'zimbabwe',
-  '716': 'zimbabwe', '072': 'south_africa', '516': 'south_africa', '710': 'south_africa', '450': 'south_africa',
-  // Oceania
-  '036': 'australia', '598': 'australia', '554': 'new_zealand',
-};
+const ISO_TO_2026_COUNTRY: Record<string, string> = ISO_TO_2026_COUNTRY_FULL;
 
 const US_1789_STATES = new Set([
   'us_maine', 'us_new_hampshire', 'us_vermont', 'us_massachusetts', 'us_rhode_island',
@@ -290,31 +251,51 @@ function applyOwnershipForBookmark(
 
       if (loc.continent === 'europe') {
         if (['great_britain', 'ireland'].includes(base2026 ?? '')) setOwner(loc, 'great_britain');
-        else if (['germany'].includes(base2026 ?? '') || ['poznan', 'wroclaw', 'gdansk', 'stettin'].includes(loc.id)) setOwner(loc, 'germany');
-        else if (['austria', 'hungary'].includes(base2026 ?? '') || ['prague', 'brno', 'zagreb', 'sarajevo', 'lwov', 'ljubljana'].includes(loc.id)) setOwner(loc, 'austria_hungary');
-        else if (['russia', 'ukraine', 'poland'].includes(base2026 ?? '') || ['abo', 'lapland', 'riga', 'reval', 'wilno', 'minsk', 'chisinau'].includes(loc.id)) setOwner(loc, 'russia');
+        else if (['iceland'].includes(base2026 ?? '')) setOwner(loc, 'denmark');
+        else if (['germany', 'luxembourg'].includes(base2026 ?? '') || ['poznan', 'wroclaw', 'gdansk', 'stettin'].includes(loc.id)) setOwner(loc, 'germany');
+        else if (['austria', 'hungary', 'czechia', 'slovakia', 'croatia', 'slovenia', 'bosnia'].includes(base2026 ?? '') || ['lwov'].includes(loc.id)) setOwner(loc, 'austria_hungary');
+        else if (['russia', 'ukraine', 'poland', 'belarus', 'finland', 'lithuania', 'latvia', 'estonia', 'moldova'].includes(base2026 ?? '')) setOwner(loc, 'russia');
+        else if (['belgium'].includes(base2026 ?? '')) setOwner(loc, 'netherlands');
+        else if (['romania'].includes(base2026 ?? '')) setOwner(loc, 'bulgaria');
+        else if (['serbia', 'montenegro', 'kosovo', 'north_macedonia', 'albania'].includes(base2026 ?? '')) setOwner(loc, 'serbia');
+        else if (['greece'].includes(base2026 ?? '')) setOwner(loc, 'italy');
         else setOwner(loc, base2026 ?? 'france');
       } else if (loc.continent === 'asia') {
-        if (['turkey', 'israel'].includes(base2026 ?? '') || ['aleppo', 'damascus', 'beirut', 'tel_aviv', 'jerusalem', 'amman', 'mosul', 'baghdad', 'basra', 'kuwait', 'mecca', 'medina'].includes(loc.id)) setOwner(loc, 'ottomans');
-        else if (['india', 'pakistan'].includes(base2026 ?? '') || ['mandalay', 'rangoon', 'malacca', 'kuala_lumpur', 'aden', 'dubai'].includes(loc.id)) setOwner(loc, 'great_britain');
-        else if (['vietnam'].includes(base2026 ?? '') || ['angkor', 'luang_prabang'].includes(loc.id)) setOwner(loc, 'france');
+        if (['turkey', 'israel', 'syria', 'lebanon', 'jordan', 'iraq', 'kuwait', 'cyprus'].includes(base2026 ?? '') || ['mecca', 'medina'].includes(loc.id)) setOwner(loc, 'ottomans');
+        else if (['india', 'pakistan', 'bangladesh', 'sri_lanka', 'myanmar', 'malaysia', 'brunei', 'nepal', 'bhutan', 'yemen', 'oman', 'uae', 'qatar'].includes(base2026 ?? '')) setOwner(loc, 'great_britain');
+        else if (['vietnam', 'cambodia', 'laos'].includes(base2026 ?? '')) setOwner(loc, 'france');
+        else if (['thailand'].includes(base2026 ?? '')) setOwner(loc, 'siam');
         else if (['indonesia'].includes(base2026 ?? '')) setOwner(loc, 'netherlands');
+        else if (['timor_leste'].includes(base2026 ?? '')) setOwner(loc, 'portugal');
         else if (['philippines'].includes(base2026 ?? '')) setOwner(loc, 'usa');
         else if (['japan', 'south_korea', 'north_korea', 'taiwan'].includes(base2026 ?? '')) setOwner(loc, 'japan');
         else if (['iran'].includes(base2026 ?? '')) setOwner(loc, 'persia');
+        else if (['kazakhstan', 'uzbekistan', 'turkmenistan', 'kyrgyzstan', 'tajikistan', 'georgia', 'armenia', 'azerbaijan'].includes(base2026 ?? '')) setOwner(loc, 'russia');
+        else if (['afghanistan'].includes(base2026 ?? '')) setOwner(loc, 'great_britain');
+        else if (['mongolia'].includes(base2026 ?? '')) setOwner(loc, 'china');
         else setOwner(loc, base2026 ?? 'china');
       } else if (loc.continent === 'africa') {
-        if (['egypt', 'nigeria', 'kenya', 'south_africa', 'zimbabwe'].includes(base2026 ?? '') || ['accra', 'freetown', 'dongola', 'khartoum', 'juba', 'kassala'].includes(loc.id)) setOwner(loc, 'great_britain');
-        else if (['morocco', 'tunis'].includes(base2026 ?? '') || ['dakar', 'niani', 'timbuktu', 'gao', 'niamey', 'abidjan', 'ouagadougou', 'ndjamena', 'bangui', 'libreville', 'brazzaville', 'cotonou', 'antananarivo', 'mahajanga', 'toliara', 'mauritania', 'conakry', 'djenne', 'sahara_algeria'].includes(loc.id)) setOwner(loc, 'france');
-        else if (['tripoli_libya', 'cyrenaica', 'fezzan', 'massawa', 'mogadishu'].includes(loc.id)) setOwner(loc, 'italy');
-        else if (['windhoek', 'douala', 'kilwa', 'dodoma', 'kigali'].includes(loc.id)) setOwner(loc, 'germany');
-        else if (['luanda', 'benguela', 'sofala', 'nampula', 'maputo'].includes(loc.id)) setOwner(loc, 'portugal');
+        if (['egypt', 'sudan', 'south_sudan', 'nigeria', 'ghana', 'sierra_leone', 'gambia', 'kenya', 'uganda', 'zambia', 'zimbabwe', 'malawi', 'botswana', 'south_africa', 'lesotho', 'eswatini'].includes(base2026 ?? '')) setOwner(loc, 'great_britain');
+        else if (['morocco', 'algeria', 'tunisia', 'mauritania', 'senegal', 'mali', 'niger', 'burkina_faso', 'guinea', 'ivory_coast', 'benin', 'chad', 'central_african_republic', 'gabon', 'republic_congo', 'djibouti', 'madagascar'].includes(base2026 ?? '')) setOwner(loc, 'france');
+        else if (['libya', 'eritrea', 'somalia'].includes(base2026 ?? '')) setOwner(loc, 'italy');
+        else if (['namibia', 'cameroon', 'togo', 'tanzania', 'rwanda', 'burundi'].includes(base2026 ?? '')) setOwner(loc, 'germany');
+        else if (['angola', 'mozambique', 'guinea_bissau'].includes(base2026 ?? '')) setOwner(loc, 'portugal');
+        else if (['dr_congo'].includes(base2026 ?? '')) setOwner(loc, 'kongo');
+        else if (['western_sahara', 'equatorial_guinea'].includes(base2026 ?? '')) setOwner(loc, 'spain');
+        else if (['liberia'].includes(base2026 ?? '')) setOwner(loc, 'usa');
         else if (['ethiopia'].includes(base2026 ?? '')) setOwner(loc, 'ethiopia');
         else setOwner(loc, 'france');
       } else if (loc.continent === 'oceania') {
         setOwner(loc, base2026 === 'new_zealand' ? 'new_zealand' : 'australia');
       } else {
-        setOwner(loc, base2026 ?? (loc.continent === 'north_america' ? 'usa' : 'brazil'));
+        // Americas 1914: independent republics + Dominion of Canada + Caribbean/Guianas
+        if (['guatemala', 'belize', 'honduras', 'el_salvador', 'nicaragua', 'costa_rica', 'panama', 'haiti', 'dominican_republic'].includes(base2026 ?? '')) setOwner(loc, 'mexico');
+        else if (['jamaica', 'bahamas', 'trinidad_tobago', 'guyana'].includes(base2026 ?? '')) setOwner(loc, 'great_britain');
+        else if (['suriname'].includes(base2026 ?? '')) setOwner(loc, 'netherlands');
+        else if (['venezuela'].includes(base2026 ?? '')) setOwner(loc, 'colombia');
+        else if (['ecuador', 'bolivia'].includes(base2026 ?? '')) setOwner(loc, 'peru');
+        else if (['paraguay', 'uruguay'].includes(base2026 ?? '')) setOwner(loc, 'argentina');
+        else setOwner(loc, base2026 ?? (loc.continent === 'north_america' ? 'usa' : 'brazil'));
       }
     }
     return;
@@ -399,9 +380,10 @@ function applyBookmarkDiplomacy(
     ally('usa', 'france'); ally('usa', 'germany'); ally('usa', 'japan');
     ally('usa', 'south_korea'); ally('usa', 'australia'); ally('usa', 'canada');
     ally('usa', 'ukraine'); ally('usa', 'poland'); ally('usa', 'italy');
-    ally('france', 'germany'); ally('great_britain', 'ukraine');
+    ally('usa', 'finland'); ally('usa', 'sweden'); ally('usa', 'norway'); ally('usa', 'iceland');
+    ally('france', 'germany'); ally('great_britain', 'ukraine'); ally('finland', 'sweden');
     ally('china', 'russia'); ally('china', 'north_korea'); ally('china', 'iran');
-    ally('russia', 'iran'); ally('russia', 'north_korea'); ally('russia', 'cuba');
+    ally('russia', 'belarus'); ally('russia', 'iran'); ally('russia', 'north_korea'); ally('russia', 'cuba');
     ally('india', 'japan'); ally('india', 'israel');
 
     rival('usa', 'china'); rival('usa', 'russia'); rival('usa', 'iran');
@@ -715,6 +697,23 @@ const BOOKMARK_RULERS: Partial<Record<StartDateId, Record<string, RulerOverride>
 };
 
 function applyBookmarkRuler(bookmarkId: StartDateId, country: Country): void {
+  if (bookmarkId === '2026') {
+    const gov = MODERN_GOV_2026[country.id];
+    if (gov) {
+      if (gov.rulerName) country.ruler.name = gov.rulerName;
+      if (gov.rulerTitle) country.ruler.title = gov.rulerTitle;
+      if (gov.rulerAge !== undefined) country.ruler.age = gov.rulerAge;
+      country.ruler.dynasty = gov.rulingPartyName;
+      if (gov.portraitKey) country.ruler.portraitKey = gov.portraitKey;
+      country.governmentType = gov.governmentType;
+      country.rulingPartyName = gov.rulingPartyName;
+      country.nextElectionYear = gov.nextElectionYear;
+      country.approvalRating = gov.approvalRating;
+      country.parliamentSeats = gov.parliamentSeats ? { ...gov.parliamentSeats } : undefined;
+      return;
+    }
+  }
+
   const override = BOOKMARK_RULERS[bookmarkId]?.[country.id];
   if (override) {
     country.ruler.name = override.name;

@@ -22,7 +22,7 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { AGES, DEFCON_LABELS, formatGameDate } from '../shared/constants';
+import { AGES, DEFCON_LABELS, formatGameDate, getGovernmentDef } from '../shared/constants';
 import type { Season, SimSpeed } from '../shared/types';
 import { getAppEnv } from '../cloud';
 import { useGameStore } from '../store/gameStore';
@@ -68,6 +68,8 @@ export const TopBar: React.FC = () => {
   const player = snapshot.countries[snapshot.playerCountryId];
   if (!player) return null;
 
+  const gov = getGovernmentDef(player.governmentType);
+  const isModern = gov.eraTier === 'modern' || gov.eraTier === 'future' || snapshot.date.year >= 1914;
   const balance = player.monthlyBalance;
   const currentAge = AGES.find((a) => a.id === snapshot.currentAge) ?? AGES[0];
   const activeAdvance = player.activeResearchId
@@ -94,15 +96,23 @@ export const TopBar: React.FC = () => {
         <button
           onClick={() => setActiveDrawer('government')}
           className="flex shrink-0 items-center gap-1.5 rounded-xl border-2 border-transparent py-0.5 pr-1.5 pl-0.5 text-left transition hover:border-[#cbb28b] hover:bg-[#fffcf3]"
-          title="Open Government & Court"
+          title={
+            gov.eraTier === 'modern' || gov.eraTier === 'future' || snapshot.date.year >= 1900
+              ? 'Open Government & State'
+              : 'Open Government & Court'
+          }
         >
-          <FlagShield flag={player.flag} size={30} />
+          <FlagShield flag={player.flag} flagSpec={player.flagSpec} iso2={player.iso2} size={30} />
           <PortraitAvatar
             seed={player.ruler.portraitSeed}
-            size={32}
+            size={36}
             rank={player.rank}
             cultureId={player.ruler.cultureId}
             religionId={player.ruler.religionId}
+            portraitKey={player.ruler.portraitKey}
+            rulerName={player.ruler.name}
+            governmentType={player.governmentType}
+            year={snapshot.date.year}
             mood={rulerMood}
           />
           <div className="max-w-[82px] leading-tight">
@@ -161,11 +171,11 @@ export const TopBar: React.FC = () => {
               </div>
               <div className="space-y-0.5 text-[11px] font-semibold">
                 <div className="flex justify-between text-[#3c8753]">
-                  <span>Estate Taxes</span>
+                  <span>{isModern ? 'Tax Revenue' : 'Estate Taxes'}</span>
                   <span>+{balance.taxIncome.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-[#3c8753]">
-                  <span>Crown Estates</span>
+                  <span>{isModern ? `${gov.estateLabels.crown} Revenue` : 'Crown Estates'}</span>
                   <span>+{balance.crownIncome.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between text-[#3c8753]">
@@ -231,14 +241,14 @@ export const TopBar: React.FC = () => {
           />
           <StatPill
             icon="legitimacy"
-            label="Legitimacy"
-            value={`${Math.round(player.legitimacy)}`}
-            tone={player.legitimacy >= 50 ? 'neutral' : 'bad'}
+            label={gov.legitimacyLabel}
+            value={`${Math.round(player.approvalRating ?? player.legitimacy)}`}
+            tone={(player.approvalRating ?? player.legitimacy) >= 50 ? 'neutral' : 'bad'}
             onClick={() => setActiveDrawer('government')}
           />
           <StatPill
             icon="crown"
-            label="Crown Power"
+            label={gov.crownLabel}
             value={`${Math.round(player.crownPower)}%`}
             tone="neutral"
             onClick={() => setActiveDrawer('government')}
@@ -252,9 +262,9 @@ export const TopBar: React.FC = () => {
           />
           <StatPill
             icon="manpower"
-            label={`Manpower (${formatPop(player.manpower)}/${formatPop(player.maxManpower)}) · Levies: ${formatPop(player.availableLevies)}`}
+            label={`Manpower (${formatPop(player.manpower)}/${formatPop(player.maxManpower)}) · ${gov.levyLabel}: ${formatPop(player.availableLevies)}`}
             value={`${formatPop(player.manpower)}`}
-            sub={`+${formatPop(player.availableLevies)}L`}
+            sub={`+${formatPop(player.availableLevies)}${isModern ? 'R' : 'L'}`}
             tone="neutral"
             onClick={() => setActiveDrawer('military')}
           />

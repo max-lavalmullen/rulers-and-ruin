@@ -485,9 +485,16 @@ function getModernCountries(): ModernCountryPoly[] {
   const out: ModernCountryPoly[] = [];
   if (fc.type === 'FeatureCollection') {
     for (const feat of fc.features) {
-      const isoId = String(feat.id ?? '');
+      let isoId = String(feat.id ?? '');
       const name = String(feat.properties?.name ?? '');
       if (isoId === '010') continue; // Skip Antarctica
+      // Handle Natural Earth 50m disputed/unnumbered sovereign territories cleanly
+      if (!isoId || isoId === 'undefined') {
+        if (name === 'Kosovo') isoId = 'XKX';
+        else if (name === 'Somaliland') isoId = '706'; // Somalia horn
+        else if (name === 'N. Cyprus') isoId = '196';  // Cyprus island
+        else continue;
+      }
       const rings: Vec2[][] = [];
       if (feat.geometry?.type === 'Polygon') {
         const r = feat.geometry.coordinates[0];
@@ -552,23 +559,23 @@ export function lookupModernCountryIso(lon: number, lat: number): { isoId: strin
   return best ? { isoId: best.isoId, name: best.name } : null;
 }
 
-// Small unseeded enclaves / micro-neighbors merged ONLY into their matching mainland neighbor
-// so zero inland blue ocean holes appear while 100% of major borders (China, France, UK, etc.) stay exact.
-const ENCLAVE_ABSORB_TO_ISO: Record<string, string> = {
-  '426': '710', // Lesotho -> South Africa
-  '748': '710', // eSwatini -> South Africa
-  '442': '056', // Luxembourg -> Belgium
-  '768': '288', // Togo -> Ghana
-  '624': '686', // Guinea-Bissau -> Senegal
-  '270': '686', // Gambia -> Senegal
-  '108': '646', // Burundi -> Rwanda
-  '226': '266', // Eq. Guinea -> Gabon
-  '262': '231', // Djibouti -> Ethiopia
-  '499': '688', // Montenegro -> Serbia
-  '084': '320', // Belize -> Guatemala
-  '222': '320', // El Salvador -> Guatemala
-  '064': '356', // Bhutan -> India (preserves China's exact northern border!)
-};
+// Prominent stylized Hawaiian archipelago polygon (~3.6° x 2.3°) centered around (-156.2, 20.4)
+// so Hawaii pops vividly in the Pacific instead of rendering as a tiny sub-pixel dot!
+const PROMINENT_HAWAII_POLYGON: Vec2[] = [
+  [-158.1, -21.6],
+  [-157.3, -21.9],
+  [-156.2, -21.5],
+  [-155.3, -20.8],
+  [-154.5, -19.8],
+  [-154.6, -19.1],
+  [-155.5, -18.8],
+  [-156.4, -19.5],
+  [-157.2, -20.2],
+  [-158.0, -20.9],
+];
+
+// Every sovereign nation on Earth now has its own dedicated 50m seed & polygon (zero enclave merging!).
+const ENCLAVE_ABSORB_TO_ISO: Record<string, string> = {};
 
 // ----------------------------------------------------------------------------
 // Terrain Helper Derivations
@@ -730,7 +737,7 @@ function buildStaticGeometry(): PrecomputedGeometry {
 
   for (const seed of LAND_SEEDS) {
     if (!seed.usFips) continue;
-    const stateRing = usStateRingsByFips.get(seed.usFips);
+    const stateRing = seed.id === 'us_hawaii' ? PROMINENT_HAWAII_POLYGON : usStateRingsByFips.get(seed.usFips);
     const pt = projectGeo(seed.lon, seed.lat);
     const poly: Vec2[] =
       stateRing && stateRing.length >= 3
@@ -747,7 +754,10 @@ function buildStaticGeometry(): PrecomputedGeometry {
     polyBBoxes[seed.id] = computeBBox(poly);
     modernIsoByLoc[seed.id] = '840';
 
-    const lmIdx = findLandmassIdxForPoint(cen[0], cen[1], landmasses);
+    const lmIdx =
+      seed.id === 'us_hawaii'
+        ? -999 // Dedicated isolated Pacific island landmass ID so Hawaii is NEVER linked by land
+        : findLandmassIdxForPoint(cen[0], cen[1], landmasses);
     tileLandmassIdx[seed.id] = lmIdx;
     const lm = landmassByIdx.get(lmIdx);
     isCoastal[seed.id] =

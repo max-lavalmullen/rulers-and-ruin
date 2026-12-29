@@ -1,15 +1,12 @@
 // ============================================================================
-// EU5 Lightweight Grand Strategy AI (45+ nations)
-// Monthly decision cycle covering:
-// - Research selection & Institution embracement
-// - Estate tax balancing & Economic construction
-// - Diplomacy (Allies, Relations, CB Fabrication)
-// - Opportunistic War Declarations
-// - Wartime Levy Raising, Regular Recruitment, Army Marching/Sieging & Naval Patrols
-// - Sensible Peace Treaties
+// Rulers & Ruin — Lightweight Grand Strategy AI (scales smoothly to 175+ nations)
+// Monthly decision cycle with O(L + A + W) pre-indexing & smart staggering:
+// - Top-20 Great Powers & all warring nations act every month
+// - Minor peacetime nations stagger cleanly across a 3-month hash cadence
+// - Research, Institutions, Estate Taxes, Construction, Diplomacy, Warfare & Peace
 // ============================================================================
 
-import type { Country, GameState, Location, PeaceTreatyProposal } from '../../shared/types';
+import type { Army, Country, GameState, Location, PeaceTreatyProposal, War } from '../../shared/types';
 import {
   canResearchAdvance,
   embraceInstitution,
@@ -34,28 +31,81 @@ import {
 } from './military';
 import {
   areAtWar,
+  buildLocationsByCountry,
   clamp,
   dateToMonthIndex,
   getArmyStrength,
-  getCountryWars,
   getDistanceSq,
-  getOwnedLocations,
+  hashCountryId,
   makeId,
   nextRandom,
 } from './utils';
 
-function getCountryFieldStrength(state: GameState, countryId: string): number {
-  let str = 0;
-  for (const a of Object.values(state.armies)) {
-    if (a.ownerId === countryId) str += getArmyStrength(a);
-  }
-  return str;
+interface AIMonthlyIndex {
+  locsByCountry: Map<string, Location[]>;
+  warsByCountry: Map<string, War[]>;
+  armiesByCountry: Map<string, Army[]>;
+  fieldStrengthByCountry: Map<string, number>;
+  topPowerIds: Set<string>;
 }
 
-function getCountryPotentialStrength(state: GameState, countryId: string): number {
+function buildAIMonthlyIndex(state: GameState): AIMonthlyIndex {
+  const locsByCountry = buildLocationsByCountry(state);
+
+  const warsByCountry = new Map<string, War[]>();
+  for (const w of Object.values(state.wars)) {
+    for (const id of [...w.attackers, ...w.defenders]) {
+      let list = warsByCountry.get(id);
+      if (!list) {
+        list = [];
+        warsByCountry.set(id, list);
+      }
+      list.push(w);
+    }
+  }
+
+  const armiesByCountry = new Map<string, Army[]>();
+  const fieldStrengthByCountry = new Map<string, number>();
+  for (const a of Object.values(state.armies)) {
+    let list = armiesByCountry.get(a.ownerId);
+    if (!list) {
+      list = [];
+      armiesByCountry.set(a.ownerId, list);
+    }
+    list.push(a);
+    fieldStrengthByCountry.set(
+      a.ownerId,
+      (fieldStrengthByCountry.get(a.ownerId) ?? 0) + getArmyStrength(a),
+    );
+  }
+
+  // Top-20 Great Powers act every month for lively global geopolitics
+  const ranked = Object.values(state.countries)
+    .filter((c) => (locsByCountry.get(c.id)?.length ?? 0) > 0)
+    .sort((a, b) => b.greatPowerScore - a.greatPowerScore)
+    .slice(0, 20);
+  const topPowerIds = new Set<string>(ranked.map((c) => c.id));
+  if (state.greatPowerRanks) {
+    for (const r of state.greatPowerRanks) topPowerIds.add(r.countryId);
+  }
+
+  return {
+    locsByCountry,
+    warsByCountry,
+    armiesByCountry,
+    fieldStrengthByCountry,
+    topPowerIds,
+  };
+}
+
+function getCountryPotentialStrength(
+  state: GameState,
+  index: AIMonthlyIndex,
+  countryId: string,
+): number {
   const c = state.countries[countryId];
   if (!c) return 0;
-  return getCountryFieldStrength(state, countryId) + c.availableLevies * 0.85;
+  return (index.fieldStrengthByCountry.get(countryId) ?? 0) + c.availableLevies * 0.85;
 }
 
 // ----------------------------------------------------------------------------
@@ -81,7 +131,6 @@ function aiManageResearch(state: GameState, country: Country): void {
       (adv) => canResearchAdvance(state, country.id, adv).ok,
     );
     if (available.length > 0) {
-      // Prefer advances matching country.ageFocus
       const focused = available.filter((a) => a.track === country.ageFocus);
       const pool = focused.length > 0 ? focused : available;
       pool.sort((a, b) => a.cost - b.cost);
@@ -95,7 +144,6 @@ function aiManageResearch(state: GameState, country: Country): void {
 // ----------------------------------------------------------------------------
 
 function aiManageEconomy(state: GameState, country: Country, owned: Location[]): void {
-  // Balance estate taxes to keep satisfaction healthy (45..70)
   for (const est of Object.values(country.estates)) {
     if (est.id === 'crown') continue;
     if (est.satisfaction < 40 && est.taxRate > 0.1) {
@@ -105,7 +153,6 @@ function aiManageEconomy(state: GameState, country: Country, owned: Location[]):
     }
   }
 
-  // Build economy / granaries when treasury is comfortable
   if (country.treasury < 150 || owned.length === 0) return;
 
   const targetLoc =
@@ -125,7 +172,6 @@ function aiManageEconomy(state: GameState, country: Country, owned: Location[]):
 
   if (buildingDefs.length === 0) return;
 
-  // Prefer granary if food is low, else marketplace/guild/workshop/university
   const needFood = targetLoc.foodProduction < targetLoc.foodConsumption;
   const preferred =
     (needFood ? buildingDefs.find((b) => b.modifiers.foodCapacity || b.modifiers.foodProduction) : null) ??
@@ -147,10 +193,15 @@ function aiManageEconomy(state: GameState, country: Country, owned: Location[]):
 // 3. Diplomacy & Opportunistic War Declarations
 // ----------------------------------------------------------------------------
 
-function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]): void {
+function aiManageDiplomacy(
+  state: GameState,
+  index: AIMonthlyIndex,
+  country: Country,
+  owned: Location[],
+): void {
   if (country.diplomats < 1 || owned.length === 0) return;
 
-  // Collect bordering neighbors
+  // Collect bordering neighbors from pre-indexed owned locations
   const neighborIds = new Set<string>();
   for (const loc of owned) {
     for (const adjId of loc.adjacentIds) {
@@ -161,10 +212,15 @@ function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]
     }
   }
 
-  // Seek alliances if under 2 allies
+  // Seek alliances if under 2 allies — bounded to neighbors + top powers (O(1) per country, never O(175^2)!)
   if (country.allies.length < 2) {
-    for (const other of Object.values(state.countries)) {
+    const candidates = new Set<string>([...neighborIds, ...index.topPowerIds]);
+    let checked = 0;
+    for (const otherId of candidates) {
+      if (checked >= 14) break;
+      const other = state.countries[otherId];
       if (
+        !other ||
         other.id === country.id ||
         other.id === state.playerCountryId ||
         country.allies.includes(other.id) ||
@@ -174,6 +230,7 @@ function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]
         continue;
       }
       if (other.religionId !== country.religionId) continue;
+      checked++;
       const op = calculateOpinion(state, other.id, country.id);
       if (op >= 25 && other.allies.length < 4) {
         const res = performDiplomacyAction(state, country.id, other.id, 'ally');
@@ -201,17 +258,17 @@ function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]
   }
 
   // Opportunistic War Declaration (keep global war count lively but reasonable)
-  const activeWars = getCountryWars(state, country.id);
+  const activeWars = index.warsByCountry.get(country.id) ?? [];
   const totalGlobalWars = Object.keys(state.wars).length;
   if (
     activeWars.length === 0 &&
-    totalGlobalWars < 7 &&
+    totalGlobalWars < 8 &&
     country.stability >= -10 &&
     country.warExhaustion < 4 &&
     !country.overlordId &&
     nextRandom(state) < 0.14
   ) {
-    const myPower = getCountryPotentialStrength(state, country.id);
+    const myPower = getCountryPotentialStrength(state, index, country.id);
     if (myPower < 1500) return;
 
     for (const cb of country.casusBellis) {
@@ -221,13 +278,13 @@ function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]
       if (country.allies.includes(targetId) || hasActiveTruce(state, country.id, targetId)) continue;
       if (!neighborIds.has(targetId)) continue;
 
-      let enemyPower = getCountryPotentialStrength(state, targetId);
+      let enemyPower = getCountryPotentialStrength(state, index, targetId);
       for (const aId of target.allies) {
-        enemyPower += getCountryPotentialStrength(state, aId) * 0.65;
+        enemyPower += getCountryPotentialStrength(state, index, aId) * 0.65;
       }
 
       if (myPower >= enemyPower * 1.3) {
-        declareWar(state, country.id, targetId, cb.type, cb.targetLocationId, true);
+        declareWar(state, country.id, targetId, cb.type, cb.targetLocationId, true, cb.id);
         return;
       }
     }
@@ -238,23 +295,26 @@ function aiManageDiplomacy(state: GameState, country: Country, owned: Location[]
 // 4. Wartime Military Execution & Peace Treaties
 // ----------------------------------------------------------------------------
 
-function aiManageMilitary(state: GameState, country: Country, owned: Location[]): void {
-  const wars = getCountryWars(state, country.id);
+function aiManageMilitary(
+  state: GameState,
+  index: AIMonthlyIndex,
+  country: Country,
+  owned: Location[],
+): void {
+  const wars = index.warsByCountry.get(country.id) ?? [];
+  const myArmies = index.armiesByCountry.get(country.id) ?? [];
 
   // At peace: disband levies & maintain modest standing core
   if (wars.length === 0) {
-    const hasLevies = Object.values(state.armies).some(
-      (a) => a.ownerId === country.id && a.regiments.some((r) => r.category === 'levy'),
-    );
+    const hasLevies = myArmies.some((a) => a.regiments.some((r) => r.category === 'levy'));
     if (hasLevies) {
       disbandLevies(state, country.id);
     }
 
-    // Recruit a standing regular if rich & low standing force
     if (
       country.treasury > 140 &&
       country.manpower >= 600 &&
-      getCountryFieldStrength(state, country.id) < Math.min(4000, owned.length * 450)
+      (index.fieldStrengthByCountry.get(country.id) ?? 0) < Math.min(4000, owned.length * 450)
     ) {
       const cap = state.locations[country.capitalLocationId];
       if (cap && cap.controllerId === country.id) {
@@ -287,15 +347,22 @@ function aiManageMilitary(state: GameState, country: Country, owned: Location[])
   }
 
   // Merge armies stacked in same location first
-  const myArmies = Object.values(state.armies).filter(
+  const currentArmies = Object.values(state.armies).filter(
     (a) => a.ownerId === country.id && !a.inBattleId && !a.isRetreating,
   );
   const byLoc = new Map<string, number>();
-  for (const a of myArmies) {
+  for (const a of currentArmies) {
     byLoc.set(a.locationId, (byLoc.get(a.locationId) ?? 0) + 1);
   }
   for (const [locId, count] of byLoc.entries()) {
     if (count > 1) mergeArmiesAtLocation(state, country.id, locId);
+  }
+
+  // Gather enemy-owned locations from pre-indexed map instead of scanning the entire globe
+  const enemyLocs: Location[] = [];
+  for (const eId of enemies) {
+    const list = index.locsByCountry.get(eId);
+    if (list) enemyLocs.push(...list);
   }
 
   // Direct idle armies toward war goal, occupied home land, or nearest enemy location
@@ -332,7 +399,7 @@ function aiManageMilitary(state: GameState, country: Country, owned: Location[])
     // 3. Nearest enemy-controlled land location
     let bestLoc: Location | null = null;
     let bestDist = Infinity;
-    for (const loc of Object.values(state.locations)) {
+    for (const loc of enemyLocs) {
       if (loc.isSea || !loc.controllerId || !enemies.has(loc.controllerId)) continue;
       const d = getDistanceSq(curLoc, loc);
       if (d < bestDist) {
@@ -346,12 +413,13 @@ function aiManageMilitary(state: GameState, country: Country, owned: Location[])
   }
 }
 
-function aiManagePeace(state: GameState, country: Country): void {
-  const wars = Object.values(state.wars).filter(
+function aiManagePeace(state: GameState, index: AIMonthlyIndex, country: Country): void {
+  const wars = (index.warsByCountry.get(country.id) ?? []).filter(
     (w) => w.attackerLeaderId === country.id || w.defenderLeaderId === country.id,
   );
 
   for (const war of wars) {
+    if (!state.wars[war.id]) continue;
     const isAtk = war.attackerLeaderId === country.id;
     const enemyLeaderId = isAtk ? war.defenderLeaderId : war.attackerLeaderId;
 
@@ -367,10 +435,9 @@ function aiManagePeace(state: GameState, country: Country): void {
 
     if (myScore < 22 && !(monthsAtWar >= 36 && myScore >= 0)) continue;
 
-    // Pick occupied enemy locations to demand
-    const occupiedEnemy = Object.values(state.locations).filter(
-      (l) => !l.isSea && l.ownerId === enemyLeaderId && l.controllerId === country.id,
-    );
+    // Pick occupied enemy locations to demand from pre-indexed enemy locations
+    const enemyLocs = index.locsByCountry.get(enemyLeaderId) ?? [];
+    const occupiedEnemy = enemyLocs.filter((l) => l.controllerId === country.id);
 
     const cede: string[] = [];
     for (const loc of occupiedEnemy.slice(0, 3)) {
@@ -410,29 +477,39 @@ function aiManagePeace(state: GameState, country: Country): void {
 }
 
 // ----------------------------------------------------------------------------
-// Monthly AI Tick
+// Monthly AI Tick (O(L + A + W) indexed + Great Power & Wartime Priority)
 // ----------------------------------------------------------------------------
 
 export function tickAIMonthly(state: GameState): void {
+  const index = buildAIMonthlyIndex(state);
   const countries = Object.values(state.countries);
-  const monthIdx = state.date.month;
+  const monthMod = state.date.month % 3;
 
   for (let i = 0; i < countries.length; i++) {
     const country = countries[i]!;
     if (!country.isAI || country.id === state.playerCountryId) continue;
 
-    const owned = getOwnedLocations(state, country.id);
-    if (owned.length === 0) continue;
+    const owned = index.locsByCountry.get(country.id);
+    if (!owned || owned.length === 0) continue;
 
-    // Military & peace run every month for responsive warfare
-    aiManageMilitary(state, country, owned);
-    aiManagePeace(state, country);
+    const isWarring = (index.warsByCountry.get(country.id)?.length ?? 0) > 0;
+    const isMajor = index.topPowerIds.has(country.id);
+    const onCadence = hashCountryId(country.id) % 3 === monthMod;
 
-    // Economy, research & diplomacy staggered across a 3-month cadence for snappy speed
-    if ((i + monthIdx) % 3 === 0) {
+    // Minor non-warring AI nations skip off-cadence months for 60 FPS with 175+ nations
+    if (!isWarring && !isMajor && !onCadence) continue;
+
+    // Military & peace run every active tick (every month for Top-20 & warring nations)
+    aiManageMilitary(state, index, country, owned);
+    if (isWarring) {
+      aiManagePeace(state, index, country);
+    }
+
+    // Economy, research & diplomacy staggered cleanly across 3-month cadence
+    if (onCadence) {
       aiManageResearch(state, country);
       aiManageEconomy(state, country, owned);
-      aiManageDiplomacy(state, country, owned);
+      aiManageDiplomacy(state, index, country, owned);
     }
   }
 }

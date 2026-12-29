@@ -7,6 +7,7 @@
 
 import { START_BOOKMARKS_BY_ID } from '../../shared/constants';
 import type {
+  FlagSpec,
   GameState,
   LocationStatic,
   SaveGamePayload,
@@ -224,6 +225,7 @@ export function buildSimSnapshot(state: GameState): SimSnapshot {
     greatPowerRanks: state.greatPowerRanks ?? [],
     defconLevel: state.defconLevel ?? 5,
     nukeStrikes: state.nukeStrikes ?? [],
+    strikeEvents: state.strikeEvents ?? [],
     spaceBodies: state.spaceBodies ?? {},
     spaceFleets: state.spaceFleets ?? {},
     spaceBattles: state.spaceBattles ?? [],
@@ -321,9 +323,13 @@ export function buildRenderFrame(state: GameState): RenderFrameState {
 
   const countryColors: Record<string, string> = {};
   const countryNames: Record<string, string> = {};
+  const countryFlags: Record<string, FlagSpec> = {};
   for (const [id, c] of Object.entries(state.countries)) {
     countryColors[id] = c.color;
     countryNames[id] = c.name;
+    if (c.flagSpec) {
+      countryFlags[id] = c.flagSpec;
+    }
   }
 
   const armies: RenderArmyState[] = Object.values(state.armies).map((a) => {
@@ -415,8 +421,10 @@ export function buildRenderFrame(state: GameState): RenderFrameState {
     tradeArcs,
     countryColors,
     countryNames,
+    countryFlags,
     defconLevel: state.defconLevel ?? 5,
     nukeStrikes: state.nukeStrikes ?? [],
+    strikeEvents: state.strikeEvents ?? [],
     spaceBodies: state.spaceBodies ?? {},
     spaceFleets: state.spaceFleets ?? {},
     spaceBattles: state.spaceBattles ?? [],
@@ -567,9 +575,12 @@ export class SimulationEngine {
       tickYearlyRulers(this.state, rng);
     }
 
-    const newlyUnlocked = evaluateAchievements(this.state, this.achievementTracker);
-    if (newlyUnlocked.length > 0) {
-      soundHint = pickHigherPrioritySound(soundHint, 'advance');
+    // Evaluate achievements on Day 1 and every monthly boundary (player commands also evaluate immediately)
+    if (isNewMonth || this.state.dayCount === 1) {
+      const newlyUnlocked = evaluateAchievements(this.state, this.achievementTracker);
+      if (newlyUnlocked.length > 0) {
+        soundHint = pickHigherPrioritySound(soundHint, 'advance');
+      }
     }
 
     return soundHint;
@@ -605,9 +616,12 @@ export class SimulationEngine {
       return econRes.soundHint;
     }
 
-    // 2. Core Government, Estates, Laws, Parliament & Cabinet commands
+    // 2. Core Government, Regime Reform, Elections, Estates, Laws, Parliament & Cabinet commands
     const govRes = handleGovernmentCommand(this.state, command, rng);
     if (govRes.handled) {
+      if (command.type === 'TRANSITION_GOVERNMENT' || command.type === 'CALL_ELECTION') {
+        refreshGlobalMetrics(this.state);
+      }
       return govRes.soundHint;
     }
 
@@ -624,7 +638,11 @@ export class SimulationEngine {
       case 'MOVE_NAVY':
       case 'SET_NAVY_MISSION':
       case 'BUILD_NUCLEAR_WARHEAD':
-      case 'LAUNCH_NUKE': {
+      case 'LAUNCH_NUKE':
+      case 'LAUNCH_MILITARY_STRIKE':
+      case 'SET_ARMY_ORDER':
+      case 'SET_MILITARY_DOCTRINE':
+      case 'PRODUCE_ORDNANCE': {
         const soundHint = handleMilitaryCommand(this.state, command, rng, pid);
         if (
           isLocalPlayer &&
@@ -640,12 +658,26 @@ export class SimulationEngine {
           command.type === 'HIRE_MERCENARIES' ||
           command.type === 'BUILD_SHIP' ||
           command.type === 'BUILD_NUCLEAR_WARHEAD' ||
-          command.type === 'LAUNCH_NUKE'
+          command.type === 'LAUNCH_NUKE' ||
+          command.type === 'LAUNCH_MILITARY_STRIKE' ||
+          command.type === 'PRODUCE_ORDNANCE'
         ) {
-          if (command.type === 'LAUNCH_NUKE') {
-            for (const loc of Object.values(this.state.locations)) {
-              if (!loc.isSea && (loc.radiationLevel ?? 0) > 0) {
-                refreshLocationPopSummaries(loc);
+          if (
+            command.type === 'LAUNCH_NUKE' ||
+            command.type === 'LAUNCH_MILITARY_STRIKE'
+          ) {
+            const targetLoc = this.state.locations[command.targetLocationId];
+            if (targetLoc && !targetLoc.isSea) {
+              refreshLocationPopSummaries(targetLoc);
+            }
+            if (
+              command.type === 'LAUNCH_NUKE' ||
+              (command.type === 'LAUNCH_MILITARY_STRIKE' && command.strikeType === 'nuclear_strike')
+            ) {
+              for (const loc of Object.values(this.state.locations)) {
+                if (!loc.isSea && (loc.radiationLevel ?? 0) > 0) {
+                  refreshLocationPopSummaries(loc);
+                }
               }
             }
             tickControlMonthly(this.state, false);
